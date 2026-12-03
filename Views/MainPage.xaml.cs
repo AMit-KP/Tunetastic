@@ -1674,7 +1674,36 @@ ShowEditSongInfo:
 		if (sender.SelectedItem?.Tag is string tag && Enum.TryParse<SleepTimerInputMode>(tag, out var mode))
 		{
 			_sleepTimerInputMode = mode;
+			if (SleepTimerTimerPanel != null)
+			{
+				SleepTimerTimerPanel.Visibility = mode == SleepTimerInputMode.Timer ? Visibility.Visible : Visibility.Collapsed;
+			}
 		}
+	}
+
+	private void SleepTimerPresetButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (sender is Button button && int.TryParse(button.Tag?.ToString(), out int minutes) && minutes > 0)
+		{
+			SleepTimerMinutesBox.Value = minutes;
+			SleepTimerService.Instance.StartTimer(TimeSpan.FromMinutes(minutes));
+			SleepTimerFlyout.Hide();
+		}
+	}
+
+	private void SleepTimerStartButton_Click(object sender, RoutedEventArgs e)
+	{
+		double rawMinutes = SleepTimerMinutesBox.Value;
+		if (double.IsNaN(rawMinutes) || rawMinutes < 1)
+		{
+			SleepTimerMinutesBox.Value = 1;
+			rawMinutes = 1;
+		}
+
+		int minutes = Math.Clamp((int)Math.Round(rawMinutes), 1, 480);
+		SleepTimerMinutesBox.Value = minutes;
+		SleepTimerService.Instance.StartTimer(TimeSpan.FromMinutes(minutes));
+		SleepTimerFlyout.Hide();
 	}
 
 	private void UpdateSleepTimerButtonState()

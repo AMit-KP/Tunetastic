@@ -201,6 +201,80 @@
 											                 Tag="ClockTime"
 											                 Text="Clock Time" />
 										</dev:SelectorBarSegmented>
+
+										<StackPanel x:Name="SleepTimerTimerPanel"
+										            Spacing="10">
+											<Grid ColumnSpacing="6"
+											      RowSpacing="6">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="*" />
+												</Grid.ColumnDefinitions>
+												<Grid.RowDefinitions>
+													<RowDefinition Height="Auto" />
+													<RowDefinition Height="Auto" />
+												</Grid.RowDefinitions>
+												<Button Grid.Row="0"
+												        Grid.Column="0"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="5 min"
+												        Tag="5" />
+												<Button Grid.Row="0"
+												        Grid.Column="1"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="15 min"
+												        Tag="15" />
+												<Button Grid.Row="0"
+												        Grid.Column="2"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="30 min"
+												        Tag="30" />
+												<Button Grid.Row="1"
+												        Grid.Column="0"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="45 min"
+												        Tag="45" />
+												<Button Grid.Row="1"
+												        Grid.Column="1"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="60 min"
+												        Tag="60" />
+												<Button Grid.Row="1"
+												        Grid.Column="2"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="90 min"
+												        Tag="90" />
+											</Grid>
+
+											<Grid ColumnSpacing="8">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="Auto" />
+												</Grid.ColumnDefinitions>
+												<NumberBox x:Name="SleepTimerMinutesBox"
+												           Grid.Column="0"
+												           LargeChange="15"
+												           Maximum="480"
+												           Minimum="1"
+												           PlaceholderText="Minutes"
+												           SmallChange="1"
+												           SpinButtonPlacementMode="Inline"
+												           Value="120" />
+												<Button x:Name="SleepTimerStartButton"
+												        Grid.Column="1"
+												        VerticalAlignment="Stretch"
+												        Click="SleepTimerStartButton_Click"
+												        Content="Start"
+												        Style="{ThemeResource AccentButtonStyle}" />
+											</Grid>
+										</StackPanel>
 									</StackPanel>
 								</Flyout>
 							</Button.Flyout>
