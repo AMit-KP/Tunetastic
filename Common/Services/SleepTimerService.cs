@@ -1,4 +1,5 @@
 using Microsoft.UI.Dispatching;
+using Windows.Storage;
 
 namespace Tunetastic.Common.Services;
 
@@ -19,8 +20,15 @@ public sealed partial class SleepTimerService : ObservableObject
 	private DispatcherQueueTimer? _timer;
 	private DateTimeOffset? _endTimeUtc;
 
+	/// <summary>
+	/// Raised when the sleep timer expires with <see cref="CloseAppOnEnd"/> enabled.
+	/// </summary>
+	public event EventHandler? ExitRequested;
+
 	private SleepTimerService()
 	{
+		_waitForSongEnd = ReadBoolSetting(LocalSave.SleepTimerWaitForSongEnd, false);
+		_closeAppOnEnd = ReadBoolSetting(LocalSave.SleepTimerCloseAppOnEnd, false);
 	}
 
 	private bool _isActive;
@@ -71,6 +79,206 @@ public sealed partial class SleepTimerService : ObservableObject
 	{
 		get => _titleBarText;
 		private set => SetProperty(ref _titleBarText, value);
+	}
+
+	private bool _waitForSongEnd;
+	/// <summary>
+	/// Gets or sets whether the sleep timer waits for the currently playing song to finish after the countdown ends.
+	/// </summary>
+	public bool WaitForSongEnd
+	{
+		get => _waitForSongEnd;
+		set
+		{
+			if (SetProperty(ref _waitForSongEnd, value))
+			{
+				ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.SleepTimerWaitForSongEnd)] = value;
+				if (!value && IsWaitingForSongEnd)
+				{
+					Cancel();
+					ExecuteEndAction();
+				}
+			}
+		}
+	}
+
+	private bool _closeAppOnEnd;
+	/// <summary>
+	/// Gets or sets whether the sleep timer completely closes the application instead of pausing playback.
+	/// </summary>
+	public bool CloseAppOnEnd
+	{
+		get => _closeAppOnEnd;
+		set
+		{
+			if (SetProperty(ref _closeAppOnEnd, value))
+			{
+				ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.SleepTimerCloseAppOnEnd)] = value;
+			}
+		}
+	}
+
+	/// <summary>
+	/// Starts a countdown sleep timer for the specified duration.
+	/// </summary>
+	/// <param name="duration">The duration until the sleep timer expires. Must be greater than zero.</param>
+	public void StartTimer(TimeSpan duration)
+	{
+		if (duration <= TimeSpan.Zero)
+			return;
+
+		EnsureTimerInitialized();
+
+		var utcNow = DateTimeOffset.UtcNow;
+		_endTimeUtc = utcNow + duration;
+		TargetEndTime = _endTimeUtc.Value.ToLocalTime();
+		IsWaitingForSongEnd = false;
+		IsActive = true;
+
+		UpdateCountdownDisplay();
+		_timer?.Start();
+	}
+
+	/// <summary>
+	/// Starts a sleep timer targeting the next occurrence of the specified local time of day.
+	/// </summary>
+	/// <param name="timeOfDay">The local wall-clock time at which the sleep timer should trigger.</param>
+	public void StartAtClockTime(TimeSpan timeOfDay)
+	{
+		var nowLocal = DateTime.Now;
+		var targetLocal = nowLocal.Date.Add(timeOfDay);
+		if (targetLocal <= nowLocal)
+			targetLocal = targetLocal.AddDays(1);
+
+		var targetOffset = new DateTimeOffset(targetLocal, TimeZoneInfo.Local.GetUtcOffset(targetLocal));
+		var duration = targetOffset - DateTimeOffset.UtcNow;
+		StartTimer(duration);
+	}
+
+	/// <summary>
+	/// Extends an active countdown timer by the specified extra duration.
+	/// </summary>
+	/// <param name="extra">The amount of time to add to the current countdown.</param>
+	public void Extend(TimeSpan extra)
+	{
+		if (!IsActive || IsWaitingForSongEnd || !_endTimeUtc.HasValue || extra <= TimeSpan.Zero)
+			return;
+
+		_endTimeUtc = _endTimeUtc.Value + extra;
+		TargetEndTime = _endTimeUtc.Value.ToLocalTime();
+		UpdateCountdownDisplay();
+	}
+
+	/// <summary>
+	/// Cancels any active sleep timer or pending end-of-track trigger and resets state.
+	/// </summary>
+	public void Cancel()
+	{
+		_timer?.Stop();
+		_endTimeUtc = null;
+		IsWaitingForSongEnd = false;
+		IsActive = false;
+		RemainingTime = TimeSpan.Zero;
+		TargetEndTime = null;
+		TitleBarText = string.Empty;
+	}
+
+	/// <summary>
+	/// Checks whether the sleep timer is waiting for the current song to end; if so, resets state,
+	/// executes the configured end action, and returns <c>true</c>.
+	/// </summary>
+	/// <returns><c>true</c> if a pending end-of-track sleep timer was consumed; otherwise <c>false</c>.</returns>
+	public bool ConsumePendingEndOfTrack()
+	{
+		if (!IsWaitingForSongEnd)
+			return false;
+
+		Cancel();
+		ExecuteEndAction();
+		return true;
+	}
+
+	private void EnsureTimerInitialized()
+	{
+		if (_timer != null)
+			return;
+
+		_dispatcherQueue ??= DispatcherQueue.GetForCurrentThread() ?? App.MainWindow?.DispatcherQueue;
+		if (_dispatcherQueue == null)
+			return;
+
+		_timer = _dispatcherQueue.CreateTimer();
+		_timer.Interval = TimeSpan.FromMilliseconds(500);
+		_timer.IsRepeating = true;
+		_timer.Tick += OnTimerTick;
+	}
+
+	private void OnTimerTick(DispatcherQueueTimer sender, object args)
+	{
+		UpdateCountdownDisplay();
+	}
+
+	private void UpdateCountdownDisplay()
+	{
+		if (!_endTimeUtc.HasValue)
+			return;
+
+		var remaining = _endTimeUtc.Value - DateTimeOffset.UtcNow;
+		if (remaining <= TimeSpan.Zero)
+		{
+			HandleTimerExpired();
+			return;
+		}
+
+		var roundedSeconds = Math.Ceiling(remaining.TotalSeconds);
+		var displaySpan = TimeSpan.FromSeconds(roundedSeconds);
+		RemainingTime = displaySpan;
+		TitleBarText = FormatTitleBarText(displaySpan);
+	}
+
+	private void HandleTimerExpired()
+	{
+		if (WaitForSongEnd && MusicPlayer.Instance.IsPlaying)
+		{
+			_timer?.Stop();
+			_endTimeUtc = null;
+			RemainingTime = TimeSpan.Zero;
+			IsWaitingForSongEnd = true;
+			TitleBarText = "After song";
+			return;
+		}
+
+		Cancel();
+		ExecuteEndAction();
+	}
+
+	private void ExecuteEndAction()
+	{
+		if (CloseAppOnEnd)
+		{
+			ExitRequested?.Invoke(this, EventArgs.Empty);
+			return;
+		}
+
+		if (MusicPlayer.Instance.IsPlaying)
+		{
+			MusicPlayer.Instance.Pause();
+		}
+
+		GlobalNotification.Info("Sleep timer ended. Playback paused.");
+	}
+
+	private static string FormatTitleBarText(TimeSpan remaining)
+	{
+		return remaining.TotalHours >= 1
+			? $"{(int)remaining.TotalHours}:{remaining.Minutes:D2}:{remaining.Seconds:D2}"
+			: $"{remaining.Minutes:D2}:{remaining.Seconds:D2}";
+	}
+
+	private static bool ReadBoolSetting(LocalSave key, bool defaultValue)
+	{
+		var raw = ApplicationData.Current.LocalSettings.Values[key.ToString()]?.ToString();
+		return bool.TryParse(raw, out var parsed) ? parsed : defaultValue;
 	}
 }
 
