@@ -96,7 +96,7 @@ public sealed partial class SleepTimerService : ObservableObject
 				if (!value && IsWaitingForSongEnd)
 				{
 					Cancel();
-					ExecuteEndAction();
+					ExecuteEndAction(fromTrackEnd: false);
 				}
 			}
 		}
@@ -194,7 +194,7 @@ public sealed partial class SleepTimerService : ObservableObject
 			return false;
 
 		Cancel();
-		ExecuteEndAction();
+		ExecuteEndAction(fromTrackEnd: true);
 		return true;
 	}
 
@@ -249,14 +249,26 @@ public sealed partial class SleepTimerService : ObservableObject
 		}
 
 		Cancel();
-		ExecuteEndAction();
+		ExecuteEndAction(fromTrackEnd: false);
 	}
 
-	private void ExecuteEndAction()
+	private void ExecuteEndAction(bool fromTrackEnd)
 	{
 		if (CloseAppOnEnd)
 		{
+			if (fromTrackEnd)
+			{
+				MusicPlayer.Instance.ResetEndedTrackPosition();
+			}
+
 			ExitRequested?.Invoke(this, EventArgs.Empty);
+			return;
+		}
+
+		if (fromTrackEnd)
+		{
+			MusicPlayer.Instance.PauseAfterTrackEnded();
+			GlobalNotification.Info("Sleep timer ended after current song. Playback paused.");
 			return;
 		}
 

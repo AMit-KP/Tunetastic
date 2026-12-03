@@ -587,6 +587,29 @@ public class MusicPlayer
 	}
 
 	/// <summary>
+	/// Resets playback position to the beginning after a track finishes naturally.
+	/// </summary>
+	internal void ResetEndedTrackPosition()
+	{
+		try { _activeBackend.CurTimeTicks = 0; } catch (Exception) { }
+		PositionChanged?.Invoke(this, 0);
+	}
+
+	/// <summary>
+	/// Pauses playback and synchronizes UI/SMTC state after a track naturally ends without advancing.
+	/// </summary>
+	internal void PauseAfterTrackEnded()
+	{
+		_activeBackend.Pause();
+		ResetEndedTrackPosition();
+
+		if (SMTC != null)
+			SMTC.PlaybackStatus = Windows.Media.MediaPlaybackStatus.Paused;
+
+		PlaybackStateChanged?.Invoke(this, new PlaybackStateChangedArgs(PlaybackState.Paused));
+	}
+
+	/// <summary>
 	/// Plays the currently loaded audio.
 	/// </summary>
 	/// <param name="playBackPosition">The position to start playback from in seconds. Default is 0.</param>
@@ -694,6 +717,9 @@ public class MusicPlayer
 	public async Task Next(bool autoChange = false)
 	{
 		if (LibraryScanner.IsScanning) return;
+
+		if (autoChange && SleepTimerService.Instance.ConsumePendingEndOfTrack())
+			return;
 
 		try
 		{
