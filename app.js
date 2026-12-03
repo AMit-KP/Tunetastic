@@ -3452,6 +3452,9 @@
                   <div class="proposal-text">"${escapeHtml(p.text)}"</div>
                   <div class="proposal-author">Option ${idx + 1} • by ${escapeHtml(authorClean)}</div>
                 </div>
+                <button type="button" class="copy-mini-btn admin-copy-proposal-btn" data-text="${escapeHtml(p.text)}" title="Copy translation option" style="flex-shrink: 0; align-self: center; padding: 3px 8px; font-size: 11px; border-radius: var(--radius-sm); border: 1px solid var(--border-glass); background: rgba(255,255,255,0.04); color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                  ${ICONS.copy} Copy
+                </button>
               </label>
             `;
           });
@@ -3541,21 +3544,28 @@
             };
           }
 
-          // Copy English source
-          const copySourceBtn = card.querySelector('.admin-copy-source-btn');
-          if (copySourceBtn) {
-            copySourceBtn.onclick = () => {
-              const textToCopy = copySourceBtn.getAttribute('data-text') || '';
+          // Copy English source & proposal options
+          const bindCopyBtn = (btn, toastMsg) => {
+            if (!btn) return;
+            btn.onclick = (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const textToCopy = btn.getAttribute('data-text') || '';
               navigator.clipboard.writeText(textToCopy);
-              copySourceBtn.innerHTML = `${ICONS.check} Copied!`;
-              copySourceBtn.classList.add('copied');
-              showToast("English source copied!");
+              btn.innerHTML = `${ICONS.check} Copied!`;
+              btn.classList.add('copied');
+              showToast(toastMsg);
               setTimeout(() => {
-                copySourceBtn.innerHTML = `${ICONS.copy} Copy`;
-                copySourceBtn.classList.remove('copied');
+                btn.innerHTML = `${ICONS.copy} Copy`;
+                btn.classList.remove('copied');
               }, 1800);
             };
-          }
+          };
+
+          bindCopyBtn(card.querySelector('.admin-copy-source-btn'), 'English source copied!');
+          card.querySelectorAll('.admin-copy-proposal-btn').forEach(btn => {
+            bindCopyBtn(btn, 'Translation option copied!');
+          });
 
           // Clear submissions
           const clearBtn = card.querySelector('.admin-clear-btn');
