@@ -303,6 +303,47 @@
 												        Style="{ThemeResource AccentButtonStyle}" />
 											</Grid>
 										</StackPanel>
+
+										<Border Height="1"
+										        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+										<StackPanel Spacing="8">
+											<Grid ColumnSpacing="8">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="Auto" />
+												</Grid.ColumnDefinitions>
+												<TextBlock Grid.Column="0"
+												           VerticalAlignment="Center"
+												           Text="Wait until the song ends"
+												           TextWrapping="Wrap" />
+												<ToggleSwitch x:Name="SleepTimerWaitForSongToggle"
+												              Grid.Column="1"
+												              MinWidth="0"
+												              VerticalAlignment="Center"
+												              OffContent=""
+												              OnContent=""
+												              Toggled="SleepTimerWaitForSongToggle_Toggled" />
+											</Grid>
+
+											<Grid ColumnSpacing="8">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="Auto" />
+												</Grid.ColumnDefinitions>
+												<TextBlock Grid.Column="0"
+												           VerticalAlignment="Center"
+												           Text="Close app when timer ends"
+												           TextWrapping="Wrap" />
+												<ToggleSwitch x:Name="SleepTimerCloseAppToggle"
+												              Grid.Column="1"
+												              MinWidth="0"
+												              VerticalAlignment="Center"
+												              OffContent=""
+												              OnContent=""
+												              Toggled="SleepTimerCloseAppToggle_Toggled" />
+											</Grid>
+										</StackPanel>
 									</StackPanel>
 								</Flyout>
 							</Button.Flyout>

@@ -37,6 +37,7 @@ public sealed partial class MainPage : Page
 	private string? _frontCoverArtPath = null;
 	private bool _hasOriginalCover = false;
 	private SleepTimerInputMode _sleepTimerInputMode = SleepTimerInputMode.Timer;
+	private bool _isUpdatingSleepTimerToggles = false;
 
 	private List<string> ArtistSuggestions { get; } = new();
 	private List<ArtistSplitRule> ArtistSplitRules { get; } = new();
@@ -1661,7 +1662,16 @@ ShowEditSongInfo:
 		SleepTimerService.Instance.PropertyChanged += OnSleepTimerPropertyChanged;
 		SleepTimerButton.Loaded += (s, e) => UpdateDragRects();
 		SleepTimerButton.SizeChanged += (s, e) => UpdateDragRects();
+		SyncSleepTimerToggles();
 		UpdateSleepTimerButtonState();
+	}
+
+	private void SyncSleepTimerToggles()
+	{
+		_isUpdatingSleepTimerToggles = true;
+		SleepTimerWaitForSongToggle.IsOn = SleepTimerService.Instance.WaitForSongEnd;
+		SleepTimerCloseAppToggle.IsOn = SleepTimerService.Instance.CloseAppOnEnd;
+		_isUpdatingSleepTimerToggles = false;
 	}
 
 	private void OnSleepTimerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -1687,6 +1697,8 @@ ShowEditSongInfo:
 
 	private void SleepTimerFlyout_Opening(object? sender, object e)
 	{
+		SyncSleepTimerToggles();
+
 		if (!SleepTimerService.Instance.IsActive)
 		{
 			var defaultTime = DateTime.Now.AddMinutes(30);
@@ -1761,6 +1773,22 @@ ShowEditSongInfo:
 		SleepTimerMinutesBox.Value = minutes;
 		SleepTimerService.Instance.StartTimer(TimeSpan.FromMinutes(minutes));
 		SleepTimerFlyout.Hide();
+	}
+
+	private void SleepTimerWaitForSongToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		if (_isUpdatingSleepTimerToggles)
+			return;
+
+		SleepTimerService.Instance.WaitForSongEnd = SleepTimerWaitForSongToggle.IsOn;
+	}
+
+	private void SleepTimerCloseAppToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		if (_isUpdatingSleepTimerToggles)
+			return;
+
+		SleepTimerService.Instance.CloseAppOnEnd = SleepTimerCloseAppToggle.IsOn;
 	}
 
 	private void UpdateSleepTimerButtonState()
