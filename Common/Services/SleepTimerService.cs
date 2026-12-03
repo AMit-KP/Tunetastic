@@ -170,6 +170,22 @@ public sealed partial class SleepTimerService : ObservableObject
 	}
 
 	/// <summary>
+	/// Reduces an active countdown timer by the specified duration, keeping at least 1 second remaining.
+	/// </summary>
+	/// <param name="amount">The amount of time to subtract from the current countdown.</param>
+	public void Reduce(TimeSpan amount)
+	{
+		if (!IsActive || IsWaitingForSongEnd || !_endTimeUtc.HasValue || amount <= TimeSpan.Zero)
+			return;
+
+		var minEndTime = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(1);
+		var candidateEndTime = _endTimeUtc.Value - amount;
+		_endTimeUtc = candidateEndTime > minEndTime ? candidateEndTime : minEndTime;
+		TargetEndTime = _endTimeUtc.Value.ToLocalTime();
+		UpdateCountdownDisplay();
+	}
+
+	/// <summary>
 	/// Cancels any active sleep timer or pending end-of-track trigger and resets state.
 	/// </summary>
 	public void Cancel()

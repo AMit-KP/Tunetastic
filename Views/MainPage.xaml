@@ -304,6 +304,48 @@
 											</Grid>
 										</StackPanel>
 
+										<Border x:Name="SleepTimerActivePanel"
+										        Padding="10"
+										        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+										        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+										        BorderThickness="1"
+										        CornerRadius="8"
+										        Visibility="Collapsed">
+											<StackPanel Spacing="8">
+												<StackPanel Spacing="2">
+													<TextBlock x:Name="SleepTimerActiveStatusText"
+													           FontWeight="SemiBold"
+													           Style="{ThemeResource BodyStrongTextBlockStyle}" />
+													<TextBlock x:Name="SleepTimerActiveSubtitleText"
+													           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+													           Style="{ThemeResource CaptionTextBlockStyle}"
+													           TextWrapping="Wrap" />
+												</StackPanel>
+												<Grid ColumnSpacing="6">
+													<Grid.ColumnDefinitions>
+														<ColumnDefinition Width="Auto" />
+														<ColumnDefinition Width="Auto" />
+														<ColumnDefinition Width="*" />
+													</Grid.ColumnDefinitions>
+													<Button x:Name="SleepTimerReduceButton"
+													        Grid.Column="0"
+													        MinWidth="74"
+													        Click="SleepTimerReduceButton_Click"
+													        Content="-5 min" />
+													<Button x:Name="SleepTimerExtendButton"
+													        Grid.Column="1"
+													        MinWidth="74"
+													        Click="SleepTimerExtendButton_Click"
+													        Content="+5 min" />
+													<Button x:Name="SleepTimerCancelButton"
+													        Grid.Column="2"
+													        HorizontalAlignment="Stretch"
+													        Click="SleepTimerCancelButton_Click"
+													        Content="Cancel" />
+												</Grid>
+											</StackPanel>
+										</Border>
+
 										<Border Height="1"
 										        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 

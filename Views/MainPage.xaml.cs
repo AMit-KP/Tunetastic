@@ -1791,6 +1791,21 @@ ShowEditSongInfo:
 		SleepTimerService.Instance.CloseAppOnEnd = SleepTimerCloseAppToggle.IsOn;
 	}
 
+	private void SleepTimerReduceButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerService.Instance.Reduce(TimeSpan.FromMinutes(5));
+	}
+
+	private void SleepTimerExtendButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerService.Instance.Extend(TimeSpan.FromMinutes(5));
+	}
+
+	private void SleepTimerCancelButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerService.Instance.Cancel();
+	}
+
 	private void UpdateSleepTimerButtonState()
 	{
 		var sleepTimer = SleepTimerService.Instance;
@@ -1812,6 +1827,33 @@ ShowEditSongInfo:
 			isActive
 				? (sleepTimer.IsWaitingForSongEnd ? "Sleep Timer: Waiting for current song to end" : $"Sleep Timer: {sleepTimer.TitleBarText} remaining")
 				: "Sleep Timer");
+
+		if (SleepTimerActivePanel != null)
+		{
+			SleepTimerActivePanel.Visibility = isActive ? Visibility.Visible : Visibility.Collapsed;
+			if (isActive)
+			{
+				string actionVerb = sleepTimer.CloseAppOnEnd ? "close app" : "pause playback";
+				if (sleepTimer.IsWaitingForSongEnd)
+				{
+					SleepTimerActiveStatusText.Text = "Waiting for current song...";
+					SleepTimerActiveSubtitleText.Text = $"Will {actionVerb} after this song ends";
+					SleepTimerReduceButton.Visibility = Visibility.Collapsed;
+					SleepTimerExtendButton.Visibility = Visibility.Collapsed;
+				}
+				else
+				{
+					SleepTimerActiveStatusText.Text = $"{sleepTimer.TitleBarText} remaining";
+					string targetTimeText = sleepTimer.TargetEndTime?.ToString("t") ?? string.Empty;
+					SleepTimerActiveSubtitleText.Text = string.IsNullOrEmpty(targetTimeText)
+						? $"Will {actionVerb}"
+						: $"Will {actionVerb} at {targetTimeText}";
+					SleepTimerReduceButton.Visibility = Visibility.Visible;
+					SleepTimerReduceButton.IsEnabled = sleepTimer.RemainingTime > TimeSpan.FromMinutes(5);
+					SleepTimerExtendButton.Visibility = Visibility.Visible;
+				}
+			}
+		}
 	}
 
 	private void InitializeVolumeSliderAndService()
