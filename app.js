@@ -1142,7 +1142,7 @@
       const check = validateTokens(item.source, existingVal, item.placeholders);
       if (tokenWarn) {
         tokenWarn.style.display = check.isValid ? 'none' : 'flex';
-        tokenWarn.innerHTML = check.isValid ? '' : `${ICONS.alert} Missing placeholder token: <strong>${check.missing.join(', ')}</strong>`;
+        tokenWarn.innerHTML = check.isValid ? '' : `${ICONS.alert} Missing placeholder token: <strong>${check.missing.map(escapeHtml).join(', ')}</strong>`;
       }
     }
 
@@ -1814,7 +1814,7 @@
               ${isReadOnly ? 'readonly style="opacity: 0.85; background: rgba(255,255,255,0.02); cursor: default;"' : ''}>${escapeHtml(translation)}</textarea>
 
             <div class="token-missing-alert" style="display: ${tokenStatus.isValid ? 'none' : 'flex'};">
-              ${ICONS.alert} Missing placeholder token: <strong>${tokenStatus.missing.join(', ')}</strong>
+              ${ICONS.alert} Missing placeholder token: <strong>${tokenStatus.missing.map(escapeHtml).join(', ')}</strong>
             </div>
 
             <div class="column-actions-bar">
@@ -1885,7 +1885,7 @@
             } else {
               if (tokenWarn) {
                 tokenWarn.style.display = 'flex';
-                tokenWarn.innerHTML = `${ICONS.alert} Missing placeholder token: <strong>${check.missing.join(', ')}</strong>`;
+                tokenWarn.innerHTML = `${ICONS.alert} Missing placeholder token: <strong>${check.missing.map(escapeHtml).join(', ')}</strong>`;
               }
             }
           }
@@ -3463,10 +3463,10 @@
                 ${overwritePillHtml}
               </div>
               <div class="admin-card-actions">
-                <button class="btn btn-sm btn-glass admin-clear-btn" data-lang="${item.language}" data-key="${item.key}" title="Discard and clear all submissions for this key" style="display: inline-flex; align-items: center; gap: 6px;">
+                <button class="btn btn-sm btn-glass admin-clear-btn" data-lang="${escapeHtml(item.language)}" data-key="${escapeHtml(item.key)}" title="Discard and clear all submissions for this key" style="display: inline-flex; align-items: center; gap: 6px;">
                   ${ICONS.trash} Clear Submissions
                 </button>
-                <button class="btn btn-sm btn-primary-gradient admin-approve-btn" data-lang="${item.language}" data-key="${item.key}" style="display: inline-flex; align-items: center; gap: 6px;">
+                <button class="btn btn-sm btn-primary-gradient admin-approve-btn" data-lang="${escapeHtml(item.language)}" data-key="${escapeHtml(item.key)}" style="display: inline-flex; align-items: center; gap: 6px;">
                   ${ICONS.check} Approve Selected
                 </button>
               </div>
@@ -3497,17 +3497,21 @@
               Submitted Options (${proposals.length})
             </div>
 
-            <div class="proposal-stack" id="stack-${item.language}-${item.key}">
+            <div class="proposal-stack">
               ${proposalsHtml}
             </div>
 
             <div style="margin-top: 10px;">
               <label style="font-size: 11px; color: var(--text-tertiary);">Custom tweak (if needed):</label>
-              <input type="text" class="form-input" id="tweak-${item.language}-${item.key}" value="${escapeHtml(proposals[0]?.text || '')}">
+              <input type="text" class="form-input tweak-input" value="${escapeHtml(proposals[0]?.text || '')}">
             </div>
           `;
 
           pendingContainer.appendChild(card);
+
+          const tweakInput = card.querySelector('.tweak-input');
+          const diffText = card.querySelector('.diff-text-after');
+          const diffAuthor = card.querySelector('.diff-pane-after .diff-state-hint');
 
           // Radio selection with real-time diff preview sync
           const radioItems = card.querySelectorAll('.proposal-item');
@@ -3517,12 +3521,10 @@
               ri.classList.add('selected');
               ri.querySelector('input').checked = true;
               const val = ri.getAttribute('data-val') || '';
-              document.getElementById(`tweak-${item.language}-${item.key}`).value = val;
+              if (tweakInput) tweakInput.value = val;
 
               // Live update of Suggested diff pane
-              const diffText = card.querySelector(`#diff-after-text-${item.language}-${item.key}`);
               if (diffText) diffText.textContent = `"${val}"`;
-              const diffAuthor = card.querySelector(`#diff-after-author-${item.language}-${item.key}`);
               if (diffAuthor) {
                 const authorClean = ri.getAttribute('data-author') || 'Unknown';
                 const metaText = ri.querySelector('.proposal-author')?.textContent || `by ${authorClean}`;
@@ -3532,12 +3534,9 @@
           });
 
           // Tweak input with real-time diff preview sync
-          const tweakInput = card.querySelector(`#tweak-${item.language}-${item.key}`);
           if (tweakInput) {
             tweakInput.oninput = () => {
-              const diffText = card.querySelector(`#diff-after-text-${item.language}-${item.key}`);
               if (diffText) diffText.textContent = `"${tweakInput.value}"`;
-              const diffAuthor = card.querySelector(`#diff-after-author-${item.language}-${item.key}`);
               if (diffAuthor) diffAuthor.textContent = 'Custom tweak (editing)';
             };
           }
@@ -3590,7 +3589,7 @@
           // Approve selected
           const approveBtn = card.querySelector('.admin-approve-btn');
           approveBtn.onclick = async () => {
-            const selectedText = document.getElementById(`tweak-${item.language}-${item.key}`).value;
+            const selectedText = tweakInput ? tweakInput.value : '';
             const selectedItem = card.querySelector('.proposal-item.selected');
             const selectedContributor = selectedItem ? selectedItem.getAttribute('data-author') : 'Unknown';
 

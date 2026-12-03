@@ -9,28 +9,92 @@
  * 6. Safe Post-Merge KV Cleanup (/api/cleanup-synced)
  */
 
+const ALLOWED_ORIGINS = new Set([
+  "https://amit-kp.github.io",
+  "https://tunetastic.pages.dev"
+]);
+
 function getCorsHeaders(request) {
   const origin = request.headers.get("Origin");
+  let allowOrigin = "https://amit-kp.github.io"; // Default strict fallback
+  if (origin) {
+    if (ALLOWED_ORIGINS.has(origin)) {
+      allowOrigin = origin;
+    } else if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      allowOrigin = origin;
+    }
+  }
   return {
-    "Access-Control-Allow-Origin": origin && origin !== "null" ? origin : "*",
+    "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Session-ID"
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Session-ID",
+    "Vary": "Origin"
   };
 }
 
-function jsonResponse(data, status = 200, corsHeaders) {
+function jsonResponse(data, status = 200, corsHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" }
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+    }
   });
 }
 
-function verifyAdminAuth(request, env) {
+function timingSafeEqualStrings(a, b) {
+  const encoder = new TextEncoder();
+  const aBytes = encoder.encode(a);
+  const bBytes = encoder.encode(b);
+
+  if (typeof crypto !== "undefined" && typeof crypto.timingSafeEqual === "function") {
+    if (aBytes.byteLength !== bBytes.byteLength) return false;
+    return crypto.timingSafeEqual(aBytes, bBytes);
+  }
+
+  // Constant-time comparison via bitwise XOR accumulator
+  let diff = aBytes.length ^ bBytes.length;
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  for (let i = 0; i < maxLen; i++) {
+    const aByte = i < aBytes.length ? aBytes[i] : 0;
+    const bByte = i < bBytes.length ? bBytes[i] : 0;
+    diff |= aByte ^ bByte;
+  }
+  return diff === 0;
+}
+
+async function verifyAdminAuth(request, env) {
   if (!env.ADMIN_PASSWORD_HASH || typeof env.ADMIN_PASSWORD_HASH !== "string" || env.ADMIN_PASSWORD_HASH.trim().length === 0) {
     return false;
   }
-  const auth = request.headers.get("Authorization");
-  return auth === `Bearer ${env.ADMIN_PASSWORD_HASH}`;
+  const auth = request.headers.get("Authorization") || "";
+  if (!auth.startsWith("Bearer ")) {
+    return false;
+  }
+  const token = auth.slice(7).trim();
+  if (!token) return false;
+
+  const expected = env.ADMIN_PASSWORD_HASH.trim();
+
+  // Mode 1: Direct constant-time match (if secret in Cloudflare is plaintext)
+  if (timingSafeEqualStrings(token, expected)) {
+    return true;
+  }
+
+  // Mode 2: SHA-256 digest constant-time match (if secret in Cloudflare is SHA-256 hex)
+  try {
+    const tokenHashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    const tokenHashHex = Array.from(new Uint8Array(tokenHashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    if (timingSafeEqualStrings(tokenHashHex.toLowerCase(), expected.toLowerCase())) {
+      return true;
+    }
+  } catch {}
+
+  return false;
 }
 
 
@@ -116,17 +180,41 @@ function removeLockSession(currentLocks, k, sId) {
   }
 }
 
-// XML Resw helper to merge translations into existing resw content
+function escapeXmlAttribute(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeXmlText(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeRegex(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// XML Resw helper to merge translations into existing resw content safely
 function mergeReswXml(existingXml, newTranslations) {
   let xml = existingXml;
   for (const [key, val] of Object.entries(newTranslations)) {
-    const escapedVal = String(val).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const regex = new RegExp(`(<data\\s+name="${key}"[\\s\\S]*?<value>)[\\s\\S]*?(<\\/value>)`, 'g');
+    const escapedVal = escapeXmlText(val);
+    const safeKeyRegex = escapeRegex(key);
+    const safeKeyAttr = escapeXmlAttribute(key);
+
+    const regex = new RegExp(`(<data\\s+name="${safeKeyRegex}"[\\s\\S]*?<value>)[\\s\\S]*?(<\\/value>)`, 'g');
     if (regex.test(xml)) {
-      xml = xml.replace(regex, `$1${escapedVal}$2`);
+      // Function replacer prevents JavaScript special replacement patterns ($1, $&, $', etc.)
+      xml = xml.replace(regex, (match, p1, p2) => `${p1}${escapedVal}${p2}`);
     } else {
       // Append before </root>
-      const entry = `  <data name="${key}" xml:space="preserve">\n    <value>${escapedVal}</value>\n  </data>\n</root>`;
+      const entry = `  <data name="${safeKeyAttr}" xml:space="preserve">\n    <value>${escapedVal}</value>\n  </data>\n</root>`;
       xml = xml.replace(/<\/root>\s*$/, entry);
     }
   }
@@ -250,10 +338,21 @@ export default {
       // 1. DRAFT AUTOSAVE & 48-HOUR SLIDING WINDOW (Supports single & batch drafts)
       // -----------------------------------------------------------------------
       if (path === "/api/draft" && request.method === "POST") {
+        const contentLength = parseInt(request.headers.get("content-length") || "0", 10);
+        if (contentLength > 64 * 1024) {
+          return jsonResponse({ error: "Draft payload exceeds 64KB limit" }, 413, corsHeaders);
+        }
+
         const body = await request.json().catch(() => ({}));
         const { language, key, text, drafts, updatedAt } = body;
-        if (!language || (!key && !drafts)) {
+        if (!language || typeof language !== "string" || !/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(language)) {
+          return jsonResponse({ error: "Valid language locale required" }, 400, corsHeaders);
+        }
+        if (!key && !drafts) {
           return jsonResponse({ error: "Language and either key or drafts required" }, 400, corsHeaders);
+        }
+        if (key && typeof text === "string" && text.length > 4000) {
+          return jsonResponse({ error: "Draft text exceeds 4000 character limit" }, 400, corsHeaders);
         }
 
         const draftKey = `draft:${language}:${sessionId}`;
@@ -266,11 +365,17 @@ export default {
         const currentLocks = currentLocksRaw ? JSON.parse(currentLocksRaw) : {};
 
         if (drafts && typeof drafts === "object") {
+          const draftEntries = Object.entries(drafts);
+          if (draftEntries.length > 250) {
+            return jsonResponse({ error: "Batch drafts exceed limit of 250 items" }, 400, corsHeaders);
+          }
           const now = Date.now();
-          for (const [dKey, dText] of Object.entries(drafts)) {
+          for (const [dKey, dText] of draftEntries) {
             if (dText && typeof dText === "string" && dText.trim().length > 0) {
-              draftData.keys[dKey] = dText;
-              setLockSession(currentLocks, dKey, sessionId, now);
+              if (dText.length <= 4000) {
+                draftData.keys[dKey] = dText;
+                setLockSession(currentLocks, dKey, sessionId, now);
+              }
             } else {
               delete draftData.keys[dKey];
               removeLockSession(currentLocks, dKey, sessionId);
@@ -343,9 +448,10 @@ export default {
           } catch {}
         }
         const language = body.language || url.searchParams.get("lang");
-        const sid = body.sessionId || url.searchParams.get("sessionId") || url.searchParams.get("sid") || request.headers.get("X-Session-ID") || sessionId;
+        const rawSid = request.headers.get("X-Session-ID") || url.searchParams.get("sid") || url.searchParams.get("sessionId") || body.sessionId || "";
+        const sid = rawSid.replace(/[^a-zA-Z0-9_\-]/g, "").slice(0, 64) || sessionId;
 
-        if (language && sid) {
+        if (language && sid && sid !== "anon" && /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(language)) {
           const lockMapKey = `active_locks:${language}`;
           const currentLocksRaw = await env.SUBMISSIONS.get(lockMapKey);
           if (currentLocksRaw) {
@@ -364,9 +470,12 @@ export default {
       }
 
       // Reset/clear active locks for a language (admin reset or clearing orphaned locks)
-      if (path === "/api/locks/clear" && (request.method === "POST" || request.method === "GET")) {
+      if (path === "/api/locks/clear" && request.method === "POST") {
+        if (!(await verifyAdminAuth(request, env))) {
+          return jsonResponse({ error: "Unauthorized" }, 401, corsHeaders);
+        }
         const language = url.searchParams.get("lang");
-        if (language) {
+        if (language && /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(language)) {
           await env.SUBMISSIONS.delete(`active_locks:${language}`);
         }
         return jsonResponse({ success: true, message: `Active locks cleared for ${language}` }, 200, corsHeaders);
@@ -460,13 +569,29 @@ export default {
       // 2. PROPOSALS SUBMISSION & EXACT-MATCH GUARD (MAX 10 SLOTS)
       // -----------------------------------------------------------------------
       if (path === "/api/submit" && request.method === "POST") {
-        const body = await request.json();
+        const contentLength = parseInt(request.headers.get("content-length") || "0", 10);
+        if (contentLength > 128 * 1024) {
+          return jsonResponse({ error: "Payload exceeds 128KB limit" }, 413, corsHeaders);
+        }
+
+        const body = await request.json().catch(() => ({}));
         const { language, contributor = "Unknown", translations = {}, details = {} } = body;
 
-        const sanitizedContributor = String(contributor).slice(0, 50).trim() || "Unknown";
+        if (!language || typeof language !== "string" || !/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(language)) {
+          return jsonResponse({ error: "Valid language locale required" }, 400, corsHeaders);
+        }
+
+        const sanitizedContributor = String(contributor || "Unknown")
+          .replace(/[@\r\n`|]/g, "")
+          .trim()
+          .slice(0, 40) || "Unknown";
+
         const keys = Object.keys(translations);
-        if (!language || keys.length === 0) {
-          return jsonResponse({ error: "Language and non-empty translations required" }, 400, corsHeaders);
+        if (keys.length === 0) {
+          return jsonResponse({ error: "Non-empty translations required" }, 400, corsHeaders);
+        }
+        if (keys.length > 150) {
+          return jsonResponse({ error: "Submissions exceed maximum batch limit of 150 strings" }, 400, corsHeaders);
         }
 
         const accepted = [];
@@ -480,6 +605,9 @@ export default {
         } catch {}
 
         for (const [k, text] of Object.entries(translations)) {
+          if (typeof text !== "string" || text.length > 4000) {
+            continue;
+          }
           const proposalKey = `proposals:${language}:${k}`;
           const raw = await env.SUBMISSIONS.get(proposalKey);
           let proposals = raw ? JSON.parse(raw) : [];
@@ -499,7 +627,7 @@ export default {
 
           // Add to proposals
           const newProposal = {
-            id: `p_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+            id: `p_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`,
             text,
             contributor: sanitizedContributor,
             sessionId,
@@ -507,10 +635,10 @@ export default {
           };
           proposals.push(newProposal);
           await env.SUBMISSIONS.put(proposalKey, JSON.stringify(proposals));
-          const kSource = (details && details[k] && details[k].source) ? details[k].source : "";
-          const kContext = (details && details[k] && details[k].context) ? details[k].context : "";
-          let kPrevTrans = (details && details[k] && details[k].previousTranslation) ? details[k].previousTranslation : "";
-          let kPrevStatus = (details && details[k] && details[k].previousStatus) ? details[k].previousStatus : "";
+          const kSource = (details && details[k] && details[k].source) ? String(details[k].source).slice(0, 4000) : "";
+          const kContext = (details && details[k] && details[k].context) ? String(details[k].context).slice(0, 500) : "";
+          let kPrevTrans = (details && details[k] && details[k].previousTranslation) ? String(details[k].previousTranslation).slice(0, 4000) : "";
+          let kPrevStatus = (details && details[k] && details[k].previousStatus) ? String(details[k].previousStatus).slice(0, 50) : "";
           if (!kPrevTrans && approvedMap[k] && (approvedMap[k].value || approvedMap[k].translation)) {
             kPrevTrans = approvedMap[k].value || approvedMap[k].translation;
             kPrevStatus = "Approved";
@@ -560,7 +688,13 @@ export default {
         // Send Collapsed GitHub Tracker Comment to Issue #143
         if (env.GITHUB_TOKEN && env.TRACKER_ISSUE_NUMBER && accepted.length > 0) {
           try {
-            const escapeCell = (val) => String(val || "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim() || "-";
+            const escapeCell = (val) => String(val || "")
+              .replace(/\|/g, "\\|")
+              .replace(/`/g, "\\`")
+              .replace(/</g, "&lt;")
+              .replace(/>/g, "&gt;")
+              .replace(/\r?\n/g, " ")
+              .trim() || "-";
             const tableRows = accepted.slice(0, 100).map(a => {
               let transCell = `\`${escapeCell(a.text)}\``;
               if (a.previousTranslation && a.previousTranslation.trim()) {
@@ -568,7 +702,7 @@ export default {
                 const statusTag = a.previousStatus ? ` *(${a.previousStatus})*` : "";
                 transCell += `<br>↳ ⚠️ *Replaces:* ~~\`${prevClean}\`~~${statusTag}`;
               }
-              return `| \`${a.key}\` | ${escapeCell(a.context)} | ${escapeCell(a.source)} | ${transCell} |`;
+              return `| \`${escapeCell(a.key)}\` | ${escapeCell(a.context)} | ${escapeCell(a.source)} | ${transCell} |`;
             }).join("\n");
 
             const overwriteCount = accepted.filter(a => a.previousTranslation && a.previousTranslation.trim()).length;
@@ -582,7 +716,7 @@ export default {
 
             const commentBody =
               `🌐 **New Translation Submission for \`${language}\`**\n\n` +
-              `- **Contributor:** ${sanitizedContributor.replace(/^@+/, "")}\n` +
+              `- **Contributor:** ${sanitizedContributor}\n` +
               `- **Strings Submitted:** ${countSummary}\n` +
               `- **Timestamp:** ${formatToIST(new Date())}\n\n` +
               `<details open>\n<summary><b>Click to view translated strings (${accepted.length})</b></summary>\n\n` +
@@ -594,7 +728,7 @@ export default {
 
             const owner = env.GITHUB_OWNER || "AMit-KP";
             const repo = env.GITHUB_REPO || "Tunetastic";
-            const issueNum = String(env.TRACKER_ISSUE_NUMBER || "144");
+            const issueNum = String(env.TRACKER_ISSUE_NUMBER || "152");
             const workflowRef = env.GITHUB_WORKFLOW_REF || "master";
 
             // Attempt to dispatch GitHub Actions workflow so comment is posted by github-actions[bot]
@@ -653,9 +787,9 @@ export default {
 
       // Single Key Alternative Suggestion
       if (path === "/api/suggest" && request.method === "POST") {
-        const { language, key, text, contributor = "Unknown" } = await request.json();
-        if (!language || !key || text === undefined) {
-          return jsonResponse({ error: "Language, key, and text required" }, 400, corsHeaders);
+        const { language, key, text, contributor = "Unknown" } = await request.json().catch(() => ({}));
+        if (!language || typeof language !== "string" || !/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(language) || !key || text === undefined || typeof text !== "string" || text.length > 4000) {
+          return jsonResponse({ error: "Valid language, key, and text (under 4000 chars) required" }, 400, corsHeaders);
         }
 
         const proposalKey = `proposals:${language}:${key}`;
@@ -671,9 +805,13 @@ export default {
           return jsonResponse({ error: "This exact translation has already been suggested." }, 409, corsHeaders);
         }
 
-        const sanitizedContributor = String(contributor).slice(0, 50).trim() || "Unknown";
+        const sanitizedContributor = String(contributor || "Unknown")
+          .replace(/[@\r\n`|]/g, "")
+          .trim()
+          .slice(0, 40) || "Unknown";
+
         proposals.push({
-          id: `p_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+          id: `p_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`,
           text,
           contributor: sanitizedContributor,
           sessionId,
@@ -698,7 +836,7 @@ export default {
       // 3. ADMIN REVIEW QUEUE (/api/pending, /api/approve)
       // -----------------------------------------------------------------------
       if (path === "/api/pending" && request.method === "GET") {
-        if (!verifyAdminAuth(request, env)) {
+        if (!(await verifyAdminAuth(request, env))) {
           return jsonResponse({ error: "Unauthorized" }, 401, corsHeaders);
         }
 
@@ -765,7 +903,7 @@ export default {
       }
 
       if (path === "/api/approve" && request.method === "POST") {
-        if (!verifyAdminAuth(request, env)) {
+        if (!(await verifyAdminAuth(request, env))) {
           return jsonResponse({ error: "Unauthorized" }, 401, corsHeaders);
         }
 
@@ -889,7 +1027,7 @@ export default {
 
       // Clear / Reject all proposals for a single key
       if ((path === "/api/reject" || path === "/api/clear-proposals") && request.method === "POST") {
-        if (!verifyAdminAuth(request, env)) {
+        if (!(await verifyAdminAuth(request, env))) {
           return jsonResponse({ error: "Unauthorized" }, 401, corsHeaders);
         }
 
@@ -917,7 +1055,7 @@ export default {
 
       // Batch Clear all proposals
       if (path === "/api/clear-all" && request.method === "POST") {
-        if (!verifyAdminAuth(request, env)) {
+        if (!(await verifyAdminAuth(request, env))) {
           return jsonResponse({ error: "Unauthorized" }, 401, corsHeaders);
         }
         const { language } = await request.json();
@@ -936,7 +1074,7 @@ export default {
       // 4. AUTOMATED PULL REQUEST CREATION (/api/sync-pr)
       // -----------------------------------------------------------------------
       if (path === "/api/sync-pr" && request.method === "POST") {
-        if (!verifyAdminAuth(request, env)) {
+        if (!(await verifyAdminAuth(request, env))) {
           return jsonResponse({ error: "Unauthorized" }, 401, corsHeaders);
         }
 
@@ -949,7 +1087,7 @@ export default {
           bodyJson = await request.json();
         } catch {}
 
-        const targetLang = (bodyJson.language && bodyJson.language !== "all") ? bodyJson.language : null;
+        const targetLang = (bodyJson.language && bodyJson.language !== "all" && /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(bodyJson.language)) ? bodyJson.language : null;
 
         const approvedPerLang = {};
         const contributorsSet = new Set();
@@ -1100,7 +1238,7 @@ export default {
 
         // 4. Create Pull Request
         const contributorsList = Array.from(contributorsSet)
-          .map(c => String(c).replace(/^@+/, "").trim())
+          .map(c => String(c).replace(/[@\r\n`|]/g, "").trim().slice(0, 40))
           .filter(Boolean);
 
         let prTitle = "";
@@ -1184,7 +1322,7 @@ export default {
       
       // Un-approve / Delete single approved key
       if ((path === "/api/unapprove" || path === "/api/delete-approved") && request.method === "POST") {
-        if (!verifyAdminAuth(request, env)) {
+        if (!(await verifyAdminAuth(request, env))) {
           return jsonResponse({ error: "Unauthorized" }, 401, corsHeaders);
         }
         const { language, key } = await request.json();
@@ -1208,7 +1346,7 @@ export default {
       // 5. POST-MERGE SAFE CLEANUP (/api/cleanup-synced)
       // -----------------------------------------------------------------------
       if (path === "/api/cleanup-synced" && request.method === "POST") {
-        if (!verifyAdminAuth(request, env)) {
+        if (!(await verifyAdminAuth(request, env))) {
           return jsonResponse({ error: "Unauthorized" }, 401, corsHeaders);
         }
 

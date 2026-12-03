@@ -8,3 +8,15 @@
 Thumbs.db
 desktop.ini
 
+# Python Cache
+__pycache__/
+*.py[cod]
+
+# Secrets & Local Environment Configs
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+*.local
+wrangler.toml.local
+

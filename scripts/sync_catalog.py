@@ -12,14 +12,18 @@ import sys
 import json
 import argparse
 import urllib.request
-import xml.etree.ElementTree as ET
+try:
+    import defusedxml.ElementTree as ET
+except ImportError:
+    import xml.etree.ElementTree as ET
 from pathlib import Path
 
 def parse_resw(file_path: Path) -> dict:
     if not file_path.exists():
         return {}
     try:
-        tree = ET.parse(file_path)
+        # Protected XML parsing
+        tree = ET.parse(str(file_path))
         root = tree.getroot()
         res = {}
         for data in root.findall("data"):
