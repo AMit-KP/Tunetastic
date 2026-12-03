@@ -332,7 +332,47 @@
 			<dev:SettingsCard Description="When turned on, shows the sleep timer button on the title bar near the volume controls."
 			                  Header="Sleep Timer">
 				<ToggleSwitch x:Name="SleepTimerButtonToggle"
-				              Toggled="SleepTimerButtonToggle_Toggled" />
+				              Toggled="SleepTimerButtonToggle_Toggled">
+					<FlyoutBase.AttachedFlyout>
+						<Flyout x:Name="SleepTimerActiveConfirmFlyout"
+						        Closing="SleepTimerActiveConfirmFlyout_Closing"
+						        Placement="BottomEdgeAlignedRight">
+							<Flyout.FlyoutPresenterStyle>
+								<Style TargetType="FlyoutPresenter">
+									<Setter Property="Background" Value="{ThemeResource LayerOnMicaBaseAltFillColorDefault}" />
+								</Style>
+							</Flyout.FlyoutPresenterStyle>
+							<StackPanel MaxWidth="280"
+							            Spacing="12">
+								<TextBlock FontWeight="SemiBold"
+								           Style="{ThemeResource BodyStrongTextBlockStyle}"
+								           Text="Sleep timer is active" />
+								<TextBlock x:Name="SleepTimerActiveConfirmText"
+								           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+								           Style="{ThemeResource BodyTextBlockStyle}"
+								           Text="A sleep timer is currently running. Turning this off will stop the active timer and hide the button."
+								           TextWrapping="Wrap" />
+								<Grid ColumnSpacing="8">
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="*" />
+										<ColumnDefinition Width="*" />
+									</Grid.ColumnDefinitions>
+									<Button x:Name="SleepTimerConfirmKeepButton"
+									        Grid.Column="0"
+									        HorizontalAlignment="Stretch"
+									        Click="SleepTimerConfirmKeepButton_Click"
+									        Content="Keep Running" />
+									<Button x:Name="SleepTimerConfirmStopButton"
+									        Grid.Column="1"
+									        HorizontalAlignment="Stretch"
+									        Click="SleepTimerConfirmStopButton_Click"
+									        Content="Stop &amp; Hide"
+									        Style="{ThemeResource AccentButtonStyle}" />
+								</Grid>
+							</StackPanel>
+						</Flyout>
+					</FlyoutBase.AttachedFlyout>
+				</ToggleSwitch>
 			</dev:SettingsCard>
 			<dev:SettingsCard Description="Defines the sign convention for [offset:] calculations. Select Official Standard for spec-compliant time subtraction (Timestamp - Offset) or Intuitive for straightforward addition (Timestamp + Offset)."
 			                  Header="LRC Offset Standard">
