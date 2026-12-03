@@ -1678,7 +1678,64 @@ ShowEditSongInfo:
 			{
 				SleepTimerTimerPanel.Visibility = mode == SleepTimerInputMode.Timer ? Visibility.Visible : Visibility.Collapsed;
 			}
+			if (SleepTimerClockPanel != null)
+			{
+				SleepTimerClockPanel.Visibility = mode == SleepTimerInputMode.ClockTime ? Visibility.Visible : Visibility.Collapsed;
+			}
 		}
+	}
+
+	private void SleepTimerFlyout_Opening(object? sender, object e)
+	{
+		if (!SleepTimerService.Instance.IsActive)
+		{
+			var defaultTime = DateTime.Now.AddMinutes(30);
+			SleepTimerClockPicker.SelectedTime = new TimeSpan(defaultTime.Hour, defaultTime.Minute, 0);
+		}
+		else if (SleepTimerService.Instance.TargetEndTime is DateTimeOffset targetEnd)
+		{
+			SleepTimerClockPicker.SelectedTime = new TimeSpan(targetEnd.Hour, targetEnd.Minute, 0);
+		}
+
+		UpdateSleepTimerClockPreview();
+	}
+
+	private void SleepTimerClockPicker_SelectedTimeChanged(TimePicker sender, TimePickerSelectedValueChangedEventArgs args)
+	{
+		UpdateSleepTimerClockPreview();
+	}
+
+	private void UpdateSleepTimerClockPreview()
+	{
+		if (SleepTimerClockPreviewText == null)
+			return;
+
+		var selectedTime = SleepTimerClockPicker.SelectedTime ?? SleepTimerClockPicker.Time;
+		var nowLocal = DateTime.Now;
+		var targetLocal = nowLocal.Date.Add(selectedTime);
+		bool isTomorrow = targetLocal <= nowLocal;
+		if (isTomorrow)
+			targetLocal = targetLocal.AddDays(1);
+
+		var remaining = targetLocal - nowLocal;
+		int totalMinutes = Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes));
+		int hours = totalMinutes / 60;
+		int minutes = totalMinutes % 60;
+
+		string durationText = hours > 0
+			? (minutes > 0 ? $"{hours}h {minutes}m" : $"{hours}h")
+			: $"{minutes}m";
+
+		SleepTimerClockPreviewText.Text = isTomorrow
+			? $"Triggers in {durationText} (tomorrow)"
+			: $"Triggers in {durationText}";
+	}
+
+	private void SleepTimerClockStartButton_Click(object sender, RoutedEventArgs e)
+	{
+		var selectedTime = SleepTimerClockPicker.SelectedTime ?? SleepTimerClockPicker.Time;
+		SleepTimerService.Instance.StartAtClockTime(selectedTime);
+		SleepTimerFlyout.Hide();
 	}
 
 	private void SleepTimerPresetButton_Click(object sender, RoutedEventArgs e)

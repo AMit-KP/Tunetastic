@@ -181,6 +181,7 @@
 							</StackPanel>
 							<Button.Flyout>
 								<Flyout x:Name="SleepTimerFlyout"
+								        Opening="SleepTimerFlyout_Opening"
 								        Placement="BottomEdgeAlignedRight">
 									<StackPanel Width="280"
 									            Spacing="12">
@@ -271,6 +272,33 @@
 												        Grid.Column="1"
 												        VerticalAlignment="Stretch"
 												        Click="SleepTimerStartButton_Click"
+												        Content="Start"
+												        Style="{ThemeResource AccentButtonStyle}" />
+											</Grid>
+										</StackPanel>
+
+										<StackPanel x:Name="SleepTimerClockPanel"
+										            Spacing="10"
+										            Visibility="Collapsed">
+											<TimePicker x:Name="SleepTimerClockPicker"
+											            HorizontalAlignment="Stretch"
+											            MinuteIncrement="1"
+											            SelectedTimeChanged="SleepTimerClockPicker_SelectedTimeChanged" />
+											<Grid ColumnSpacing="8">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="Auto" />
+												</Grid.ColumnDefinitions>
+												<TextBlock x:Name="SleepTimerClockPreviewText"
+												           Grid.Column="0"
+												           VerticalAlignment="Center"
+												           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+												           Style="{ThemeResource CaptionTextBlockStyle}"
+												           TextWrapping="Wrap" />
+												<Button x:Name="SleepTimerClockStartButton"
+												        Grid.Column="1"
+												        VerticalAlignment="Center"
+												        Click="SleepTimerClockStartButton_Click"
 												        Content="Start"
 												        Style="{ThemeResource AccentButtonStyle}" />
 											</Grid>
