@@ -303,7 +303,10 @@ public enum LocalSave
 	CLIOutputColorEnabled,
 	WhatsNewDoneVersion,
 	CommunityTranslationNoticeShown,
-	CommunityTranslationNavDismissed
+	CommunityTranslationNavDismissed,
+	ShowSleepTimerOnTitleBar,
+	SleepTimerWaitForSongEnd,
+	SleepTimerCloseAppOnEnd
 }
 
 public enum SystemTrayIconStyle
@@ -318,5 +321,14 @@ public enum AddPlaylistResult
 {
 	Cancelled,
 	Created
+}
+
+/// <summary>
+/// Specifies the input mode used to configure the sleep timer.
+/// </summary>
+public enum SleepTimerInputMode
+{
+	Timer,
+	ClockTime
 }
 

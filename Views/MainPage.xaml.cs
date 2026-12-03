@@ -36,6 +36,8 @@ public sealed partial class MainPage : Page
 	private Song? _songData = null;
 	private string? _frontCoverArtPath = null;
 	private bool _hasOriginalCover = false;
+	private SleepTimerInputMode _sleepTimerInputMode = SleepTimerInputMode.Timer;
+	private bool _isUpdatingSleepTimerToggles = false;
 
 	private List<string> ArtistSuggestions { get; } = new();
 	private List<ArtistSplitRule> ArtistSplitRules { get; } = new();
@@ -121,6 +123,8 @@ public sealed partial class MainPage : Page
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		VersionInfo.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowVersionInfoOnTitleBar)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
+		SleepTimerButton.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
+		InitializeSleepTimer();
 
 		WhatsNewService.ShowIfEligible();
 
@@ -1647,6 +1651,212 @@ ShowEditSongInfo:
 		VersionInfo.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
 	}
 
+	public void SetSleepTimerButtonVisibility(bool visible)
+	{
+		SleepTimerButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+		UpdateDragRects();
+	}
+
+	private void InitializeSleepTimer()
+	{
+		SleepTimerService.Instance.PropertyChanged += OnSleepTimerPropertyChanged;
+		SleepTimerButton.Loaded += (s, e) => UpdateDragRects();
+		SleepTimerButton.SizeChanged += (s, e) => UpdateDragRects();
+		SyncSleepTimerToggles();
+		UpdateSleepTimerButtonState();
+	}
+
+	private void SyncSleepTimerToggles()
+	{
+		_isUpdatingSleepTimerToggles = true;
+		SleepTimerWaitForSongToggle.IsOn = SleepTimerService.Instance.WaitForSongEnd;
+		SleepTimerCloseAppToggle.IsOn = SleepTimerService.Instance.CloseAppOnEnd;
+		_isUpdatingSleepTimerToggles = false;
+	}
+
+	private void OnSleepTimerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+	{
+		DispatcherQueue.TryEnqueue(UpdateSleepTimerButtonState);
+	}
+
+	private void SleepTimerModeSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+	{
+		if (sender.SelectedItem?.Tag is string tag && Enum.TryParse<SleepTimerInputMode>(tag, out var mode))
+		{
+			_sleepTimerInputMode = mode;
+			if (SleepTimerTimerPanel != null)
+			{
+				SleepTimerTimerPanel.Visibility = mode == SleepTimerInputMode.Timer ? Visibility.Visible : Visibility.Collapsed;
+			}
+			if (SleepTimerClockPanel != null)
+			{
+				SleepTimerClockPanel.Visibility = mode == SleepTimerInputMode.ClockTime ? Visibility.Visible : Visibility.Collapsed;
+			}
+		}
+	}
+
+	private void SleepTimerFlyout_Opening(object? sender, object e)
+	{
+		SyncSleepTimerToggles();
+
+		if (!SleepTimerService.Instance.IsActive)
+		{
+			var defaultTime = DateTime.Now.AddMinutes(30);
+			SleepTimerClockPicker.SelectedTime = new TimeSpan(defaultTime.Hour, defaultTime.Minute, 0);
+		}
+		else if (SleepTimerService.Instance.TargetEndTime is DateTimeOffset targetEnd)
+		{
+			SleepTimerClockPicker.SelectedTime = new TimeSpan(targetEnd.Hour, targetEnd.Minute, 0);
+		}
+
+		UpdateSleepTimerClockPreview();
+	}
+
+	private void SleepTimerClockPicker_SelectedTimeChanged(TimePicker sender, TimePickerSelectedValueChangedEventArgs args)
+	{
+		UpdateSleepTimerClockPreview();
+	}
+
+	private void UpdateSleepTimerClockPreview()
+	{
+		if (SleepTimerClockPreviewText == null)
+			return;
+
+		var selectedTime = SleepTimerClockPicker.SelectedTime ?? SleepTimerClockPicker.Time;
+		var nowLocal = DateTime.Now;
+		var targetLocal = nowLocal.Date.Add(selectedTime);
+		bool isTomorrow = targetLocal <= nowLocal;
+		if (isTomorrow)
+			targetLocal = targetLocal.AddDays(1);
+
+		var remaining = targetLocal - nowLocal;
+		int totalMinutes = Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes));
+		int hours = totalMinutes / 60;
+		int minutes = totalMinutes % 60;
+
+		string durationText = hours > 0
+			? (minutes > 0 ? $"{hours}h {minutes}m" : $"{hours}h")
+			: $"{minutes}m";
+
+		SleepTimerClockPreviewText.Text = isTomorrow
+			? $"Triggers in {durationText} (tomorrow)"
+			: $"Triggers in {durationText}";
+	}
+
+	private void SleepTimerClockStartButton_Click(object sender, RoutedEventArgs e)
+	{
+		var selectedTime = SleepTimerClockPicker.SelectedTime ?? SleepTimerClockPicker.Time;
+		SleepTimerService.Instance.StartAtClockTime(selectedTime);
+		SleepTimerFlyout.Hide();
+	}
+
+	private void SleepTimerPresetButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (sender is Button button && int.TryParse(button.Tag?.ToString(), out int minutes) && minutes > 0)
+		{
+			SleepTimerMinutesBox.Value = minutes;
+			SleepTimerService.Instance.StartTimer(TimeSpan.FromMinutes(minutes));
+			SleepTimerFlyout.Hide();
+		}
+	}
+
+	private void SleepTimerStartButton_Click(object sender, RoutedEventArgs e)
+	{
+		double rawMinutes = SleepTimerMinutesBox.Value;
+		if (double.IsNaN(rawMinutes) || rawMinutes < 1)
+		{
+			SleepTimerMinutesBox.Value = 1;
+			rawMinutes = 1;
+		}
+
+		int minutes = Math.Clamp((int)Math.Round(rawMinutes), 1, 1440);
+		SleepTimerMinutesBox.Value = minutes;
+		SleepTimerService.Instance.StartTimer(TimeSpan.FromMinutes(minutes));
+		SleepTimerFlyout.Hide();
+	}
+
+	private void SleepTimerWaitForSongToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		if (_isUpdatingSleepTimerToggles)
+			return;
+
+		SleepTimerService.Instance.WaitForSongEnd = SleepTimerWaitForSongToggle.IsOn;
+	}
+
+	private void SleepTimerCloseAppToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		if (_isUpdatingSleepTimerToggles)
+			return;
+
+		SleepTimerService.Instance.CloseAppOnEnd = SleepTimerCloseAppToggle.IsOn;
+	}
+
+	private void SleepTimerReduceButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerService.Instance.Reduce(TimeSpan.FromMinutes(5));
+	}
+
+	private void SleepTimerExtendButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerService.Instance.Extend(TimeSpan.FromMinutes(5));
+	}
+
+	private void SleepTimerCancelButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerService.Instance.Cancel();
+	}
+
+	private void UpdateSleepTimerButtonState()
+	{
+		var sleepTimer = SleepTimerService.Instance;
+		bool isActive = sleepTimer.IsActive;
+
+		SleepTimerTitleBarText.Text = sleepTimer.TitleBarText;
+		SleepTimerTitleBarText.Visibility = isActive && !string.IsNullOrEmpty(sleepTimer.TitleBarText)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		var styleKey = isActive ? "AccentButtonStyle" : "SubtleButtonStyle";
+		if (Application.Current.Resources.TryGetValue(styleKey, out var styleObj) && styleObj is Style style)
+		{
+			SleepTimerButton.Style = style;
+		}
+
+		ToolTipService.SetToolTip(
+			SleepTimerButton,
+			isActive
+				? (sleepTimer.IsWaitingForSongEnd ? "Sleep Timer: Waiting for current song to end" : $"Sleep Timer: {sleepTimer.CountdownText} remaining")
+				: "Sleep Timer");
+
+		if (SleepTimerActivePanel != null)
+		{
+			SleepTimerActivePanel.Visibility = isActive ? Visibility.Visible : Visibility.Collapsed;
+			if (isActive)
+			{
+				string actionVerb = sleepTimer.CloseAppOnEnd ? "close app" : "pause playback";
+				if (sleepTimer.IsWaitingForSongEnd)
+				{
+					SleepTimerActiveStatusText.Text = "Waiting for current song...";
+					SleepTimerActiveSubtitleText.Text = $"Will {actionVerb} after this song ends";
+					SleepTimerReduceButton.Visibility = Visibility.Collapsed;
+					SleepTimerExtendButton.Visibility = Visibility.Collapsed;
+				}
+				else
+				{
+					SleepTimerActiveStatusText.Text = $"{sleepTimer.CountdownText} remaining";
+					string targetTimeText = sleepTimer.TargetEndTime?.ToString("t") ?? string.Empty;
+					SleepTimerActiveSubtitleText.Text = string.IsNullOrEmpty(targetTimeText)
+						? $"Will {actionVerb}"
+						: $"Will {actionVerb} at {targetTimeText}";
+					SleepTimerReduceButton.Visibility = Visibility.Visible;
+					SleepTimerReduceButton.IsEnabled = sleepTimer.RemainingTime > TimeSpan.FromMinutes(5);
+					SleepTimerExtendButton.Visibility = Visibility.Visible;
+					SleepTimerExtendButton.IsEnabled = sleepTimer.RemainingTime < SleepTimerService.MaxDuration;
+				}
+			}
+		}
+	}
+
 	private void InitializeVolumeSliderAndService()
 	{
 		if (bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.UseSystemVolumeStatus)]?.ToString() ?? "true"))
@@ -1709,11 +1919,18 @@ ShowEditSongInfo:
 	{
 		if (VolumeSlider.XamlRoot == null) return;
 
-		var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
-		nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, new RectInt32[]
+		var rects = new List<RectInt32>
 		{
 			GetRectForElement(VolumeSlider),
-		});
+		};
+
+		if (SleepTimerButton.Visibility == Visibility.Visible && SleepTimerButton.ActualWidth > 0 && SleepTimerButton.ActualHeight > 0)
+		{
+			rects.Add(GetRectForElement(SleepTimerButton));
+		}
+
+		var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
+		nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
 	}
 
 	private RectInt32 GetRectForElement(FrameworkElement element)

@@ -151,6 +151,7 @@
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="Auto" />
 							<ColumnDefinition Width="Auto" />
+							<ColumnDefinition Width="Auto" />
 							<ColumnDefinition Width="100" />
 						</Grid.ColumnDefinitions>
 						<Button x:Name="ThemeButton"
@@ -162,8 +163,235 @@
 						                               FontSize=16}"
 						        Style="{ThemeResource SubtleButtonStyle}"
 						        ToolTipService.ToolTip="Toggle Theme" />
-						<Button x:Name="volumeMuteButton"
+						<Button x:Name="SleepTimerButton"
 						        Grid.Column="1"
+						        Height="32"
+						        Style="{ThemeResource SubtleButtonStyle}"
+						        ToolTipService.ToolTip="Sleep Timer">
+							<StackPanel Orientation="Horizontal"
+							            Spacing="6">
+								<FontIcon x:Name="SleepTimerGlyph"
+								          FontSize="16"
+								          Glyph="&#xE708;" />
+								<TextBlock x:Name="SleepTimerTitleBarText"
+								           VerticalAlignment="Center"
+								           FontSize="12"
+								           FontWeight="SemiBold"
+								           Visibility="Collapsed" />
+							</StackPanel>
+							<Button.Flyout>
+								<Flyout x:Name="SleepTimerFlyout"
+								        Opening="SleepTimerFlyout_Opening"
+								        Placement="BottomEdgeAlignedRight">
+									<StackPanel Width="280"
+									            Spacing="12">
+										<dev:SelectorBarSegmented x:Name="SleepTimerModeSelector"
+										                          HorizontalAlignment="Center"
+										                          SelectionChanged="SleepTimerModeSelector_SelectionChanged">
+											<SelectorBarItem x:Name="SleepTimerModeTimerItem"
+											                 Width="140"
+											                 HorizontalContentAlignment="Center"
+											                 Icon="{dev:FontIcon GlyphCode=E916}"
+											                 IsSelected="True"
+											                 Tag="Timer"
+											                 Text="Timer" />
+											<SelectorBarItem x:Name="SleepTimerModeClockItem"
+											                 Width="140"
+											                 HorizontalContentAlignment="Center"
+											                 Icon="{dev:FontIcon GlyphCode=E823}"
+											                 Tag="ClockTime"
+											                 Text="Clock Time" />
+										</dev:SelectorBarSegmented>
+
+										<StackPanel x:Name="SleepTimerTimerPanel"
+										            Spacing="10">
+											<Grid ColumnSpacing="6"
+											      RowSpacing="6">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="*" />
+												</Grid.ColumnDefinitions>
+												<Grid.RowDefinitions>
+													<RowDefinition Height="Auto" />
+													<RowDefinition Height="Auto" />
+												</Grid.RowDefinitions>
+												<Button Grid.Row="0"
+												        Grid.Column="0"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="5 min"
+												        Tag="5" />
+												<Button Grid.Row="0"
+												        Grid.Column="1"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="15 min"
+												        Tag="15" />
+												<Button Grid.Row="0"
+												        Grid.Column="2"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="30 min"
+												        Tag="30" />
+												<Button Grid.Row="1"
+												        Grid.Column="0"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="45 min"
+												        Tag="45" />
+												<Button Grid.Row="1"
+												        Grid.Column="1"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="60 min"
+												        Tag="60" />
+												<Button Grid.Row="1"
+												        Grid.Column="2"
+												        HorizontalAlignment="Stretch"
+												        Click="SleepTimerPresetButton_Click"
+												        Content="90 min"
+												        Tag="90" />
+											</Grid>
+
+											<Grid ColumnSpacing="8">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="Auto" />
+												</Grid.ColumnDefinitions>
+												<NumberBox x:Name="SleepTimerMinutesBox"
+												           Grid.Column="0"
+												           LargeChange="15"
+												           Maximum="1440"
+												           Minimum="1"
+												           PlaceholderText="Minutes"
+												           SmallChange="1"
+												           SpinButtonPlacementMode="Inline"
+												           Value="120" />
+												<Button x:Name="SleepTimerStartButton"
+												        Grid.Column="1"
+												        VerticalAlignment="Stretch"
+												        Click="SleepTimerStartButton_Click"
+												        Content="Start"
+												        Style="{ThemeResource AccentButtonStyle}" />
+											</Grid>
+										</StackPanel>
+
+										<StackPanel x:Name="SleepTimerClockPanel"
+										            Spacing="10"
+										            Visibility="Collapsed">
+											<TimePicker x:Name="SleepTimerClockPicker"
+											            HorizontalAlignment="Stretch"
+											            MinuteIncrement="1"
+											            SelectedTimeChanged="SleepTimerClockPicker_SelectedTimeChanged" />
+											<Grid ColumnSpacing="8">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="Auto" />
+												</Grid.ColumnDefinitions>
+												<TextBlock x:Name="SleepTimerClockPreviewText"
+												           Grid.Column="0"
+												           VerticalAlignment="Center"
+												           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+												           Style="{ThemeResource CaptionTextBlockStyle}"
+												           TextWrapping="Wrap" />
+												<Button x:Name="SleepTimerClockStartButton"
+												        Grid.Column="1"
+												        VerticalAlignment="Center"
+												        Click="SleepTimerClockStartButton_Click"
+												        Content="Start"
+												        Style="{ThemeResource AccentButtonStyle}" />
+											</Grid>
+										</StackPanel>
+
+										<Border x:Name="SleepTimerActivePanel"
+										        Padding="10"
+										        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+										        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+										        BorderThickness="1"
+										        CornerRadius="8"
+										        Visibility="Collapsed">
+											<StackPanel Spacing="8">
+												<StackPanel Spacing="2">
+													<TextBlock x:Name="SleepTimerActiveStatusText"
+													           FontWeight="SemiBold"
+													           Style="{ThemeResource BodyStrongTextBlockStyle}" />
+													<TextBlock x:Name="SleepTimerActiveSubtitleText"
+													           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+													           Style="{ThemeResource CaptionTextBlockStyle}"
+													           TextWrapping="Wrap" />
+												</StackPanel>
+												<Grid ColumnSpacing="6">
+													<Grid.ColumnDefinitions>
+														<ColumnDefinition Width="Auto" />
+														<ColumnDefinition Width="Auto" />
+														<ColumnDefinition Width="*" />
+													</Grid.ColumnDefinitions>
+													<Button x:Name="SleepTimerReduceButton"
+													        Grid.Column="0"
+													        MinWidth="74"
+													        Click="SleepTimerReduceButton_Click"
+													        Content="-5 min" />
+													<Button x:Name="SleepTimerExtendButton"
+													        Grid.Column="1"
+													        MinWidth="74"
+													        Click="SleepTimerExtendButton_Click"
+													        Content="+5 min" />
+													<Button x:Name="SleepTimerCancelButton"
+													        Grid.Column="2"
+													        HorizontalAlignment="Stretch"
+													        Click="SleepTimerCancelButton_Click"
+													        Content="Cancel" />
+												</Grid>
+											</StackPanel>
+										</Border>
+
+										<Border Height="1"
+										        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+										<StackPanel Spacing="8">
+											<Grid ColumnSpacing="8">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="Auto" />
+												</Grid.ColumnDefinitions>
+												<TextBlock Grid.Column="0"
+												           VerticalAlignment="Center"
+												           Text="Wait until the song ends"
+												           TextWrapping="Wrap" />
+												<ToggleSwitch x:Name="SleepTimerWaitForSongToggle"
+												              Grid.Column="1"
+												              MinWidth="0"
+												              VerticalAlignment="Center"
+												              OffContent=""
+												              OnContent=""
+												              Toggled="SleepTimerWaitForSongToggle_Toggled" />
+											</Grid>
+
+											<Grid ColumnSpacing="8">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="Auto" />
+												</Grid.ColumnDefinitions>
+												<TextBlock Grid.Column="0"
+												           VerticalAlignment="Center"
+												           Text="Close app when timer ends"
+												           TextWrapping="Wrap" />
+												<ToggleSwitch x:Name="SleepTimerCloseAppToggle"
+												              Grid.Column="1"
+												              MinWidth="0"
+												              VerticalAlignment="Center"
+												              OffContent=""
+												              OnContent=""
+												              Toggled="SleepTimerCloseAppToggle_Toggled" />
+											</Grid>
+										</StackPanel>
+									</StackPanel>
+								</Flyout>
+							</Button.Flyout>
+						</Button>
+						<Button x:Name="volumeMuteButton"
+						        Grid.Column="2"
 						        Click="VolumeMuteButton_Click"
 						        Style="{ThemeResource SubtleButtonStyle}"
 						        ToolTipService.ToolTip="Mute">
@@ -171,7 +399,7 @@
 							          Glyph="&#xE767;" />
 						</Button>
 						<Slider x:Name="VolumeSlider"
-						        Grid.Column="2"
+						        Grid.Column="3"
 						        Height="32"
 						        Maximum="100"
 						        Value="0" />

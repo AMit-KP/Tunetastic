@@ -42,11 +42,15 @@ public sealed partial class SettingsPage : Page
 	public SettingViewModel ViewModel { get; }
 
 	private int clickCounter;
+	private bool _isUpdatingSleepTimerToggle;
+	private bool _confirmedStopSleepTimer;
+	private bool _isSleepTimerConfirmFlyoutOpen;
 
 	public SettingsPage()
 	{
 		ViewModel = App.GetService<SettingViewModel>();
 		this.InitializeComponent();
+		this.Unloaded += (_, _) => UnsubscribeSleepTimerConfirmUpdates();
 
 		LoadAppearanceAndBehaviourSettings();
 
@@ -915,6 +919,9 @@ public sealed partial class SettingsPage : Page
 		AutoStart.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.AutoStartStatus)]?.ToString() ?? "false");
 
 		ForwardRewindButtonVisibility.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ForwardRewindButtonVisibility)]?.ToString() ?? "true");
+		_isUpdatingSleepTimerToggle = true;
+		SleepTimerButtonToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString() ?? "true");
+		_isUpdatingSleepTimerToggle = false;
 
 		var lrcOffsetStandard = bool.Parse(localSettings.Values[nameof(LocalSave.LRCOffsetSOfficialtandard)]?.ToString() ?? "false") ? "Official" : "Intuitive";
 		LRCOffsetStandard.SelectedItem = LRCOffsetStandard.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == lrcOffsetStandard);
@@ -1457,6 +1464,96 @@ public sealed partial class SettingsPage : Page
 	{
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ForwardRewindButtonVisibility)] = ForwardRewindButtonVisibility.IsOn;
 		App.GetService<MusicControlViewModel>().Forward_Rewind_Visibility = ForwardRewindButtonVisibility.IsOn ? Visibility.Visible : Visibility.Collapsed;
+	}
+
+	private void SleepTimerButtonToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		if (_isUpdatingSleepTimerToggle)
+			return;
+
+		if (!SleepTimerButtonToggle.IsOn && SleepTimerService.Instance.IsActive)
+		{
+			_confirmedStopSleepTimer = false;
+			_isSleepTimerConfirmFlyoutOpen = true;
+			SubscribeSleepTimerConfirmUpdates();
+			UpdateSleepTimerConfirmFlyoutText();
+			FlyoutBase.ShowAttachedFlyout(SleepTimerButtonToggle);
+			return;
+		}
+
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)] = SleepTimerButtonToggle.IsOn;
+		MainPage._instance?.SetSleepTimerButtonVisibility(SleepTimerButtonToggle.IsOn);
+	}
+
+	private void SubscribeSleepTimerConfirmUpdates()
+	{
+		SleepTimerService.Instance.PropertyChanged -= OnSleepTimerConfirmPropertyChanged;
+		SleepTimerService.Instance.PropertyChanged += OnSleepTimerConfirmPropertyChanged;
+	}
+
+	private void UnsubscribeSleepTimerConfirmUpdates()
+	{
+		_isSleepTimerConfirmFlyoutOpen = false;
+		SleepTimerService.Instance.PropertyChanged -= OnSleepTimerConfirmPropertyChanged;
+	}
+
+	private void OnSleepTimerConfirmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+	{
+		DispatcherQueue.TryEnqueue(() =>
+		{
+			if (!_isSleepTimerConfirmFlyoutOpen)
+				return;
+
+			if (!SleepTimerService.Instance.IsActive)
+			{
+				SleepTimerActiveConfirmFlyout.Hide();
+				return;
+			}
+
+			UpdateSleepTimerConfirmFlyoutText();
+		});
+	}
+
+	private void UpdateSleepTimerConfirmFlyoutText()
+	{
+		var sleepTimer = SleepTimerService.Instance;
+		SleepTimerActiveConfirmText.Text = sleepTimer.IsWaitingForSongEnd
+			? "A sleep timer is currently waiting for the current song to end. Turning this off will stop it and hide the button."
+			: $"A sleep timer ({sleepTimer.TitleBarText} remaining) is currently running. Turning this off will stop the active timer and hide the button.";
+	}
+
+	private void SleepTimerConfirmKeepButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerActiveConfirmFlyout.Hide();
+	}
+
+	private void SleepTimerConfirmStopButton_Click(object sender, RoutedEventArgs e)
+	{
+		_confirmedStopSleepTimer = true;
+		UnsubscribeSleepTimerConfirmUpdates();
+		SleepTimerService.Instance.Cancel();
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)] = false;
+		MainPage._instance?.SetSleepTimerButtonVisibility(false);
+
+		_isUpdatingSleepTimerToggle = true;
+		SleepTimerButtonToggle.IsOn = false;
+		_isUpdatingSleepTimerToggle = false;
+
+		SleepTimerActiveConfirmFlyout.Hide();
+	}
+
+	private void SleepTimerActiveConfirmFlyout_Closing(FlyoutBase sender, FlyoutBaseClosingEventArgs args)
+	{
+		UnsubscribeSleepTimerConfirmUpdates();
+
+		if (!_confirmedStopSleepTimer)
+		{
+			_isUpdatingSleepTimerToggle = true;
+			SleepTimerButtonToggle.IsOn = true;
+			_isUpdatingSleepTimerToggle = false;
+		}
+
+		_confirmedStopSleepTimer = false;
 	}
 
 	private async void RateThisAppButton_Click(object sender, RoutedEventArgs e)

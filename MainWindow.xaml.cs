@@ -36,6 +36,12 @@ public sealed partial class MainWindow : WindowEx
 		AddTrayIcon();
 		SetMinimizeBehaviour(bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MinimizeToTray)]?.ToString() ?? "true"));
 		InitializeTaskbarOverlay();
+		SleepTimerService.Instance.ExitRequested += OnSleepTimerExitRequested;
+	}
+
+	private void OnSleepTimerExitRequested(object? sender, EventArgs e)
+	{
+		DispatcherQueue.TryEnqueue(ExitApp);
 	}
 
 	private static void InitializeTaskbarOverlay()
@@ -153,10 +159,11 @@ public sealed partial class MainWindow : WindowEx
 	/// <remarks>
 	/// This method is invoked to terminate the application. It detaches the handler for the window close event, makes the system tray icon invisible, and closes the main application window. After calling this method, the application process will end.
 	/// </remarks>
-	private async void ExitApp()
+	public async void ExitApp()
 	{
 		this.Closed -= MainWindowClose;
 		this.Closed -= MinimizeToTray;
+		SleepTimerService.Instance.ExitRequested -= OnSleepTimerExitRequested;
 		RemoveTrayIcon();
 		await Task.Delay(100);
 
