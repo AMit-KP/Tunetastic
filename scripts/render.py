@@ -16,8 +16,16 @@ STAR = "M10 1l2.6 5.6 6.1.7-4.5 4.2 1.2 6L10 14.4 4.6 17.5l1.2-6L1.3 7.3l6.1-.7z
 
 # Shared layout for line graphs (all-time + one panel per year)
 PL, PR = 58, W - PAD
-PANEL_H = 244      # vertical distance between year panels
+PLOT_H = 280       # height of each line graph plot area
+PANEL_H = 58 + PLOT_H + 36  # vertical distance between year panels
 SWEEP = 8          # seconds the glow wave takes to cross one graph (same speed as before)
+
+_NICE = sorted({
+    int(m * (10 ** p))
+    for p in range(8)
+    for m in (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 8)
+    if (m * (10 ** p)).is_integer()
+})
 
 
 def fmt_date(d):
@@ -32,16 +40,34 @@ def smooth(pts):
     return d
 
 
-def axis(maxv):
+def axis(maxv, max_intervals=7):
     maxv = max(maxv, 1)
     s = 1
     for s in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000):
-        if math.ceil(maxv / s) <= 4:
+        if math.ceil(maxv / s) <= max_intervals:
             break
     top = math.ceil(maxv / s) * s
     if top - maxv < 0.08 * top:
         top += s
-    return s, top
+    return list(range(0, top + 1, s)), top
+
+
+def sqrt_axis(maxv):
+    """Pick a clean ceiling and visually even tick values on a square-root scale."""
+    maxv = max(maxv, 1)
+    top = next((n for n in _NICE if n >= maxv and (maxv <= 2 or n - maxv >= 0.08 * n)), maxv)
+    if top <= 6:
+        return list(range(0, top + 1)), top
+    ticks = [0]
+    s_top = math.sqrt(top)
+    k = 7
+    for i in range(1, k):
+        target = top * (i / k) ** 2
+        cand = min(_NICE, key=lambda n: abs(math.sqrt(n) - math.sqrt(target)))
+        if 0 < cand < top and math.sqrt(cand) - math.sqrt(ticks[-1]) >= 0.10 * s_top and s_top - math.sqrt(cand) >= 0.10 * s_top:
+            ticks.append(cand)
+    ticks.append(top)
+    return ticks, top
 
 
 def card(c, h, title, hint, body, stamp, extra_defs="", extra_css=""):
@@ -71,11 +97,12 @@ def card(c, h, title, hint, body, stamp, extra_defs="", extra_css=""):
     )
 
 
-def grid_and_months(c, weeks, X, PL, PR, PT, PB, step, top, label_y, years=None):
+def grid_and_months(c, weeks, X, PL, PR, PT, PB, ticks, top, label_y, years=None, scale=lambda v: v):
     """years: True/False forces the year suffix on month labels; None = decide from span."""
     out = []
-    Y = lambda v: PB - (PB - PT) * v / top
-    for v in range(0, top + 1, step):
+    s_top = scale(top)
+    Y = lambda v: PB - (PB - PT) * scale(max(v, 0)) / s_top
+    for v in ticks:
         out.append(f'<line x1="{PL}" x2="{PR}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="{c["grid"]}" stroke-width="1.2" stroke-dasharray="3 4"/>')
         out.append(f'<text x="{PL-8}" y="{Y(v)+4:.1f}" font-size="11" fill="{c["mu"]}" text-anchor="end">{v}</text>')
     prev, lastx = None, -99
@@ -152,11 +179,11 @@ def flags_svg(c, weeks, updates, X, PT, PB, idx_max):
     return out
 
 
-def line_panel(c, k, total, dates, vals, PT, PB, label_y, step, top, flags=None, years=None, delay=0.0):
+def line_panel(c, k, total, dates, vals, PT, PB, label_y, ticks, top, flags=None, years=None, delay=0.0, scale=lambda v: v):
     """One line graph (grid, months, flags, line, glow, wave). Returns (svg, defs)."""
     n = len(dates)
     X = lambda i: PL + (i * (PR - PL) / (n - 1) if n > 1 else (PR - PL) / 2)
-    g, Y = grid_and_months(c, dates, X, PL, PR, PT, PB, step, top, label_y, years)
+    g, Y = grid_and_months(c, dates, X, PL, PR, PT, PB, ticks, top, label_y, years, scale=scale)
     pts = [(X(i), Y(v)) for i, v in enumerate(vals)]
     if n == 1:
         pts = [(PL, Y(vals[0])), (PR, Y(vals[0]))]
@@ -184,26 +211,27 @@ def year_slices(dates, vals):
     return [(y, by[y][0], by[y][1]) for y in sorted(by, reverse=True) if len(by[y][0]) >= 2]
 
 
-def year_panels(c, slices, first_y0, step, top, updates=None):
-    """One graph per year, stacked newest first. The glow wave relays down them in order.
-    Returns (svg, defs, height)."""
+def year_panels(c, slices, first_y0, updates=None):
+    """One graph per year, stacked newest first, each with its own sqrt Y scale.
+    The glow wave relays down them in order. Returns (svg, defs, height)."""
     total = len(slices)
     body, defs = "", ""
     h = first_y0
     for j, (yr, yd, yv) in enumerate(slices):
         y0 = first_y0 + j * PANEL_H
         PT = y0 + 58
-        PB = PT + 150
-        label_y = y0 + 224
+        PB = PT + PLOT_H
+        label_y = PB + 16
+        ticks, top = sqrt_axis(max(yv))
         n = len(yd)
         fl = (lambda X, yd=yd, PT=PT, PB=PB, n=n: flags_svg(c, yd, updates, X, PT, PB, n - 1e-9)) if updates else None
-        bd, df = line_panel(c, j, total, yd, yv, PT, PB, label_y, step, top,
-                            flags=fl, years=False, delay=0.6 * j)
+        bd, df = line_panel(c, j, total, yd, yv, PT, PB, label_y, ticks, top,
+                            flags=fl, years=False, delay=0.6 * j, scale=math.sqrt)
         if j > 0:
             body += f'<line x1="{PAD}" x2="{W-PAD}" y1="{y0-16}" y2="{y0-16}" stroke="{c["bd"]}"/>'
         body += f'<text x="{PAD}" y="{y0+13}" font-size="14" font-weight="700" fill="{c["tx"]}">{yr}</text>' + bd
         defs += df
-        h = y0 + 238
+        h = PB + 30
     return body, defs, h
 
 
@@ -213,7 +241,6 @@ FIRST_Y0 = 160  # top of the first year graph, just below the summary boxes
 
 
 def installs_card(c, weeks, vals, total, last3, updates, stamp):
-    step, top = axis(max(vals))  # one scale shared by every year graph
     # fallback: if no year has 2+ points yet, draw everything as a single graph
     slices = year_slices(weeks, vals) or [(weeks[0].year, weeks, vals)]
 
@@ -224,7 +251,7 @@ def installs_card(c, weeks, vals, total, last3, updates, stamp):
                   f'<text x="{x+16}" y="115" font-size="30" font-weight="700" fill="url(#lg)">{num:,}</text>'
                   f'<text x="{x+16}" y="136" font-size="12" fill="{c["mu"]}">{lab}</text>')
 
-    body, defs, h = year_panels(c, slices, FIRST_Y0, step, top, updates)
+    body, defs, h = year_panels(c, slices, FIRST_Y0, updates)
     icss = '@media (prefers-reduced-motion:reduce){.lwv{display:none}}'
     return card(c, h, "Installs over time", f"Weekly installs since launch ({fmt_date(weeks[0])}). Flags mark releases.",
                 boxes + body, stamp, defs, icss)
@@ -232,7 +259,6 @@ def installs_card(c, weeks, vals, total, last3, updates, stamp):
 
 def traffic_card(c, dates, values, title, hint, stamp, p_label, last3=None):
     """Daily line for one metric: one graph per year, newest first."""
-    step, top = axis(max(values + [1]))
     slices = year_slices(dates, values) or [(dates[0].year, dates, values)]
 
     total = sum(values)
@@ -247,7 +273,7 @@ def traffic_card(c, dates, values, title, hint, stamp, p_label, last3=None):
                   f'<text x="{x+16}" y="115" font-size="30" font-weight="700" fill="url(#lg)">{num}</text>'
                   f'<text x="{x+16}" y="136" font-size="12" fill="{c["mu"]}">{escape(lab)}</text>')
 
-    body, defs, h = year_panels(c, slices, FIRST_Y0, step, top)
+    body, defs, h = year_panels(c, slices, FIRST_Y0)
     icss = '@media (prefers-reduced-motion:reduce){.lwv{display:none}}'
     return card(c, h, title, hint, boxes + body, stamp, defs, icss)
 
@@ -306,15 +332,16 @@ def map_card(c, world, rows, total, stamp):
 
 def ratings_card(c, weeks, events, stamp):
     """events: list of (date, [c1..c5]) sorted by date."""
-    h = 372
-    PL, PR, PT, PB = 58, W - PAD, 150, 335
+    PT, PB = 150, 150 + PLOT_H
+    h = PB + 37
+    PL, PR = 58, W - PAD
     n = len(weeks)
     X = lambda i: PL + (i * (PR - PL) / (n - 1) if n > 1 else (PR - PL) / 2)
     counts = [sum(e[1]) for e in events]
     total = sum(counts)
     avg = sum((s + 1) * ct for e in events for s, ct in enumerate(e[1])) / total if total else 0
-    step, top = axis(max(total, 1))
-    g, Y = grid_and_months(c, weeks, X, PL, PR, PT, PB, step, top, h - 14)
+    ticks, top = axis(max(total, 1))
+    g, Y = grid_and_months(c, weeks, X, PL, PR, PT, PB, ticks, top, h - 14)
     path = f"M{X(0):.1f},{Y(0):.1f}"
     dots, cum, nd = "", 0, 0
     for (d, _), ct in zip(events, counts):
