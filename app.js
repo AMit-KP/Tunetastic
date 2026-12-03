@@ -132,7 +132,7 @@
   let sessionAdminPassword = "";
 
   // Dynamic status cache from Cloudflare
-  let liveStatus = { locks: {}, approved: {}, proposals: {} };
+  let liveStatus = { locks: {}, approved: {}, merged: {}, proposals: {} };
   let currentDrafts = {};
   let isIncognitoMode = false;
 
@@ -639,22 +639,37 @@
     const submitted = getSubmittedTranslations(langCode) || {};
 
     if (catalog && catalog.items && catalog.items.length > 0) {
-      catalog.items.forEach(item => {
-        const trans = getCatalogTranslation(langCode, item.key);
-        const hasLocalDraft = Boolean(drafts[item.key] || localTrans[item.key]);
-        const isSub = Boolean(submitted[item.key]);
+      if (langCode === currentLang) {
+        catalog.items.forEach(item => {
+          const statusInfo = getItemStatusInfo(item);
+          if (statusInfo.hasLocalDraft) counts.mine++;
+          if (statusInfo.isOtherDrafting) counts.other++;
+          if (statusInfo.isApproved) counts.approved++;
+          if (statusInfo.isTranslated && !statusInfo.isApproved) counts.translated++;
+          if (statusInfo.isSubmitted) counts.submitted++;
+          if (!statusInfo.isApproved && !statusInfo.isTranslated && !statusInfo.isSubmitted && !statusInfo.hasLocalDraft) {
+            counts.available++;
+          }
+          if (item.placeholders && item.placeholders.length > 0) counts.tokens++;
+        });
+      } else {
+        catalog.items.forEach(item => {
+          const trans = getCatalogTranslation(langCode, item.key);
+          const hasLocalDraft = Boolean(drafts[item.key] || localTrans[item.key]);
+          const isSub = Boolean(submitted[item.key]);
 
-        if (trans && trans.trim()) {
-          counts.translated++;
-        } else if (isSub) {
-          counts.submitted++;
-        } else if (hasLocalDraft) {
-          counts.mine++;
-        } else {
-          counts.available++;
-        }
-        if (item.placeholders && item.placeholders.length > 0) counts.tokens++;
-      });
+          if (trans && trans.trim()) {
+            counts.translated++;
+          } else if (isSub) {
+            counts.submitted++;
+          } else if (hasLocalDraft) {
+            counts.mine++;
+          } else {
+            counts.available++;
+          }
+          if (item.placeholders && item.placeholders.length > 0) counts.tokens++;
+        });
+      }
     } else {
       const localDoneCount = Object.keys(localTrans).length;
       counts.translated = localDoneCount;
@@ -898,11 +913,19 @@
 
   async function openWorkspace(langCode) {
     currentLang = langCode;
+    liveStatus = { locks: {}, approved: {}, merged: {}, proposals: {} };
     safeStorageSet('tunetastic_last_lang', langCode);
     currentPage = getInitialWorkspacePage(langCode);
     currentFilter = 'all';
     searchQuery = '';
     if (searchInput) searchInput.value = '';
+
+    const segGroupReset = document.getElementById('donut-segments-group');
+    const pathGroupReset = document.getElementById('hero-connector-paths');
+    const pillGroupReset = document.getElementById('hero-satellite-pills');
+    if (segGroupReset) segGroupReset.innerHTML = '';
+    if (pathGroupReset) pathGroupReset.innerHTML = '<path id="hero-single-pointer-path" class="single-pointer-path" d="" stroke="#60cdff" />';
+    if (pillGroupReset) pillGroupReset.innerHTML = '';
 
     const meta = resolveLanguageMeta(langCode) || { name: langCode, native: langCode, flagHtml: ICONS.globe };
     const flagBox = document.getElementById('current-lang-flag');
@@ -978,6 +1001,7 @@
         liveStatus = {
           locks: data?.locks || {},
           approved: data?.approved || {},
+          merged: data?.merged || {},
           proposals: data?.proposals || {}
         };
         // Auto-synchronize local submitted records with Cloudflare truth
@@ -1031,15 +1055,17 @@
     try {
       const prevLocks = JSON.stringify(liveStatus.locks || {});
       const prevApproved = JSON.stringify(liveStatus.approved || {});
+      const prevMerged = JSON.stringify(liveStatus.merged || {});
       const prevProposals = JSON.stringify(liveStatus.proposals || {});
 
       await fetchLiveStatus();
 
       const newLocks = JSON.stringify(liveStatus.locks || {});
       const newApproved = JSON.stringify(liveStatus.approved || {});
+      const newMerged = JSON.stringify(liveStatus.merged || {});
       const newProposals = JSON.stringify(liveStatus.proposals || {});
 
-      if (prevLocks !== newLocks || prevApproved !== newApproved || prevProposals !== newProposals) {
+      if (prevLocks !== newLocks || prevApproved !== newApproved || prevMerged !== newMerged || prevProposals !== newProposals) {
         const isEditing = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
         if ((currentFilter !== 'all' || (searchQuery && searchQuery.trim())) && !isEditing) {
           renderCards();
@@ -2075,6 +2101,10 @@
     const countMap = {};
     catData.forEach(c => { countMap[c.key] = c.count; });
 
+    // Normalize ring denominator when dual-status items cause category sums to exceed total
+    const activeSliceSum = WORKSPACE_CIRCUIT_CATEGORIES.reduce((sum, cat) => sum + (countMap[cat.key] || 0), 0);
+    const donutTotal = Math.max(total, activeSliceSum);
+
     // Render Condensed Progress Bar Segments in Header Middle Slot
     const condBar = document.getElementById('condensed-progress-bar');
     if (condBar) {
@@ -2082,13 +2112,13 @@
       WORKSPACE_CIRCUIT_CATEGORIES.forEach(cat => {
         const cnt = countMap[cat.key] || 0;
         if (cnt > 0) {
-          const segFrac = (cnt / total) * 100;
+          const segFrac = (cnt / donutTotal) * 100;
           const segEl = document.createElement('div');
           segEl.className = `condensed-seg seg-${cat.key}`;
           segEl.style.width = `${segFrac.toFixed(2)}%`;
           segEl.style.background = cat.color;
           segEl.style.boxShadow = `0 0 8px ${cat.color}80`;
-          segEl.title = `${cat.label}: ${cnt} (${Math.round(segFrac)}%)`;
+          segEl.title = `${cat.label}: ${cnt} (${Math.round((cnt / total) * 100)}%)`;
           segEl.addEventListener('click', e => {
             e.preventDefault();
             e.stopPropagation();
@@ -2105,9 +2135,10 @@
 
     WORKSPACE_CIRCUIT_CATEGORIES.forEach(cat => {
       const cnt = countMap[cat.key] || 0;
-      const frac = total > 0 ? (cnt / total) : 0;
-      const arcLength = frac * C;
-      const angleSpan = frac * 2 * Math.PI;
+      const ringFrac = donutTotal > 0 ? (cnt / donutTotal) : 0;
+      const pctFrac = total > 0 ? (cnt / total) : 0;
+      const arcLength = ringFrac * C;
+      const angleSpan = ringFrac * 2 * Math.PI;
 
       const startAngle = cumulativeClockAngle;
       const endAngle = cumulativeClockAngle + angleSpan;
@@ -2120,8 +2151,8 @@
 
       sliceGeo[cat.key] = {
         count: cnt,
-        pct: Math.round(frac * 100),
-        frac,
+        pct: Math.round(pctFrac * 100),
+        frac: pctFrac,
         arcLength,
         angleSpan,
         startAngle,
@@ -2149,6 +2180,25 @@
       pillsGroup.innerHTML = '';
     }
 
+    const attachSegmentHandlers = (circle, cat) => {
+      circle.addEventListener('mousedown', e => e.preventDefault());
+      circle.addEventListener('mouseenter', () => highlightWorkspaceCategory(cat.key));
+      circle.addEventListener('mouseleave', () => unhighlightWorkspaceCategory());
+      circle.addEventListener('focus', () => highlightWorkspaceCategory(cat.key));
+      circle.addEventListener('blur', () => unhighlightWorkspaceCategory());
+      circle.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerWorkspaceFilter(cat.filter);
+        }
+      });
+      circle.addEventListener('click', e => {
+        e.stopPropagation();
+        circle.blur();
+        triggerWorkspaceFilter(cat.filter);
+      });
+    };
+
     let curDashOffset = 0;
     WORKSPACE_CIRCUIT_CATEGORIES.forEach(cat => {
       const g = sliceGeo[cat.key];
@@ -2175,22 +2225,7 @@
           circle.setAttribute('role', 'button');
           circle.setAttribute('tabindex', '0');
 
-          circle.addEventListener('mousedown', e => e.preventDefault());
-          circle.addEventListener('mouseenter', () => highlightWorkspaceCategory(cat.key));
-          circle.addEventListener('mouseleave', () => unhighlightWorkspaceCategory());
-          circle.addEventListener('focus', () => highlightWorkspaceCategory(cat.key));
-          circle.addEventListener('blur', () => unhighlightWorkspaceCategory());
-          circle.addEventListener('keydown', e => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              triggerWorkspaceFilter(cat.filter);
-            }
-          });
-          circle.addEventListener('click', e => {
-            e.stopPropagation();
-            circle.blur();
-            triggerWorkspaceFilter(cat.filter);
-          });
+          attachSegmentHandlers(circle, cat);
 
           segmentsGroup.appendChild(circle);
           curDashOffset += g.arcLength;
@@ -2212,13 +2247,7 @@
           circle.setAttribute('data-label', cat.label);
           circle.setAttribute('role', 'button');
           circle.setAttribute('tabindex', '0');
-          circle.addEventListener('mouseenter', () => highlightWorkspaceCategory(cat.key));
-          circle.addEventListener('mouseleave', () => unhighlightWorkspaceCategory());
-          circle.addEventListener('click', e => {
-            e.stopPropagation();
-            circle.blur();
-            triggerWorkspaceFilter(cat.filter);
-          });
+          attachSegmentHandlers(circle, cat);
           segmentsGroup.appendChild(circle);
         }
         if (circle) {
@@ -2238,6 +2267,34 @@
 
     // Save slice geometry globally for dynamic pointer line calculation
     lastWorkspaceSliceGeo = sliceGeo;
+
+    const applyPillState = (pillDiv, cat, g, isZero) => {
+      if (isZero) {
+        pillDiv.className = 'satellite-pill pill-zero';
+        pillDiv.style.borderColor = '';
+        pillDiv.style.background = '';
+        pillDiv.title = `0 strings in ${cat.label}`;
+        pillDiv.innerHTML = `
+          <div class="pill-left-content"><span class="dot"></span><span>${cat.label}</span></div>
+          <div><strong>0</strong><span class="sub"> 0%</span></div>
+        `;
+      } else {
+        pillDiv.className = `satellite-pill pill-${cat.key}${currentFilter === cat.filter ? ' is-active-filter' : ''}`;
+        pillDiv.removeAttribute('title');
+        pillDiv.style.borderColor = `${cat.color}40`;
+        pillDiv.style.background = `${cat.color}14`;
+        pillDiv.innerHTML = `
+          <div class="pill-left-content">
+            <span class="dot" style="background: ${cat.color}; box-shadow: 0 0 6px ${cat.color};"></span>
+            <span>${cat.label}</span>
+          </div>
+          <div>
+            <strong style="color: ${cat.color};">${g.count}</strong>
+            <span class="sub" style="color: #cbd5e1;"> ${g.pct}%</span>
+          </div>
+        `;
+      }
+    };
 
     // Step 3: Render or Update Symmetrical Satellite Pills
     WORKSPACE_CIRCUIT_CATEGORIES.forEach(cat => {
@@ -2262,46 +2319,30 @@
         pillDiv.setAttribute('data-key', cat.key);
         pillDiv.setAttribute('data-filter', cat.filter);
 
-        if (isZero) {
-          // Zero-count standby pill: perfectly aligned in row, no pointer beam
-          pillDiv.className = 'satellite-pill pill-zero';
-          pillDiv.title = `0 strings in ${cat.label}`;
-          pillDiv.innerHTML = `
-            <div class="pill-left-content"><span class="dot"></span><span>${cat.label}</span></div>
-            <div><strong>0</strong><span class="sub"> 0%</span></div>
-          `;
-        } else {
-          pillDiv.className = `satellite-pill pill-${cat.key}`;
-          if (currentFilter === cat.filter) pillDiv.classList.add('is-active-filter');
-          pillDiv.style.borderColor = `${cat.color}40`;
-          pillDiv.style.background = `${cat.color}14`;
-          pillDiv.innerHTML = `
-            <div class="pill-left-content">
-              <span class="dot" style="background: ${cat.color}; box-shadow: 0 0 6px ${cat.color};"></span>
-              <span>${cat.label}</span>
-            </div>
-            <div>
-              <strong style="color: ${cat.color};">${g.count}</strong>
-              <span class="sub" style="color: #cbd5e1;"> ${g.pct}%</span>
-            </div>
-          `;
+        applyPillState(pillDiv, cat, g, isZero);
 
-          pillDiv.addEventListener('mousedown', e => {
-            e.preventDefault(); // Prevents focus rectangle in Chrome / WebKit
-          });
-          pillDiv.addEventListener('mouseenter', () => highlightWorkspaceCategory(cat.key));
-          pillDiv.addEventListener('mouseleave', () => unhighlightWorkspaceCategory());
-          pillDiv.addEventListener('click', e => {
-            e.preventDefault();
-            e.stopPropagation();
-            pillDiv.blur();
-            if (fo && fo.blur) fo.blur();
-            if (window.getSelection) {
-              try { window.getSelection().removeAllRanges(); } catch {}
-            }
-            triggerWorkspaceFilter(cat.filter);
-          });
-        }
+        pillDiv.addEventListener('mousedown', e => {
+          e.preventDefault(); // Prevents focus rectangle in Chrome / WebKit
+        });
+        pillDiv.addEventListener('mouseenter', () => {
+          if (pillDiv.classList.contains('pill-zero')) return;
+          highlightWorkspaceCategory(cat.key);
+        });
+        pillDiv.addEventListener('mouseleave', () => {
+          if (pillDiv.classList.contains('pill-zero')) return;
+          unhighlightWorkspaceCategory();
+        });
+        pillDiv.addEventListener('click', e => {
+          if (pillDiv.classList.contains('pill-zero')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          pillDiv.blur();
+          if (fo && fo.blur) fo.blur();
+          if (window.getSelection) {
+            try { window.getSelection().removeAllRanges(); } catch {}
+          }
+          triggerWorkspaceFilter(cat.filter);
+        });
 
         fo.appendChild(pillDiv);
         pillsGroup.appendChild(fo);
@@ -2309,28 +2350,7 @@
         // In-place update: update existing pill text & classes without DOM destruction
         const pillDiv = pillsGroup.querySelector(`[data-key="${cat.key}"]`);
         if (pillDiv) {
-          if (isZero) {
-            pillDiv.className = 'satellite-pill pill-zero';
-            pillDiv.title = `0 strings in ${cat.label}`;
-            pillDiv.innerHTML = `
-              <div class="pill-left-content"><span class="dot"></span><span>${cat.label}</span></div>
-              <div><strong>0</strong><span class="sub"> 0%</span></div>
-            `;
-          } else {
-            pillDiv.className = `satellite-pill pill-${cat.key}${currentFilter === cat.filter ? ' is-active-filter' : ''}`;
-            pillDiv.style.borderColor = `${cat.color}40`;
-            pillDiv.style.background = `${cat.color}14`;
-            pillDiv.innerHTML = `
-              <div class="pill-left-content">
-                <span class="dot" style="background: ${cat.color}; box-shadow: 0 0 6px ${cat.color};"></span>
-                <span>${cat.label}</span>
-              </div>
-              <div>
-                <strong style="color: ${cat.color};">${g.count}</strong>
-                <span class="sub" style="color: #cbd5e1;"> ${g.pct}%</span>
-              </div>
-            `;
-          }
+          applyPillState(pillDiv, cat, g, isZero);
         }
       }
     });
@@ -2552,6 +2572,9 @@
     }
     if (liveStatus && liveStatus.approved) {
       Object.keys(liveStatus.approved).forEach(k => completedKeys.add(k));
+    }
+    if (liveStatus && liveStatus.merged) {
+      Object.keys(liveStatus.merged).forEach(k => completedKeys.add(k));
     }
 
     const existingPanel = hud.querySelector('.eq-panel');
