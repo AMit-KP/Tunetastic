@@ -1769,7 +1769,7 @@ ShowEditSongInfo:
 			rawMinutes = 1;
 		}
 
-		int minutes = Math.Clamp((int)Math.Round(rawMinutes), 1, 480);
+		int minutes = Math.Clamp((int)Math.Round(rawMinutes), 1, 1440);
 		SleepTimerMinutesBox.Value = minutes;
 		SleepTimerService.Instance.StartTimer(TimeSpan.FromMinutes(minutes));
 		SleepTimerFlyout.Hide();
@@ -1825,7 +1825,7 @@ ShowEditSongInfo:
 		ToolTipService.SetToolTip(
 			SleepTimerButton,
 			isActive
-				? (sleepTimer.IsWaitingForSongEnd ? "Sleep Timer: Waiting for current song to end" : $"Sleep Timer: {sleepTimer.TitleBarText} remaining")
+				? (sleepTimer.IsWaitingForSongEnd ? "Sleep Timer: Waiting for current song to end" : $"Sleep Timer: {sleepTimer.CountdownText} remaining")
 				: "Sleep Timer");
 
 		if (SleepTimerActivePanel != null)
@@ -1843,7 +1843,7 @@ ShowEditSongInfo:
 				}
 				else
 				{
-					SleepTimerActiveStatusText.Text = $"{sleepTimer.TitleBarText} remaining";
+					SleepTimerActiveStatusText.Text = $"{sleepTimer.CountdownText} remaining";
 					string targetTimeText = sleepTimer.TargetEndTime?.ToString("t") ?? string.Empty;
 					SleepTimerActiveSubtitleText.Text = string.IsNullOrEmpty(targetTimeText)
 						? $"Will {actionVerb}"
@@ -1851,6 +1851,7 @@ ShowEditSongInfo:
 					SleepTimerReduceButton.Visibility = Visibility.Visible;
 					SleepTimerReduceButton.IsEnabled = sleepTimer.RemainingTime > TimeSpan.FromMinutes(5);
 					SleepTimerExtendButton.Visibility = Visibility.Visible;
+					SleepTimerExtendButton.IsEnabled = sleepTimer.RemainingTime < SleepTimerService.MaxDuration;
 				}
 			}
 		}

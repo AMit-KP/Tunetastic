@@ -12,6 +12,11 @@ public sealed partial class SleepTimerService : ObservableObject
 	private static SleepTimerService? _instance;
 
 	/// <summary>
+	/// Gets the maximum supported duration for the sleep timer (24 hours).
+	/// </summary>
+	public static readonly TimeSpan MaxDuration = TimeSpan.FromHours(24);
+
+	/// <summary>
 	/// Gets the singleton <see cref="SleepTimerService"/> instance.
 	/// </summary>
 	public static SleepTimerService Instance => _instance ??= new SleepTimerService();
@@ -73,12 +78,22 @@ public sealed partial class SleepTimerService : ObservableObject
 
 	private string _titleBarText = string.Empty;
 	/// <summary>
-	/// Gets the formatted countdown or status text shown on the title bar button.
+	/// Gets the compact unit-based countdown or status text shown on the title bar button (e.g., "5 hours", "10 mins", "10 secs").
 	/// </summary>
 	public string TitleBarText
 	{
 		get => _titleBarText;
 		private set => SetProperty(ref _titleBarText, value);
+	}
+
+	private string _countdownText = string.Empty;
+	/// <summary>
+	/// Gets the full countdown or status text shown inside the sleep timer flyout (e.g., "5:00:00", "10:00", "00:10").
+	/// </summary>
+	public string CountdownText
+	{
+		get => _countdownText;
+		private set => SetProperty(ref _countdownText, value);
 	}
 
 	private bool _waitForSongEnd;
@@ -127,6 +142,9 @@ public sealed partial class SleepTimerService : ObservableObject
 		if (duration <= TimeSpan.Zero)
 			return;
 
+		if (duration > MaxDuration)
+			duration = MaxDuration;
+
 		EnsureTimerInitialized();
 
 		var utcNow = DateTimeOffset.UtcNow;
@@ -164,7 +182,9 @@ public sealed partial class SleepTimerService : ObservableObject
 		if (!IsActive || IsWaitingForSongEnd || !_endTimeUtc.HasValue || extra <= TimeSpan.Zero)
 			return;
 
-		_endTimeUtc = _endTimeUtc.Value + extra;
+		var maxEndTime = DateTimeOffset.UtcNow + MaxDuration;
+		var candidateEndTime = _endTimeUtc.Value + extra;
+		_endTimeUtc = candidateEndTime > maxEndTime ? maxEndTime : candidateEndTime;
 		TargetEndTime = _endTimeUtc.Value.ToLocalTime();
 		UpdateCountdownDisplay();
 	}
@@ -197,6 +217,7 @@ public sealed partial class SleepTimerService : ObservableObject
 		RemainingTime = TimeSpan.Zero;
 		TargetEndTime = null;
 		TitleBarText = string.Empty;
+		CountdownText = string.Empty;
 	}
 
 	/// <summary>
@@ -248,8 +269,12 @@ public sealed partial class SleepTimerService : ObservableObject
 
 		var roundedSeconds = Math.Ceiling(remaining.TotalSeconds);
 		var displaySpan = TimeSpan.FromSeconds(roundedSeconds);
+		if (displaySpan > MaxDuration)
+			displaySpan = MaxDuration;
+
 		RemainingTime = displaySpan;
 		TitleBarText = FormatTitleBarText(displaySpan);
+		CountdownText = FormatCountdownText(displaySpan);
 	}
 
 	private void HandleTimerExpired()
@@ -261,6 +286,7 @@ public sealed partial class SleepTimerService : ObservableObject
 			RemainingTime = TimeSpan.Zero;
 			IsWaitingForSongEnd = true;
 			TitleBarText = "After song";
+			CountdownText = "After song";
 			return;
 		}
 
@@ -297,6 +323,24 @@ public sealed partial class SleepTimerService : ObservableObject
 	}
 
 	private static string FormatTitleBarText(TimeSpan remaining)
+	{
+		if (remaining.TotalHours >= 1)
+		{
+			int hours = (int)remaining.TotalHours;
+			return hours == 1 ? "1 hour" : $"{hours} hours";
+		}
+
+		if (remaining.TotalMinutes >= 1)
+		{
+			int minutes = (int)remaining.TotalMinutes;
+			return minutes == 1 ? "1 min" : $"{minutes} mins";
+		}
+
+		int seconds = Math.Max(1, (int)remaining.TotalSeconds);
+		return seconds == 1 ? "1 sec" : $"{seconds} secs";
+	}
+
+	private static string FormatCountdownText(TimeSpan remaining)
 	{
 		return remaining.TotalHours >= 1
 			? $"{(int)remaining.TotalHours}:{remaining.Minutes:D2}:{remaining.Seconds:D2}"

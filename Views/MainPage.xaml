@@ -262,7 +262,7 @@
 												<NumberBox x:Name="SleepTimerMinutesBox"
 												           Grid.Column="0"
 												           LargeChange="15"
-												           Maximum="480"
+												           Maximum="1440"
 												           Minimum="1"
 												           PlaceholderText="Minutes"
 												           SmallChange="1"
