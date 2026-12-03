@@ -121,6 +121,8 @@ public sealed partial class MainPage : Page
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		VersionInfo.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowVersionInfoOnTitleBar)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
+		SleepTimerButton.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
+		InitializeSleepTimer();
 
 		WhatsNewService.ShowIfEligible();
 
@@ -1647,6 +1649,48 @@ ShowEditSongInfo:
 		VersionInfo.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
 	}
 
+	public void SetSleepTimerButtonVisibility(bool visible)
+	{
+		SleepTimerButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+		UpdateDragRects();
+	}
+
+	private void InitializeSleepTimer()
+	{
+		SleepTimerService.Instance.PropertyChanged += OnSleepTimerPropertyChanged;
+		SleepTimerButton.Loaded += (s, e) => UpdateDragRects();
+		SleepTimerButton.SizeChanged += (s, e) => UpdateDragRects();
+		UpdateSleepTimerButtonState();
+	}
+
+	private void OnSleepTimerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+	{
+		DispatcherQueue.TryEnqueue(UpdateSleepTimerButtonState);
+	}
+
+	private void UpdateSleepTimerButtonState()
+	{
+		var sleepTimer = SleepTimerService.Instance;
+		bool isActive = sleepTimer.IsActive;
+
+		SleepTimerTitleBarText.Text = sleepTimer.TitleBarText;
+		SleepTimerTitleBarText.Visibility = isActive && !string.IsNullOrEmpty(sleepTimer.TitleBarText)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		var styleKey = isActive ? "AccentButtonStyle" : "SubtleButtonStyle";
+		if (Application.Current.Resources.TryGetValue(styleKey, out var styleObj) && styleObj is Style style)
+		{
+			SleepTimerButton.Style = style;
+		}
+
+		ToolTipService.SetToolTip(
+			SleepTimerButton,
+			isActive
+				? (sleepTimer.IsWaitingForSongEnd ? "Sleep Timer: Waiting for current song to end" : $"Sleep Timer: {sleepTimer.TitleBarText} remaining")
+				: "Sleep Timer");
+	}
+
 	private void InitializeVolumeSliderAndService()
 	{
 		if (bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.UseSystemVolumeStatus)]?.ToString() ?? "true"))
@@ -1709,11 +1753,18 @@ ShowEditSongInfo:
 	{
 		if (VolumeSlider.XamlRoot == null) return;
 
-		var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
-		nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, new RectInt32[]
+		var rects = new List<RectInt32>
 		{
 			GetRectForElement(VolumeSlider),
-		});
+		};
+
+		if (SleepTimerButton.Visibility == Visibility.Visible && SleepTimerButton.ActualWidth > 0 && SleepTimerButton.ActualHeight > 0)
+		{
+			rects.Add(GetRectForElement(SleepTimerButton));
+		}
+
+		var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
+		nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
 	}
 
 	private RectInt32 GetRectForElement(FrameworkElement element)

@@ -151,6 +151,7 @@
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="Auto" />
 							<ColumnDefinition Width="Auto" />
+							<ColumnDefinition Width="Auto" />
 							<ColumnDefinition Width="100" />
 						</Grid.ColumnDefinitions>
 						<Button x:Name="ThemeButton"
@@ -162,8 +163,29 @@
 						                               FontSize=16}"
 						        Style="{ThemeResource SubtleButtonStyle}"
 						        ToolTipService.ToolTip="Toggle Theme" />
-						<Button x:Name="volumeMuteButton"
+						<Button x:Name="SleepTimerButton"
 						        Grid.Column="1"
+						        Height="32"
+						        Style="{ThemeResource SubtleButtonStyle}"
+						        ToolTipService.ToolTip="Sleep Timer">
+							<StackPanel Orientation="Horizontal"
+							            Spacing="6">
+								<FontIcon x:Name="SleepTimerGlyph"
+								          FontSize="16"
+								          Glyph="&#xE708;" />
+								<TextBlock x:Name="SleepTimerTitleBarText"
+								           VerticalAlignment="Center"
+								           FontSize="12"
+								           FontWeight="SemiBold"
+								           Visibility="Collapsed" />
+							</StackPanel>
+							<Button.Flyout>
+								<Flyout x:Name="SleepTimerFlyout"
+								        Placement="BottomEdgeAlignedRight" />
+							</Button.Flyout>
+						</Button>
+						<Button x:Name="volumeMuteButton"
+						        Grid.Column="2"
 						        Click="VolumeMuteButton_Click"
 						        Style="{ThemeResource SubtleButtonStyle}"
 						        ToolTipService.ToolTip="Mute">
@@ -171,7 +193,7 @@
 							          Glyph="&#xE767;" />
 						</Button>
 						<Slider x:Name="VolumeSlider"
-						        Grid.Column="2"
+						        Grid.Column="3"
 						        Height="32"
 						        Maximum="100"
 						        Value="0" />
