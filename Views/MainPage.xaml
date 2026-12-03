@@ -181,7 +181,28 @@
 							</StackPanel>
 							<Button.Flyout>
 								<Flyout x:Name="SleepTimerFlyout"
-								        Placement="BottomEdgeAlignedRight" />
+								        Placement="BottomEdgeAlignedRight">
+									<StackPanel Width="280"
+									            Spacing="12">
+										<dev:SelectorBarSegmented x:Name="SleepTimerModeSelector"
+										                          HorizontalAlignment="Center"
+										                          SelectionChanged="SleepTimerModeSelector_SelectionChanged">
+											<SelectorBarItem x:Name="SleepTimerModeTimerItem"
+											                 Width="140"
+											                 HorizontalContentAlignment="Center"
+											                 Icon="{dev:FontIcon GlyphCode=E916}"
+											                 IsSelected="True"
+											                 Tag="Timer"
+											                 Text="Timer" />
+											<SelectorBarItem x:Name="SleepTimerModeClockItem"
+											                 Width="140"
+											                 HorizontalContentAlignment="Center"
+											                 Icon="{dev:FontIcon GlyphCode=E823}"
+											                 Tag="ClockTime"
+											                 Text="Clock Time" />
+										</dev:SelectorBarSegmented>
+									</StackPanel>
+								</Flyout>
 							</Button.Flyout>
 						</Button>
 						<Button x:Name="volumeMuteButton"

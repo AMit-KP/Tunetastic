@@ -36,6 +36,7 @@ public sealed partial class MainPage : Page
 	private Song? _songData = null;
 	private string? _frontCoverArtPath = null;
 	private bool _hasOriginalCover = false;
+	private SleepTimerInputMode _sleepTimerInputMode = SleepTimerInputMode.Timer;
 
 	private List<string> ArtistSuggestions { get; } = new();
 	private List<ArtistSplitRule> ArtistSplitRules { get; } = new();
@@ -1666,6 +1667,14 @@ ShowEditSongInfo:
 	private void OnSleepTimerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
 	{
 		DispatcherQueue.TryEnqueue(UpdateSleepTimerButtonState);
+	}
+
+	private void SleepTimerModeSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+	{
+		if (sender.SelectedItem?.Tag is string tag && Enum.TryParse<SleepTimerInputMode>(tag, out var mode))
+		{
+			_sleepTimerInputMode = mode;
+		}
 	}
 
 	private void UpdateSleepTimerButtonState()
