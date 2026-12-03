@@ -329,6 +329,11 @@
 				<ToggleSwitch x:Name="ForwardRewindButtonVisibility"
 				              Toggled="ForwardRewindButtonVisibility_Toggled" />
 			</dev:SettingsCard>
+			<dev:SettingsCard Description="When turned on, shows the sleep timer button on the title bar near the volume controls."
+			                  Header="Sleep Timer">
+				<ToggleSwitch x:Name="SleepTimerButtonToggle"
+				              Toggled="SleepTimerButtonToggle_Toggled" />
+			</dev:SettingsCard>
 			<dev:SettingsCard Description="Defines the sign convention for [offset:] calculations. Select Official Standard for spec-compliant time subtraction (Timestamp - Offset) or Intuitive for straightforward addition (Timestamp + Offset)."
 			                  Header="LRC Offset Standard">
 				<ComboBox x:Name="LRCOffsetStandard">
