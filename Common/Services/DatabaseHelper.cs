@@ -1,5 +1,6 @@
 ﻿using System.Text.RegularExpressions;
 using SQLite;
+using Tunetastic.Common.Services.SettingsBackup;
 
 namespace Tunetastic.Common.Services;
 
@@ -3068,4 +3069,381 @@ public class DatabaseHelper
 
 		return items;
 	}
+
+	#region Backup & Restore
+
+	/// <summary>
+	/// Queries lightweight playback statistics (<see cref="Song.Path"/>, <see cref="Song.PlayCount"/>,
+	/// <see cref="Song.DateLastPlayed"/>) for all songs that have non-zero play count or a last-played timestamp.
+	/// </summary>
+	public async Task<List<Song>> GetPlaybackStatsForBackupAsync()
+	{
+		return await _database.QueryAsync<Song>(
+			"SELECT Path, PlayCount, DateLastPlayed FROM Songs WHERE PlayCount > 0 OR DateLastPlayed IS NOT NULL");
+	}
+
+	private sealed class PlaylistSongBackupRow
+	{
+		public int PlaylistId { get; set; }
+		public string SongPath { get; set; } = string.Empty;
+	}
+
+	/// <summary>
+	/// Retrieves all user-created playlists together with their ordered song paths.
+	/// </summary>
+	public async Task<List<(string Name, List<string> SongPaths)>> GetAllPlaylistsWithSongPathsAsync()
+	{
+		var playlists = await _database.QueryAsync<PlaylistName>("SELECT Id, Name FROM Playlists ORDER BY Id ASC");
+		var links = await _database.QueryAsync<PlaylistSongBackupRow>(
+			"SELECT PlaylistId, SongPath FROM PlaylistSongs ORDER BY PlaylistId ASC, Position ASC");
+
+		var byId = links
+			.GroupBy(l => l.PlaylistId)
+			.ToDictionary(g => g.Key, g => g.Select(x => x.SongPath).ToList());
+
+		var result = new List<(string Name, List<string> SongPaths)>(playlists.Count);
+		foreach (var p in playlists)
+		{
+			result.Add((p.Name, byId.TryGetValue(p.Id, out var paths) ? paths : []));
+		}
+		return result;
+	}
+
+	/// <summary>
+	/// Future-ready placeholder hook to read extended per-song playback stats
+	/// (<c>SkipCount</c>, <c>CompletionCount</c>, <c>SongMonthlyStats</c> buckets, and exact play timestamps)
+	/// for backup export.
+	/// </summary>
+	/// <remarks>
+	/// Modify this method once <c>SkipCount</c>, <c>CompletionCount</c>, and the <c>SongMonthlyStats</c>
+	/// table (<c>SongPath, YearMonth, PlayCount, SkipCount, CompletionCount, ListenSeconds</c>) are added.
+	/// </remarks>
+	public Task<Dictionary<string, ExtendedSongStatsSnapshot>> GetExtendedPlaybackStatsForBackupAsync()
+	{
+		// TODO: Query Songs.SkipCount, Songs.CompletionCount, and SongMonthlyStats grouped by SongPath
+		// once those columns/tables are introduced in InitializeDatabase().
+		return Task.FromResult(new Dictionary<string, ExtendedSongStatsSnapshot>(StringComparer.OrdinalIgnoreCase));
+	}
+
+	/// <summary>
+	/// Restores library folder entries in <c>Replace</c> or <c>Merge</c> mode.
+	/// </summary>
+	public async Task RestoreLibrariesAsync(List<LibraryModel> libraries, RestoreConflictMode mode)
+	{
+		await _database.RunInTransactionAsync(conn =>
+		{
+			if (mode == RestoreConflictMode.Replace)
+				conn.Execute("DELETE FROM Library");
+
+			foreach (var lib in libraries)
+			{
+				if (string.IsNullOrWhiteSpace(lib.Path))
+					continue;
+
+				if (mode == RestoreConflictMode.Replace)
+				{
+					conn.Execute(
+						@"INSERT INTO Library (Name, Path) VALUES (?, ?)
+						  ON CONFLICT(Path) DO UPDATE SET Name = excluded.Name",
+						lib.Name, lib.Path);
+				}
+				else
+				{
+					conn.Execute(
+						"INSERT OR IGNORE INTO Library (Name, Path) VALUES (?, ?)",
+						lib.Name, lib.Path);
+				}
+			}
+		});
+	}
+
+	/// <summary>
+	/// Restores enabled/disabled states for audio formats in the <c>MusicFormats</c> table.
+	/// Unknown extensions from older/newer versions are ignored safely; newly added built-in formats keep their defaults.
+	/// </summary>
+	public async Task RestoreMusicFormatsAsync(IReadOnlyDictionary<string, bool> formatStates, RestoreConflictMode mode)
+	{
+		await _database.RunInTransactionAsync(conn =>
+		{
+			foreach (var kvp in formatStates)
+			{
+				if (string.IsNullOrWhiteSpace(kvp.Key))
+					continue;
+
+				var ext = kvp.Key.Trim();
+				if (!ext.StartsWith('.'))
+					ext = "." + ext;
+
+				if (mode == RestoreConflictMode.Merge)
+				{
+					if (kvp.Value)
+					{
+						conn.Execute(
+							"UPDATE MusicFormats SET Enabled = 1 WHERE Extension = ? COLLATE NOCASE",
+							ext);
+					}
+				}
+				else
+				{
+					conn.Execute(
+						"UPDATE MusicFormats SET Enabled = ? WHERE Extension = ? COLLATE NOCASE",
+						kvp.Value ? 1 : 0, ext);
+				}
+			}
+		});
+	}
+
+	/// <summary>
+	/// Restores <c>ArtistSplitRules</c> in <c>Replace</c> or <c>Merge</c> mode and reloads/rebuilds artist links if songs exist.
+	/// </summary>
+	public async Task RestoreArtistSplitRulesAsync(List<ArtistRuleBackupEntry> rules, RestoreConflictMode mode)
+	{
+		await _database.RunInTransactionAsync(conn =>
+		{
+			if (mode == RestoreConflictMode.Replace)
+			{
+				conn.Execute("DELETE FROM ArtistSplitRules WHERE IsBuiltIn = 0");
+			}
+
+			foreach (var rule in rules)
+			{
+				if (string.IsNullOrWhiteSpace(rule.Pattern) || string.IsNullOrWhiteSpace(rule.Type))
+					continue;
+
+				if (mode == RestoreConflictMode.Merge)
+				{
+					conn.Execute(
+						@"INSERT INTO ArtistSplitRules (Type, Pattern, IsRegex, Active, IsBuiltIn)
+						  VALUES (?, ?, ?, ?, ?)
+						  ON CONFLICT(Type, Pattern, IsRegex) DO UPDATE SET
+						  Active = MAX(Active, excluded.Active)",
+						rule.Type,
+						rule.Pattern,
+						rule.IsRegex ? 1 : 0,
+						rule.Active ? 1 : 0,
+						rule.IsBuiltIn ? 1 : 0);
+				}
+				else
+				{
+					conn.Execute(
+						@"INSERT INTO ArtistSplitRules (Type, Pattern, IsRegex, Active, IsBuiltIn)
+						  VALUES (?, ?, ?, ?, ?)
+						  ON CONFLICT(Type, Pattern, IsRegex) DO UPDATE SET
+						  Active = excluded.Active",
+						rule.Type,
+						rule.Pattern,
+						rule.IsRegex ? 1 : 0,
+						rule.Active ? 1 : 0,
+						rule.IsBuiltIn ? 1 : 0);
+				}
+			}
+		});
+
+		bool hasSongs = await GetSongsCount() > 0;
+		await ApplyArtistRulesChanges(rebuild: hasSongs);
+	}
+
+	/// <summary>
+	/// Restores per-song <c>PlayCount</c>, <c>DateLastPlayed</c>, and future extended stats for tracks present in <c>Songs</c>.
+	/// Returns resolved paths that could not be found in <c>Songs</c>.
+	/// </summary>
+	public async Task<List<string>> RestorePlayHistoryAsync(
+		List<ResolvedSongHistoryRestoreItem> entries,
+		RestoreConflictMode mode)
+	{
+		var existingSongs = await _database.QueryAsync<Song>("SELECT Path, PlayCount, DateLastPlayed FROM Songs");
+		var songsByPath = new Dictionary<string, Song>(existingSongs.Count, StringComparer.OrdinalIgnoreCase);
+		foreach (var s in existingSongs)
+			songsByPath.TryAdd(s.Path, s);
+
+		var missingPaths = new List<string>();
+
+		await _database.RunInTransactionAsync(conn =>
+		{
+			if (mode == RestoreConflictMode.Replace)
+			{
+				conn.Execute("UPDATE Songs SET PlayCount = 0, DateLastPlayed = NULL");
+				ClearExtendedPlaybackStatsInTransaction(conn);
+			}
+
+			foreach (var entry in entries)
+			{
+				if (string.IsNullOrWhiteSpace(entry.ResolvedPath))
+					continue;
+
+				if (!songsByPath.TryGetValue(entry.ResolvedPath, out var existing))
+				{
+					missingPaths.Add(entry.ResolvedPath);
+					continue;
+				}
+
+				int targetPlayCount;
+				DateTime? targetLastPlayed;
+
+				if (mode == RestoreConflictMode.Replace)
+				{
+					targetPlayCount = entry.PlayCount;
+					targetLastPlayed = entry.DateLastPlayed;
+				}
+				else
+				{
+					targetPlayCount = existing.PlayCount + entry.PlayCount;
+					targetLastPlayed = PickLaterLocalDateTime(existing.DateLastPlayed, entry.DateLastPlayed);
+				}
+
+				conn.Execute(
+					"UPDATE Songs SET PlayCount = ?, DateLastPlayed = ? WHERE Path = ?",
+					targetPlayCount,
+					targetLastPlayed,
+					existing.Path);
+
+				RestoreExtendedPlaybackStatsInTransaction(conn, existing.Path, entry, mode);
+			}
+		});
+
+		OnPlayCountUpdated?.Invoke();
+		OnDateLastPlayedUpdated?.Invoke();
+
+		return missingPaths;
+	}
+
+	/// <summary>
+	/// Restores playlists and their song links for tracks present in <c>Songs</c>.
+	/// Returns <c>(PlaylistName, SongPath)</c> pairs that could not be resolved in <c>Songs</c>.
+	/// </summary>
+	public async Task<List<(string PlaylistName, string SongPath)>> RestorePlaylistsAsync(
+		List<(string Name, List<string> ResolvedSongPaths)> playlists,
+		RestoreConflictMode mode)
+	{
+		var existingPaths = await _database.QueryAsync<Song>("SELECT Path FROM Songs");
+		var songsByPath = new Dictionary<string, string>(existingPaths.Count, StringComparer.OrdinalIgnoreCase);
+		foreach (var s in existingPaths)
+			songsByPath.TryAdd(s.Path, s.Path);
+
+		var missingLinks = new List<(string PlaylistName, string SongPath)>();
+
+		await _database.RunInTransactionAsync(conn =>
+		{
+			if (mode == RestoreConflictMode.Replace)
+				conn.Execute("DELETE FROM Playlists");
+
+			foreach (var (name, resolvedPaths) in playlists)
+			{
+				if (string.IsNullOrWhiteSpace(name))
+					continue;
+
+				var existingPlaylist = conn.Query<PlaylistName>(
+					"SELECT Id, Name FROM Playlists WHERE Name = ? COLLATE NOCASE",
+					name).FirstOrDefault();
+
+				int playlistId;
+				int position = 0;
+
+				if (existingPlaylist is null)
+				{
+					conn.Execute("INSERT INTO Playlists (Name) VALUES (?)", name);
+					playlistId = conn.ExecuteScalar<int>("SELECT last_insert_rowid()");
+				}
+				else
+				{
+					playlistId = existingPlaylist.Id;
+					if (mode == RestoreConflictMode.Merge)
+					{
+						position = conn.ExecuteScalar<int>(
+							"SELECT COALESCE(MAX(Position), -1) + 1 FROM PlaylistSongs WHERE PlaylistId = ?",
+							playlistId);
+					}
+				}
+
+				foreach (var resolvedPath in resolvedPaths)
+				{
+					if (string.IsNullOrWhiteSpace(resolvedPath))
+						continue;
+
+					if (songsByPath.TryGetValue(resolvedPath, out var exactPath))
+					{
+						int inserted = conn.Execute(
+							"INSERT OR IGNORE INTO PlaylistSongs (PlaylistId, SongPath, Position) VALUES (?, ?, ?)",
+							playlistId, exactPath, position);
+						if (inserted > 0)
+							position++;
+					}
+					else
+					{
+						missingLinks.Add((name, resolvedPath));
+					}
+				}
+			}
+		});
+
+		return missingLinks;
+	}
+
+	/// <summary>
+	/// Future-ready placeholder hook called inside <see cref="RestorePlayHistoryAsync"/> (Replace mode)
+	/// to reset extended playback stats (<c>SkipCount</c>, <c>CompletionCount</c>, <c>SongMonthlyStats</c>)
+	/// before applying backup rows.
+	/// </summary>
+	private static void ClearExtendedPlaybackStatsInTransaction(SQLiteConnection conn)
+	{
+		// TODO: Once SkipCount / CompletionCount / SongMonthlyStats are added:
+		// conn.Execute("UPDATE Songs SET SkipCount = 0, CompletionCount = 0");
+		// conn.Execute("DELETE FROM SongMonthlyStats");
+		_ = conn;
+	}
+
+	/// <summary>
+	/// Future-ready placeholder hook called inside <see cref="RestorePlayHistoryAsync"/> for each matched song
+	/// to restore <c>SkipCount</c>, <c>CompletionCount</c>, <c>SongMonthlyStats</c> (<c>YearMonth</c> buckets),
+	/// and exact play timestamps.
+	/// </summary>
+	private static void RestoreExtendedPlaybackStatsInTransaction(
+		SQLiteConnection conn,
+		string exactSongPath,
+		ResolvedSongHistoryRestoreItem entry,
+		RestoreConflictMode mode)
+	{
+		// TODO: Once SkipCount, CompletionCount, and SongMonthlyStats are added:
+		// 1. Update Songs.SkipCount & Songs.CompletionCount (Replace: overwrite; Merge: existing + entry).
+		// 2. Upsert entry.MonthlyStats into SongMonthlyStats (SongPath, YearMonth, PlayCount, SkipCount, CompletionCount, ListenSeconds):
+		//    - Replace: INSERT OR REPLACE
+		//    - Merge:   ON CONFLICT(SongPath, YearMonth) DO UPDATE SET PlayCount = PlayCount + excluded.PlayCount, ...
+		// 3. Optionally restore entry.PlayTimestampsUtcTicks if an event-log table is added.
+		_ = conn;
+		_ = exactSongPath;
+		_ = entry;
+		_ = mode;
+	}
+
+	/// <summary>
+	/// Future-ready placeholder documenting the <c>SongMonthlyStats</c> table schema to be created in
+	/// <see cref="InitializeDatabase"/> when monthly bucket tracking is implemented.
+	/// </summary>
+	private static Task EnsureMonthlyStatsSchemaPlaceholder()
+	{
+		// TODO: Execute inside InitializeDatabase() when implementing SkipCount / CompletionCount / Monthly Buckets:
+		// CREATE TABLE IF NOT EXISTS SongMonthlyStats (
+		//     SongPath TEXT NOT NULL,
+		//     YearMonth TEXT NOT NULL,
+		//     PlayCount INTEGER NOT NULL DEFAULT 0,
+		//     SkipCount INTEGER NOT NULL DEFAULT 0,
+		//     CompletionCount INTEGER NOT NULL DEFAULT 0,
+		//     ListenSeconds REAL NOT NULL DEFAULT 0,
+		//     PRIMARY KEY (SongPath, YearMonth),
+		//     FOREIGN KEY (SongPath) REFERENCES Songs(Path) ON DELETE CASCADE
+		// );
+		return Task.CompletedTask;
+	}
+
+	private static DateTime? PickLaterLocalDateTime(DateTime? existing, DateTime? incoming)
+	{
+		if (existing is null) return incoming;
+		if (incoming is null) return existing;
+
+		var existingUtc = DateTime.SpecifyKind(existing.Value, DateTimeKind.Local).ToUniversalTime();
+		var incomingUtc = DateTime.SpecifyKind(incoming.Value, DateTimeKind.Local).ToUniversalTime();
+		return incomingUtc >= existingUtc ? incoming : existing;
+	}
+
+	#endregion
 }
