@@ -32,10 +32,263 @@ public sealed partial class SettingsPage
 		await ShowAutoBackupConfigDialogAsync((sender as Button)!.XamlRoot.ContentIslandEnvironment.AppWindowId);
 	}
 
-	private Task ShowAutoBackupConfigDialogAsync(Microsoft.UI.WindowId appWindowId)
+	private async Task ShowAutoBackupConfigDialogAsync(Microsoft.UI.WindowId appWindowId)
 	{
-		_ = appWindowId;
-		return Task.CompletedTask;
+		string initialFolder = AutoBackupService.GetBackupFolder();
+		var (locationRow, locationBox) = CreateBackupLocationRow(appWindowId, initialFolder);
+
+		BackupSections currentSections = AutoBackupService.GetConfiguredSections();
+		var appCb = new CheckBox { Content = "App Settings (Appearance, Audio, Overlay, Scan, Behavior)", IsChecked = currentSections.HasFlag(BackupSections.AppSettings), Tag = BackupSections.AppSettings };
+		var pageCb = new CheckBox { Content = "Page & Navigation Settings (View styles, sort orders, limits, visibility)", IsChecked = currentSections.HasFlag(BackupSections.PageSettings), Tag = BackupSections.PageSettings };
+		var libCb = new CheckBox { Content = "Library Folders", IsChecked = currentSections.HasFlag(BackupSections.Libraries), Tag = BackupSections.Libraries };
+		var fmtCb = new CheckBox { Content = "Audio File Extensions", IsChecked = currentSections.HasFlag(BackupSections.MusicFormats), Tag = BackupSections.MusicFormats };
+		var rulesCb = new CheckBox { Content = "Artist Split Rules", IsChecked = currentSections.HasFlag(BackupSections.ArtistSplitRules), Tag = BackupSections.ArtistSplitRules };
+		var historyCb = new CheckBox { Content = "Song Play History (Play Count & Last Played)", IsChecked = currentSections.HasFlag(BackupSections.PlayHistory), Tag = BackupSections.PlayHistory };
+		var playlistsCb = new CheckBox { Content = "Custom Playlists", IsChecked = currentSections.HasFlag(BackupSections.Playlists), Tag = BackupSections.Playlists };
+		var boxes = new[] { appCb, pageCb, libCb, fmtCb, rulesCb, historyCb, playlistsCb };
+
+		var frequencyCombo = new ComboBox
+		{
+			Header = "Frequency",
+			HorizontalAlignment = HorizontalAlignment.Stretch,
+			Items =
+			{
+				new ComboBoxItem { Content = "Every 15 minutes", Tag = AutoBackupFrequency.Every15Minutes },
+				new ComboBoxItem { Content = "Every 30 minutes", Tag = AutoBackupFrequency.Every30Minutes },
+				new ComboBoxItem { Content = "Every 1 hour", Tag = AutoBackupFrequency.Every1Hour },
+				new ComboBoxItem { Content = "Every 2 hours", Tag = AutoBackupFrequency.Every2Hours },
+				new ComboBoxItem { Content = "Before closing", Tag = AutoBackupFrequency.BeforeClosing }
+			}
+		};
+		var currentFreq = AutoBackupService.GetFrequency();
+		frequencyCombo.SelectedItem = frequencyCombo.Items
+			.Cast<ComboBoxItem>()
+			.FirstOrDefault(item => item.Tag is AutoBackupFrequency f && f == currentFreq)
+			?? frequencyCombo.Items[^1];
+
+		int initialMax = AutoBackupService.GetMaxBackups();
+		var maxBox = new Microsoft.UI.Xaml.Controls.TextBox
+		{
+			Header = "Maximum number of auto-backups",
+			PlaceholderText = "3 (0 or empty = ∞)",
+			Text = initialMax <= 0 ? "∞" : initialMax.ToString(),
+			HorizontalAlignment = HorizontalAlignment.Stretch
+		};
+
+		maxBox.GotFocus += (_, _) =>
+		{
+			if (maxBox.Text == "∞")
+				maxBox.Text = string.Empty;
+		};
+
+		maxBox.TextChanging += (_, _) =>
+		{
+			if (maxBox.Text == "∞")
+				return;
+
+			string digits = new string((maxBox.Text ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+			if (!string.Equals(maxBox.Text, digits, StringComparison.Ordinal))
+			{
+				maxBox.Text = digits;
+				maxBox.SelectionStart = digits.Length;
+			}
+		};
+
+		maxBox.LostFocus += (_, _) =>
+		{
+			string text = (maxBox.Text ?? string.Empty).Trim();
+			if (string.IsNullOrEmpty(text) || (int.TryParse(text, out int val) && val <= 0))
+				maxBox.Text = "∞";
+		};
+
+		bool hasExistingPin = AutoBackupService.HasStoredPin();
+		bool pinOriginallyEnabled = AutoBackupService.IsPinProtectionEnabled();
+		bool requestPinChange = false;
+
+		var protectToggle = new ToggleSwitch
+		{
+			Header = "Protect auto-backups with 4-digit PIN (optional)",
+			IsOn = pinOriginallyEnabled
+		};
+		var changePinCheck = new CheckBox
+		{
+			Content = hasExistingPin ? "Change existing 4-digit PIN after saving" : "A 4-digit PIN prompt will open after clicking Save",
+			IsChecked = !hasExistingPin,
+			IsEnabled = hasExistingPin,
+			Visibility = protectToggle.IsOn ? Visibility.Visible : Visibility.Collapsed
+		};
+
+		protectToggle.Toggled += (_, _) =>
+		{
+			changePinCheck.Visibility = protectToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+			if (protectToggle.IsOn && !hasExistingPin)
+				changePinCheck.IsChecked = true;
+		};
+
+		var errorText = new TextBlock
+		{
+			Foreground = new SolidColorBrush(Colors.IndianRed),
+			TextWrapping = TextWrapping.WrapWholeWords,
+			Visibility = Visibility.Collapsed
+		};
+
+		var panel = new StackPanel
+		{
+			Spacing = 8,
+			Children =
+			{
+				new TextBlock { Text = "Backup Location:", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+				locationRow,
+				frequencyCombo,
+				maxBox,
+				new Border { Height = 1, Margin = new Thickness(0, 4, 0, 4), Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] },
+				new TextBlock { Text = "Select what to include in auto-backups:", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+				appCb, pageCb, libCb, fmtCb, rulesCb, historyCb, playlistsCb,
+				new Border { Height = 1, Margin = new Thickness(0, 4, 0, 4), Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] },
+				protectToggle,
+				changePinCheck,
+				errorText
+			}
+		};
+
+		var dialog = new ContentDialog
+		{
+			Title = "Configure Auto-Backup",
+			PrimaryButtonText = "Save",
+			CloseButtonText = "Cancel",
+			DefaultButton = ContentDialogButton.Primary,
+			RequestedTheme = App.Current.ThemeService.ActualTheme,
+			XamlRoot = this.Content.XamlRoot,
+			Content = new ScrollViewer { MaxHeight = 500, Content = panel }
+		};
+
+		void UpdateSaveState(object? _, RoutedEventArgs __)
+		{
+			bool anyChecked = boxes.Any(cb => cb.IsChecked == true);
+			dialog.IsPrimaryButtonEnabled = anyChecked;
+			if (anyChecked)
+				errorText.Visibility = Visibility.Collapsed;
+		}
+
+		foreach (var cb in boxes)
+		{
+			cb.Checked += UpdateSaveState;
+			cb.Unchecked += UpdateSaveState;
+		}
+
+		BackupSections chosenSections = BackupSections.None;
+		AutoBackupFrequency chosenFreq = AutoBackupFrequency.BeforeClosing;
+		int chosenMax = 3;
+		string chosenFolder = initialFolder;
+
+		dialog.PrimaryButtonClick += (_, args) =>
+		{
+			chosenSections = BackupSections.None;
+			foreach (var cb in boxes)
+			{
+				if (cb.IsChecked == true && cb.Tag is BackupSections flag)
+					chosenSections |= flag;
+			}
+
+			if (chosenSections == BackupSections.None)
+			{
+				errorText.Text = "Select at least one category to back up.";
+				errorText.Visibility = Visibility.Visible;
+				args.Cancel = true;
+				return;
+			}
+
+			chosenFolder = AutoBackupService.NormalizeBackupFolderPath(locationBox.Text);
+			chosenFreq = (frequencyCombo.SelectedItem as ComboBoxItem)?.Tag is AutoBackupFrequency f
+				? f
+				: AutoBackupFrequency.BeforeClosing;
+
+			string maxRaw = (maxBox.Text ?? string.Empty).Trim();
+			chosenMax = string.IsNullOrEmpty(maxRaw) || maxRaw == "∞"
+				? 0
+				: (int.TryParse(maxRaw, out int parsedMax) ? Math.Max(0, parsedMax) : 3);
+
+			requestPinChange = protectToggle.IsOn && (!hasExistingPin || changePinCheck.IsChecked == true);
+		};
+
+		MainWindow._instance?.WindowResizePermission(false);
+		var result = await dialog.ShowAsync();
+		MainWindow._instance?.WindowResizePermission(true);
+
+		if (result != ContentDialogResult.Primary)
+			return;
+
+		if (protectToggle.IsOn)
+		{
+			if (requestPinChange)
+			{
+				string? newPin = await ShowCreatePinDialogAsync();
+				if (!string.IsNullOrEmpty(newPin))
+				{
+					await AutoBackupService.SetStoredPinAsync(newPin);
+				}
+				else if (!hasExistingPin)
+				{
+					AutoBackupService.SetPinProtectionEnabled(false);
+					GlobalNotification.Warning("PIN setup cancelled. Auto-backup PIN protection remains off.");
+				}
+			}
+			else
+			{
+				AutoBackupService.SetPinProtectionEnabled(true);
+			}
+		}
+		else
+		{
+			await AutoBackupService.SetStoredPinAsync(null);
+		}
+
+		AutoBackupService.SetBackupFolder(chosenFolder);
+		AutoBackupService.SetConfiguredSections(chosenSections);
+		AutoBackupService.SetMaxBackups(chosenMax);
+		AutoBackupService.SetFrequency(chosenFreq);
+		GlobalNotification.Success("Auto-backup settings saved.");
+	}
+
+	private static (Grid Row, Microsoft.UI.Xaml.Controls.TextBox LocationBox) CreateBackupLocationRow(
+		Microsoft.UI.WindowId appWindowId,
+		string initialFolder)
+	{
+		var locationBox = new Microsoft.UI.Xaml.Controls.TextBox
+		{
+			Text = initialFolder,
+			IsReadOnly = true,
+			HorizontalAlignment = HorizontalAlignment.Stretch
+		};
+
+		var browseButton = new Button
+		{
+			Content = "Browse…",
+			VerticalAlignment = VerticalAlignment.Stretch
+		};
+
+		browseButton.Click += async (_, _) =>
+		{
+			var picker = new FolderPicker(appWindowId)
+			{
+				CommitButtonText = "Select Folder",
+				SuggestedStartLocation = PickerLocationId.DocumentsLibrary
+			};
+
+			var folder = await picker.PickSingleFolderAsync();
+			if (folder is not null && !string.IsNullOrWhiteSpace(folder.Path))
+				locationBox.Text = AutoBackupService.NormalizeBackupFolderPath(folder.Path);
+		};
+
+		var grid = new Grid { ColumnSpacing = 8 };
+		grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+		grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+		Grid.SetColumn(locationBox, 0);
+		Grid.SetColumn(browseButton, 1);
+		grid.Children.Add(locationBox);
+		grid.Children.Add(browseButton);
+
+		return (grid, locationBox);
 	}
 
 	private async void BackupDataButton_Click(object sender, RoutedEventArgs e)
