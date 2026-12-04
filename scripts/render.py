@@ -419,10 +419,11 @@ def releases_card(c, releases, stamp):
 
     # Chunk newest-first in groups of RELEASE_CHUNK, keeping oldest->newest left-to-right within each row
     chunks = [releases[max(0, end - RELEASE_CHUNK):end] for end in range(len(releases), 0, -RELEASE_CHUNK)]
+    total_rows = len(chunks)
     slot = (PR - PL) / RELEASE_CHUNK
     bw = min(38.0, slot * 0.56)
     step_lbl = max(1, math.ceil(16 / slot))
-    body = ""
+    body, defs = "", ""
     h = FIRST_Y0
     for j, chunk in enumerate(chunks):
         y0 = FIRST_Y0 + j * RELEASE_PANEL_H
@@ -447,21 +448,27 @@ def releases_card(c, releases, stamp):
             v = r["downloads"]
             by = Y(v)
             bh = max(PB - by, 2.0 if v > 0 else 0.0)
-            delay = 0.25 + j * 0.35 + i * 0.025
+            delay = 0.25 + j * 0.35 + i * 0.03
             pre = bool(r.get("prerelease"))
             fill = f'fill="{c["b"]}" fill-opacity=".3" stroke="{c["b"]}" stroke-width="1.5"' if pre else 'fill="url(#vg)"'
             if bh > 0:
-                body += (f'<rect class="fd" x="{cx - bw / 2:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" '
-                         f'rx="4" {fill} style="animation-delay:{delay:.2f}s"/>')
+                body += (f'<rect class="br" x="{cx - bw / 2:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" '
+                         f'rx="4" {fill} style="animation-delay:{delay:.2f}s"/>'
+                         f'<rect class="lwv" x="{cx - bw / 2:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" '
+                         f'rx="4" fill="url(#wv{j})" fill-opacity=".42"/>')
             body += (f'<text class="fd" x="{cx:.1f}" y="{by - 6:.1f}" font-size="11" font-weight="600" '
-                     f'fill="{c["tx"]}" text-anchor="middle" style="animation-delay:{delay + 0.1:.2f}s">{v}</text>')
+                     f'fill="{c["tx"]}" text-anchor="middle" style="animation-delay:{delay + 0.18:.2f}s">{v}</text>')
             if i % step_lbl == 0 or i == n - 1:
                 body += (f'<text x="{cx:.1f}" y="{PB + 14}" font-size="10.5" fill="{c["mu"] if pre else c["tx"]}" '
                          f'text-anchor="end" transform="rotate(-40 {cx:.1f} {PB + 14})">{escape(r["tag"])}</text>')
+        defs += wave_def(c, j, total_rows)
         h = PB + 66
 
     vdef = (f'<linearGradient id="vg" x1="0" x2="0" y1="0" y2="1">'
-            f'<stop offset="0" stop-color="{c["a"]}"/><stop offset="1" stop-color="{c["b"]}"/></linearGradient>')
+            f'<stop offset="0" stop-color="{c["a"]}"/><stop offset="1" stop-color="{c["b"]}"/></linearGradient>') + defs
+    rcss = ('@keyframes grow{from{opacity:0;transform:scaleY(0)}to{opacity:1;transform:scaleY(1)}}'
+            '.br{transform-box:fill-box;transform-origin:bottom;animation:grow .65s cubic-bezier(.34,1.56,.64,1) backwards}'
+            '@media (prefers-reduced-motion:reduce){.lwv{display:none}}')
     return card(c, h, "GitHub Release Downloads",
                 "Combined x64 & arm64 package downloads per release tag (excluding certificates).",
-                boxes + legend + body, stamp, vdef)
+                boxes + legend + body, stamp, vdef, rcss)
