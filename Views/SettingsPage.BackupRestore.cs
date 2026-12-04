@@ -29,7 +29,18 @@ public sealed partial class SettingsPage
 
 	private async void AutoBackupConfigButton_Click(object sender, RoutedEventArgs e)
 	{
-		await ShowAutoBackupConfigDialogAsync((sender as Button)!.XamlRoot.ContentIslandEnvironment.AppWindowId);
+		if (sender is not Button btn || btn.XamlRoot is null)
+			return;
+
+		btn.IsEnabled = false;
+		try
+		{
+			await ShowAutoBackupConfigDialogAsync(btn.XamlRoot.ContentIslandEnvironment.AppWindowId);
+		}
+		finally
+		{
+			btn.IsEnabled = AutoBackupToggle.IsOn;
+		}
 	}
 
 	private async Task ShowAutoBackupConfigDialogAsync(Microsoft.UI.WindowId appWindowId)
@@ -72,6 +83,7 @@ public sealed partial class SettingsPage
 			Header = "Maximum number of auto-backups",
 			PlaceholderText = "Enter 0 or keep empty = ∞",
 			Text = initialMax <= 0 ? "∞" : initialMax.ToString(),
+			MaxLength = 4,
 			HorizontalAlignment = HorizontalAlignment.Stretch
 		};
 
@@ -225,7 +237,15 @@ public sealed partial class SettingsPage
 				string? newPin = await ShowCreatePinDialogAsync();
 				if (!string.IsNullOrEmpty(newPin))
 				{
-					await AutoBackupService.SetStoredPinAsync(newPin);
+					try
+					{
+						await AutoBackupService.SetStoredPinAsync(newPin);
+					}
+					catch (Exception ex)
+					{
+						GlobalNotification.Error($"Could not save auto-backup PIN: {ex.Message}");
+						return;
+					}
 				}
 				else if (!hasExistingPin)
 				{
@@ -240,7 +260,14 @@ public sealed partial class SettingsPage
 		}
 		else
 		{
-			await AutoBackupService.SetStoredPinAsync(null);
+			try
+			{
+				await AutoBackupService.SetStoredPinAsync(null);
+			}
+			catch
+			{
+				AutoBackupService.SetPinProtectionEnabled(false);
+			}
 		}
 
 		AutoBackupService.SetBackupFolder(chosenFolder);
@@ -269,15 +296,35 @@ public sealed partial class SettingsPage
 
 		browseButton.Click += async (_, _) =>
 		{
-			var picker = new FolderPicker(appWindowId)
+			browseButton.IsEnabled = false;
+			try
 			{
-				CommitButtonText = "Select Folder",
-				SuggestedStartLocation = PickerLocationId.DocumentsLibrary
-			};
+				var picker = new FolderPicker(appWindowId)
+				{
+					CommitButtonText = "Select Folder"
+				};
 
-			var folder = await picker.PickSingleFolderAsync();
-			if (folder is not null && !string.IsNullOrWhiteSpace(folder.Path))
-				locationBox.Text = AutoBackupService.NormalizeBackupFolderPath(folder.Path);
+				string current = AutoBackupService.NormalizeBackupFolderPath(locationBox.Text);
+				string? parent = Path.GetDirectoryName(current);
+				if (Directory.Exists(current))
+					picker.SuggestedStartFolder = current;
+				else if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent))
+					picker.SuggestedStartFolder = parent;
+				else
+					picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+
+				var folder = await picker.PickSingleFolderAsync();
+				if (folder is not null && !string.IsNullOrWhiteSpace(folder.Path))
+					locationBox.Text = AutoBackupService.NormalizeBackupFolderPath(folder.Path);
+			}
+			catch (Exception ex)
+			{
+				GlobalNotification.Error($"Could not open folder picker: {ex.Message}");
+			}
+			finally
+			{
+				browseButton.IsEnabled = true;
+			}
 		};
 
 		var grid = new Grid { ColumnSpacing = 8 };
@@ -293,23 +340,26 @@ public sealed partial class SettingsPage
 
 	private async void BackupDataButton_Click(object sender, RoutedEventArgs e)
 	{
-		var appWindowId = (sender as Button)!.XamlRoot.ContentIslandEnvironment.AppWindowId;
-		var options = await ShowBackupOptionsDialogAsync(appWindowId);
-		if (options is null)
+		if (sender is not Button btn || btn.XamlRoot is null)
 			return;
 
-		var (sections, protectWithPin, folderPath) = options.Value;
-		string? pin = null;
-		if (protectWithPin)
-		{
-			pin = await ShowCreatePinDialogAsync();
-			if (string.IsNullOrEmpty(pin))
-				return;
-		}
-
-		BackupDataButton.IsEnabled = false;
+		var appWindowId = btn.XamlRoot.ContentIslandEnvironment.AppWindowId;
+		btn.IsEnabled = false;
 		try
 		{
+			var options = await ShowBackupOptionsDialogAsync(appWindowId);
+			if (options is null)
+				return;
+
+			var (sections, protectWithPin, folderPath) = options.Value;
+			string? pin = null;
+			if (protectWithPin)
+			{
+				pin = await ShowCreatePinDialogAsync();
+				if (string.IsNullOrEmpty(pin))
+					return;
+			}
+
 			string normalizedFolder = AutoBackupService.NormalizeBackupFolderPath(folderPath);
 			AutoBackupService.SetBackupFolder(normalizedFolder);
 			Directory.CreateDirectory(normalizedFolder);
@@ -317,7 +367,8 @@ public sealed partial class SettingsPage
 			string fileName = $"Tunetastic_Backup_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}{BackupExtension}";
 			string outputPath = Path.Combine(normalizedFolder, fileName);
 
-			var summary = await BackupRestoreService.CreateBackupAsync(outputPath, sections, pin);
+			var summary = await AutoBackupService.RunWithBackupLockAsync(
+				() => BackupRestoreService.CreateBackupAsync(outputPath, sections, pin));
 			GlobalNotification.Success($"Backup saved ({FormatBackupSize(summary.FileSizeBytes)})\nLocation: {outputPath}");
 		}
 		catch (Exception ex)
@@ -326,160 +377,170 @@ public sealed partial class SettingsPage
 		}
 		finally
 		{
-			BackupDataButton.IsEnabled = true;
+			btn.IsEnabled = true;
 		}
 	}
 
 	private async void RestoreDataButton_Click(object sender, RoutedEventArgs e)
 	{
-		var appWindowId = (sender as Button)!.XamlRoot.ContentIslandEnvironment.AppWindowId;
-
-		var openPicker = new FileOpenPicker(appWindowId)
-		{
-			Title = "Select Tunetastic Backup",
-			CommitButtonText = "Open Backup"
-		};
-		string configuredFolder = AutoBackupService.GetBackupFolder();
-		if (Directory.Exists(configuredFolder))
-			openPicker.SuggestedStartFolder = configuredFolder;
-		else
-			openPicker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
-
-		openPicker.FileTypeChoices.Add("Tunetastic Backup", [BackupExtension]);
-
-		var pickedFile = await openPicker.PickSingleFileAsync();
-		if (pickedFile is null || string.IsNullOrWhiteSpace(pickedFile.Path))
+		if (sender is not Button btn || btn.XamlRoot is null)
 			return;
 
-		BackupFileHeader header;
+		var appWindowId = btn.XamlRoot.ContentIslandEnvironment.AppWindowId;
+		btn.IsEnabled = false;
 		try
 		{
-			header = await BackupRestoreService.InspectBackupAsync(pickedFile.Path);
-		}
-		catch (Exception ex)
-		{
-			GlobalNotification.Error($"Could not read backup file: {ex.Message}");
-			return;
-		}
+			var openPicker = new FileOpenPicker(appWindowId)
+			{
+				Title = "Select Tunetastic Backup",
+				CommitButtonText = "Open Backup"
+			};
+			string configuredFolder = AutoBackupService.GetBackupFolder();
+			if (Directory.Exists(configuredFolder))
+				openPicker.SuggestedStartFolder = configuredFolder;
+			else
+				openPicker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
 
-		BackupPayload? payload;
-		if (header.IsEncrypted)
-		{
-			payload = await PromptUnlockAndReadBackupAsync(pickedFile.Path, header);
-			if (payload is null)
+			openPicker.FileTypeChoices.Add("Tunetastic Backup", [BackupExtension]);
+
+			var pickedFile = await openPicker.PickSingleFileAsync();
+			if (pickedFile is null || string.IsNullOrWhiteSpace(pickedFile.Path))
 				return;
-		}
-		else
-		{
+
+			BackupFileHeader header;
 			try
 			{
-				(_, payload) = await BackupRestoreService.ReadBackupAsync(pickedFile.Path);
+				header = await BackupRestoreService.InspectBackupAsync(pickedFile.Path);
 			}
 			catch (Exception ex)
 			{
-				GlobalNotification.Error($"Could not read backup payload: {ex.Message}");
+				GlobalNotification.Error($"Could not read backup file: {ex.Message}");
 				return;
 			}
-		}
 
-		var restoreChoice = await ShowRestoreOptionsDialogAsync(header, payload);
-		if (restoreChoice is null)
-			return;
-
-		var (selectedSections, conflictMode) = restoreChoice.Value;
-
-		// Guard track-related restore if no library exists or no full scan has been done yet.
-		bool includesTrackData = selectedSections.HasFlag(BackupSections.PlayHistory)
-			|| selectedSections.HasFlag(BackupSections.Playlists);
-
-		if (includesTrackData && !selectedSections.HasFlag(BackupSections.Libraries))
-		{
-			var readiness = await CheckEffectiveTrackReadinessAsync(payload, selectedSections, skippedLibraries: new HashSet<int>());
-			if (readiness != TrackRestoreReadiness.Ready)
+			BackupPayload? payload;
+			if (header.IsEncrypted)
 			{
-				bool continueSettingsOnly = await ShowTrackRestoreBlockedDialogAsync(readiness);
-				if (!continueSettingsOnly)
+				payload = await PromptUnlockAndReadBackupAsync(pickedFile.Path, header);
+				if (payload is null)
 					return;
-
-				selectedSections &= ~(BackupSections.PlayHistory | BackupSections.Playlists);
-				if (selectedSections == BackupSections.None)
+			}
+			else
+			{
+				try
 				{
-					GlobalNotification.Info("Restore cancelled. Add a library and run a Full Scan before restoring tracks.");
-					return;
+					(_, payload) = await BackupRestoreService.ReadBackupAsync(pickedFile.Path);
 				}
-				includesTrackData = false;
-			}
-		}
-
-		// Resolve any missing library folders if Libraries, PlayHistory, or Playlists are selected.
-		var libraryRemaps = new Dictionary<int, string>();
-		var skippedLibraries = new HashSet<int>();
-
-		bool needsLibraryPaths = selectedSections.HasFlag(BackupSections.Libraries)
-			|| (includesTrackData);
-
-		if (needsLibraryPaths && payload.Libraries.Count > 0)
-		{
-			bool resolved = await ResolveMissingLibrariesLoopAsync(appWindowId, payload, libraryRemaps, skippedLibraries);
-			if (!resolved)
-				return;
-		}
-
-		// Re-check readiness after Libraries resolution when Libraries WAS selected.
-		if (includesTrackData && selectedSections.HasFlag(BackupSections.Libraries))
-		{
-			var readiness = await CheckEffectiveTrackReadinessAsync(payload, selectedSections, skippedLibraries);
-			if (readiness != TrackRestoreReadiness.Ready)
-			{
-				bool continueSettingsOnly = await ShowTrackRestoreBlockedDialogAsync(readiness);
-				if (!continueSettingsOnly)
-					return;
-
-				selectedSections &= ~(BackupSections.PlayHistory | BackupSections.Playlists);
-				if (selectedSections == BackupSections.None)
+				catch (Exception ex)
 				{
-					GlobalNotification.Info("Restore cancelled. Add a library and run a Full Scan before restoring tracks.");
+					GlobalNotification.Error($"Could not read backup payload: {ex.Message}");
 					return;
 				}
 			}
-		}
 
-		RestoreDataButton.IsEnabled = false;
-		RestoreReport report;
-		try
-		{
-			report = await BackupRestoreService.ApplyRestoreAsync(
-				payload,
-				selectedSections,
-				conflictMode,
-				libraryRemaps,
-				skippedLibraries);
+			var restoreChoice = await ShowRestoreOptionsDialogAsync(header, payload);
+			if (restoreChoice is null)
+				return;
 
-			await BackupRestoreService.ApplyRestoredRuntimeStateAsync(selectedSections);
-			await RefreshSettingsPageAfterRestoreAsync(selectedSections);
+			var (selectedSections, conflictMode) = restoreChoice.Value;
+
+			// Guard track-related restore if no library exists or no full scan has been done yet.
+			bool includesTrackData = selectedSections.HasFlag(BackupSections.PlayHistory)
+				|| selectedSections.HasFlag(BackupSections.Playlists);
+
+			if (includesTrackData && !selectedSections.HasFlag(BackupSections.Libraries))
+			{
+				var readiness = await CheckEffectiveTrackReadinessAsync(payload, selectedSections, skippedLibraries: new HashSet<int>());
+				if (readiness != TrackRestoreReadiness.Ready)
+				{
+					bool continueSettingsOnly = await ShowTrackRestoreBlockedDialogAsync(readiness);
+					if (!continueSettingsOnly)
+						return;
+
+					selectedSections &= ~(BackupSections.PlayHistory | BackupSections.Playlists);
+					if (selectedSections == BackupSections.None)
+					{
+						GlobalNotification.Info("Restore cancelled. Add a library and run a Full Scan before restoring tracks.");
+						return;
+					}
+					includesTrackData = false;
+				}
+			}
+
+			// Resolve any missing library folders if Libraries, PlayHistory, or Playlists are selected.
+			var libraryRemaps = new Dictionary<int, string>();
+			var skippedLibraries = new HashSet<int>();
+
+			bool needsLibraryPaths = selectedSections.HasFlag(BackupSections.Libraries)
+				|| (includesTrackData);
+
+			if (needsLibraryPaths && payload.Libraries.Count > 0)
+			{
+				bool resolved = await ResolveMissingLibrariesLoopAsync(appWindowId, payload, libraryRemaps, skippedLibraries);
+				if (!resolved)
+					return;
+			}
+
+			// Re-check readiness after Libraries resolution when Libraries WAS selected.
+			if (includesTrackData && selectedSections.HasFlag(BackupSections.Libraries))
+			{
+				var readiness = await CheckEffectiveTrackReadinessAsync(payload, selectedSections, skippedLibraries);
+				if (readiness != TrackRestoreReadiness.Ready)
+				{
+					bool continueSettingsOnly = await ShowTrackRestoreBlockedDialogAsync(readiness);
+					if (!continueSettingsOnly)
+						return;
+
+					selectedSections &= ~(BackupSections.PlayHistory | BackupSections.Playlists);
+					if (selectedSections == BackupSections.None)
+					{
+						GlobalNotification.Info("Restore cancelled. Add a library and run a Full Scan before restoring tracks.");
+						return;
+					}
+				}
+			}
+
+			RestoreReport report;
+			try
+			{
+				report = await AutoBackupService.RunWithBackupLockAsync(() =>
+					BackupRestoreService.ApplyRestoreAsync(
+						payload,
+						selectedSections,
+						conflictMode,
+						libraryRemaps,
+						skippedLibraries));
+
+				await BackupRestoreService.ApplyRestoredRuntimeStateAsync(selectedSections);
+				await RefreshSettingsPageAfterRestoreAsync(selectedSections);
+			}
+			catch (Exception ex)
+			{
+				GlobalNotification.Error($"Restore failed: {ex.Message}");
+				return;
+			}
+
+			if (report.TotalMissingTracks > 0)
+			{
+				await ShowMissingTracksDialogAsync(report);
+			}
+
+			if (report.RecommendsRestart)
+			{
+				await ShowRestartRecommendedDialogAsync();
+			}
+			else
+			{
+				GlobalNotification.Success("Backup restored successfully.");
+			}
 		}
 		catch (Exception ex)
 		{
 			GlobalNotification.Error($"Restore failed: {ex.Message}");
-			return;
 		}
 		finally
 		{
-			RestoreDataButton.IsEnabled = true;
-		}
-
-		if (report.TotalMissingTracks > 0)
-		{
-			await ShowMissingTracksDialogAsync(report);
-		}
-
-		if (report.RecommendsRestart)
-		{
-			await ShowRestartRecommendedDialogAsync();
-		}
-		else
-		{
-			GlobalNotification.Success("Backup restored successfully.");
+			btn.IsEnabled = true;
 		}
 	}
 
@@ -1134,6 +1195,11 @@ public sealed partial class SettingsPage
 
 	private async Task RefreshSettingsPageAfterRestoreAsync(BackupSections restoredSections)
 	{
+		if (restoredSections.HasFlag(BackupSections.AppSettings))
+		{
+			LoadDataManagementSettings();
+		}
+
 		if (restoredSections.HasFlag(BackupSections.Libraries))
 		{
 			Libraries.Clear();

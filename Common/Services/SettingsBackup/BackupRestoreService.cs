@@ -499,6 +499,8 @@ public static class BackupRestoreService
 			bool showSleepTimer = !bool.TryParse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString(), out bool st) || st;
 			MainPage._instance?.SetSleepTimerButtonVisibility(showSleepTimer);
 
+			AutoBackupService.ReconfigureTimer();
+
 			bool fwdRev = !bool.TryParse(localSettings.Values[nameof(LocalSave.ForwardRewindButtonVisibility)]?.ToString(), out bool fr) || fr;
 			App.GetService<MusicControlViewModel>().Forward_Rewind_Visibility = fwdRev ? Visibility.Visible : Visibility.Collapsed;
 		}

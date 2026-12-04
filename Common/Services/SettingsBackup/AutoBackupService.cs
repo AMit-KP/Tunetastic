@@ -35,16 +35,23 @@ public static class AutoBackupService
 		if (string.IsNullOrWhiteSpace(rawPath))
 			return GetDefaultBackupFolder();
 
-		string full = Path.GetFullPath(rawPath.Trim());
-		string trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+		try
+		{
+			string full = Path.GetFullPath(rawPath.Trim());
+			string trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-		if (trimmed.Length == 2 && trimmed[1] == ':')
-			return Path.Combine(trimmed + Path.DirectorySeparatorChar, "Tunetastic");
+			if (trimmed.Length == 2 && trimmed[1] == ':')
+				return Path.Combine(trimmed + Path.DirectorySeparatorChar, "Tunetastic");
 
-		string leaf = Path.GetFileName(trimmed);
-		return string.Equals(leaf, "Tunetastic", StringComparison.OrdinalIgnoreCase)
-			? trimmed
-			: Path.Combine(trimmed, "Tunetastic");
+			string leaf = Path.GetFileName(trimmed);
+			return string.Equals(leaf, "Tunetastic", StringComparison.OrdinalIgnoreCase)
+				? trimmed
+				: Path.Combine(trimmed, "Tunetastic");
+		}
+		catch
+		{
+			return GetDefaultBackupFolder();
+		}
 	}
 
 	public static string GetBackupFolder()
@@ -193,25 +200,25 @@ public static class AutoBackupService
 	/// </summary>
 	public static void ReconfigureTimer()
 	{
-		StopTimer();
-
-		if (!IsAutoBackupEnabled())
-			return;
-
-		TimeSpan? interval = GetFrequency() switch
-		{
-			AutoBackupFrequency.Every15Minutes => TimeSpan.FromMinutes(15),
-			AutoBackupFrequency.Every30Minutes => TimeSpan.FromMinutes(30),
-			AutoBackupFrequency.Every1Hour => TimeSpan.FromHours(1),
-			AutoBackupFrequency.Every2Hours => TimeSpan.FromHours(2),
-			_ => null
-		};
-
-		if (interval is null)
-			return;
+		bool enabled = IsAutoBackupEnabled();
+		TimeSpan? interval = enabled
+			? GetFrequency() switch
+			{
+				AutoBackupFrequency.Every15Minutes => TimeSpan.FromMinutes(15),
+				AutoBackupFrequency.Every30Minutes => TimeSpan.FromMinutes(30),
+				AutoBackupFrequency.Every1Hour => TimeSpan.FromHours(1),
+				AutoBackupFrequency.Every2Hours => TimeSpan.FromHours(2),
+				_ => null
+			}
+			: null;
 
 		lock (TimerSync)
 		{
+			StopTimerInternal();
+
+			if (interval is null)
+				return;
+
 			var cts = new CancellationTokenSource();
 			_timerCts = cts;
 			_timerTask = RunPeriodicLoopAsync(interval.Value, cts.Token);
@@ -225,13 +232,34 @@ public static class AutoBackupService
 	{
 		lock (TimerSync)
 		{
-			if (_timerCts is not null)
-			{
-				_timerCts.Cancel();
-				_timerCts.Dispose();
-				_timerCts = null;
-				_timerTask = null;
-			}
+			StopTimerInternal();
+		}
+	}
+
+	private static void StopTimerInternal()
+	{
+		if (_timerCts is not null)
+		{
+			_timerCts.Cancel();
+			_timerCts.Dispose();
+			_timerCts = null;
+			_timerTask = null;
+		}
+	}
+
+	/// <summary>
+	/// Serializes manual backup or restore operations against background auto-backup runs.
+	/// </summary>
+	public static async Task<T> RunWithBackupLockAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken = default)
+	{
+		await BackupLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+		try
+		{
+			return await action().ConfigureAwait(false);
+		}
+		finally
+		{
+			BackupLock.Release();
 		}
 	}
 
@@ -313,7 +341,7 @@ public static class AutoBackupService
 
 		var autoBackups = new DirectoryInfo(folder)
 			.GetFiles(AutoBackupSearchPattern, SearchOption.TopDirectoryOnly)
-			.OrderByDescending(f => f.CreationTimeUtc)
+			.OrderByDescending(f => f.LastWriteTimeUtc)
 			.ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase)
 			.Skip(maxCount);
 
