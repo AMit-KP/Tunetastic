@@ -33,7 +33,11 @@ public static class BackupSettingsCatalog
 		nameof(LocalSave.WhatsNewDoneVersion),
 		nameof(LocalSave.GivenStoreRating),
 		nameof(LocalSave.CommunityTranslationNoticeShown),
-		nameof(LocalSave.CommunityTranslationNavDismissed)
+		nameof(LocalSave.CommunityTranslationNavDismissed),
+
+		// Device-bound DPAPI auto-backup PIN (excluded so backups stay portable across devices)
+		nameof(LocalSave.AutoBackupPinEnabled),
+		nameof(LocalSave.AutoBackupProtectedPin)
 	};
 
 	private static readonly HashSet<string> PageExactKeys = new(StringComparer.Ordinal)
