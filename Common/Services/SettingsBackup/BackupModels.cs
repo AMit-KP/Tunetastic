@@ -151,3 +151,28 @@ public partial class BackupPayload
 	public List<PlaylistBackupEntry> Playlists { get; set; } = [];
 }
 
+/// <summary>
+/// In-memory snapshot of future extended per-song statistics read from the database during backup.
+/// </summary>
+public sealed class ExtendedSongStatsSnapshot
+{
+	public int SkipCount { get; init; }
+	public int CompletionCount { get; init; }
+	public List<MonthlySongStatBackupEntry>? MonthlyStats { get; init; }
+	public List<long>? PlayTimestampsUtcTicks { get; init; }
+}
+
+/// <summary>
+/// Resolved song playback restore item ready to be applied to <c>tunetastic.db3</c>.
+/// </summary>
+public sealed class ResolvedSongHistoryRestoreItem
+{
+	public string ResolvedPath { get; init; } = string.Empty;
+	public int PlayCount { get; init; }
+	public DateTime? DateLastPlayed { get; init; }
+	public int SkipCount { get; init; }
+	public int CompletionCount { get; init; }
+	public List<MonthlySongStatBackupEntry>? MonthlyStats { get; init; }
+	public List<long>? PlayTimestampsUtcTicks { get; init; }
+}
+
