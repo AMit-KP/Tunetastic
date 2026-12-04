@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
@@ -295,7 +295,6 @@ public sealed partial class SettingsPage
 	private async Task<string?> ShowCreatePinDialogAsync()
 	{
 		var pinBox = CreateNumericPinBox("Enter 4-digit PIN");
-		pinBox.Loaded += (_, _) => pinBox.Focus(FocusState.Programmatic);
 		var confirmBox = CreateNumericPinBox("Confirm 4-digit PIN");
 		var errorText = new TextBlock
 		{
@@ -304,14 +303,24 @@ public sealed partial class SettingsPage
 			Visibility = Visibility.Collapsed
 		};
 
+		int lastPinLength = 0;
 		pinBox.PasswordChanged += (_, _) =>
 		{
 			pinBox.ShowError = false;
+			pinBox.ShowSuccess = false;
 			errorText.Visibility = Visibility.Collapsed;
+
+			int currentLength = (pinBox.Password ?? string.Empty).Length;
+			if (lastPinLength < 4 && currentLength == 4)
+			{
+				ScheduleFocusFirstPinDigit(confirmBox);
+			}
+			lastPinLength = currentLength;
 		};
 		confirmBox.PasswordChanged += (_, _) =>
 		{
 			confirmBox.ShowError = false;
+			confirmBox.ShowSuccess = false;
 			errorText.Visibility = Visibility.Collapsed;
 		};
 
@@ -342,7 +351,9 @@ public sealed partial class SettingsPage
 
 		string? validatedPin = null;
 
-		dialog.PrimaryButtonClick += (_, args) =>
+		dialog.Opened += (_, _) => ScheduleFocusFirstPinDigit(pinBox);
+
+		dialog.PrimaryButtonClick += async (_, args) =>
 		{
 			string pin = (pinBox.Password ?? string.Empty).Trim();
 			string confirm = (confirmBox.Password ?? string.Empty).Trim();
@@ -352,6 +363,7 @@ public sealed partial class SettingsPage
 				pinBox.ShowError = true;
 				errorText.Text = "Please enter a 4-digit PIN.";
 				errorText.Visibility = Visibility.Visible;
+				ScheduleFocusFirstPinDigit(pinBox);
 				args.Cancel = true;
 				return;
 			}
@@ -361,6 +373,7 @@ public sealed partial class SettingsPage
 				pinBox.ShowError = true;
 				errorText.Text = "PIN must be exactly 4 numeric digits.";
 				errorText.Visibility = Visibility.Visible;
+				ScheduleFocusFirstPinDigit(pinBox);
 				args.Cancel = true;
 				return;
 			}
@@ -370,6 +383,7 @@ public sealed partial class SettingsPage
 				confirmBox.ShowError = true;
 				errorText.Text = "Please confirm your 4-digit PIN.";
 				errorText.Visibility = Visibility.Visible;
+				ScheduleFocusFirstPinDigit(confirmBox);
 				args.Cancel = true;
 				return;
 			}
@@ -379,20 +393,34 @@ public sealed partial class SettingsPage
 				confirmBox.ShowError = true;
 				errorText.Text = "Confirmation PIN must be exactly 4 numeric digits.";
 				errorText.Visibility = Visibility.Visible;
+				ScheduleFocusFirstPinDigit(confirmBox);
 				args.Cancel = true;
 				return;
 			}
 
 			if (!string.Equals(pin, confirm, StringComparison.Ordinal))
 			{
+				confirmBox.Password = string.Empty;
 				confirmBox.ShowError = true;
 				errorText.Text = "PIN entries do not match.";
 				errorText.Visibility = Visibility.Visible;
+				ScheduleFocusFirstPinDigit(confirmBox);
 				args.Cancel = true;
 				return;
 			}
 
 			validatedPin = pin;
+			var deferral = args.GetDeferral();
+			try
+			{
+				pinBox.ShowSuccess = true;
+				confirmBox.ShowSuccess = true;
+				await Task.Delay(50);
+			}
+			finally
+			{
+				deferral.Complete();
+			}
 		};
 
 		MainWindow._instance?.WindowResizePermission(false);
@@ -410,7 +438,6 @@ public sealed partial class SettingsPage
 			TextWrapping = TextWrapping.WrapWholeWords
 		};
 		var pinBox = CreateNumericPinBox("4-digit PIN");
-		pinBox.Loaded += (_, _) => pinBox.Focus(FocusState.Programmatic);
 		var errorText = new TextBlock
 		{
 			Foreground = new SolidColorBrush(Colors.IndianRed),
@@ -421,6 +448,7 @@ public sealed partial class SettingsPage
 		pinBox.PasswordChanged += (_, _) =>
 		{
 			pinBox.ShowError = false;
+			pinBox.ShowSuccess = false;
 			errorText.Visibility = Visibility.Collapsed;
 		};
 
@@ -442,6 +470,8 @@ public sealed partial class SettingsPage
 			}
 		};
 
+		dialog.Opened += (_, _) => ScheduleFocusFirstPinDigit(pinBox);
+
 		dialog.PrimaryButtonClick += async (_, args) =>
 		{
 			string pin = (pinBox.Password ?? string.Empty).Trim();
@@ -451,6 +481,7 @@ public sealed partial class SettingsPage
 				pinBox.ShowError = true;
 				errorText.Text = "Please enter the 4-digit PIN.";
 				errorText.Visibility = Visibility.Visible;
+				ScheduleFocusFirstPinDigit(pinBox);
 				args.Cancel = true;
 				return;
 			}
@@ -460,6 +491,7 @@ public sealed partial class SettingsPage
 				pinBox.ShowError = true;
 				errorText.Text = "PIN must be exactly 4 numeric digits.";
 				errorText.Visibility = Visibility.Visible;
+				ScheduleFocusFirstPinDigit(pinBox);
 				args.Cancel = true;
 				return;
 			}
@@ -469,13 +501,16 @@ public sealed partial class SettingsPage
 			{
 				var (_, payload) = await BackupRestoreService.ReadBackupAsync(filePath, pin);
 				unlockedPayload = payload;
+				pinBox.ShowSuccess = true;
+				await Task.Delay(50);
 			}
 			catch (BackupDecryptionException)
 			{
-				pinBox.ShowError = true;
 				pinBox.Password = string.Empty;
+				pinBox.ShowError = true;
 				errorText.Text = "Incorrect PIN or corrupted backup file. Please try again.";
 				errorText.Visibility = Visibility.Visible;
+				ScheduleFocusFirstPinDigit(pinBox);
 				args.Cancel = true;
 			}
 			catch (Exception ex)
@@ -854,6 +889,40 @@ public sealed partial class SettingsPage
 		};
 
 		return box;
+	}
+
+	private void ScheduleFocusFirstPinDigit(PinBox pinBox, int delayMs = 20)
+	{
+		DispatcherQueue.TryEnqueue(async () =>
+		{
+			await Task.Delay(delayMs);
+			FocusFirstPinDigit(pinBox);
+		});
+	}
+
+	private static void FocusFirstPinDigit(PinBox pinBox)
+	{
+		var firstDigitBox = FindFirstDescendant<PasswordBox>(pinBox);
+		if (firstDigitBox is not null)
+			firstDigitBox.Focus(FocusState.Programmatic);
+		else
+			pinBox.Focus(FocusState.Programmatic);
+	}
+
+	private static T? FindFirstDescendant<T>(DependencyObject root) where T : DependencyObject
+	{
+		int count = VisualTreeHelper.GetChildrenCount(root);
+		for (int i = 0; i < count; i++)
+		{
+			var child = VisualTreeHelper.GetChild(root, i);
+			if (child is T match)
+				return match;
+
+			var nested = FindFirstDescendant<T>(child);
+			if (nested is not null)
+				return nested;
+		}
+		return null;
 	}
 
 	private static string FormatBackupSize(long bytes) => bytes switch
