@@ -3203,7 +3203,6 @@ public class DatabaseHelper
 			if (mode == RestoreConflictMode.Replace)
 			{
 				conn.Execute("DELETE FROM ArtistSplitRules WHERE IsBuiltIn = 0");
-				conn.Execute("UPDATE ArtistSplitRules SET Active = 0 WHERE IsBuiltIn = 1");
 			}
 
 			foreach (var rule in rules)

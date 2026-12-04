@@ -531,7 +531,7 @@ public static class BackupRestoreService
 		if (bestIndex < 0)
 			return (-1, fullPath);
 
-		string root = libraries[bestIndex].Path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+		string root = NormalizeRootForCombine(libraries[bestIndex].Path);
 		string relative = Path.GetRelativePath(root, fullPath);
 		return (bestIndex, relative);
 	}
@@ -559,7 +559,16 @@ public static class BackupRestoreService
 		if (string.IsNullOrWhiteSpace(root))
 			return null;
 
-		return Path.GetFullPath(Path.Combine(root, path));
+		string normalizedRoot = NormalizeRootForCombine(root);
+		return Path.GetFullPath(Path.Combine(normalizedRoot, path));
+	}
+
+	private static string NormalizeRootForCombine(string root)
+	{
+		string trimmed = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+		return trimmed.Length == 2 && trimmed[1] == ':'
+			? trimmed + Path.DirectorySeparatorChar
+			: trimmed;
 	}
 }
 

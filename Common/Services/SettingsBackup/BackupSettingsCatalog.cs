@@ -21,6 +21,13 @@ public static class BackupSettingsCatalog
 		nameof(LocalSave.CurrentIndex),
 		nameof(LocalSave.CurrentPlayinglist),
 
+		// Transient last-clicked detail selections
+		nameof(LocalSave.SelectedYear),
+		nameof(LocalSave.SelectedGenre),
+		nameof(LocalSave.SelectedAlbum),
+		nameof(LocalSave.SelectedArtist),
+		nameof(LocalSave.SelectedFolder),
+
 		// Machine / install-specific transient state
 		nameof(LocalSave.PostUpdateScanDoneVersion),
 		nameof(LocalSave.WhatsNewDoneVersion),
@@ -39,14 +46,7 @@ public static class BackupSettingsCatalog
 		nameof(LocalSave.FoldersEnabled),
 		nameof(LocalSave.RecentlyAddedEnabled),
 		nameof(LocalSave.RecentlyPlayedEnabled),
-		nameof(LocalSave.MostPlayedEnabled),
-
-		// Active group/detail selections
-		nameof(LocalSave.SelectedYear),
-		nameof(LocalSave.SelectedGenre),
-		nameof(LocalSave.SelectedAlbum),
-		nameof(LocalSave.SelectedArtist),
-		nameof(LocalSave.SelectedFolder)
+		nameof(LocalSave.MostPlayedEnabled)
 	};
 
 	/// <summary>

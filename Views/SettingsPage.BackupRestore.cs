@@ -110,13 +110,35 @@ public sealed partial class SettingsPage
 
 		var (selectedSections, conflictMode) = restoreChoice.Value;
 
+		// Guard track-related restore if no library exists or no full scan has been done yet.
+		bool includesTrackData = selectedSections.HasFlag(BackupSections.PlayHistory)
+			|| selectedSections.HasFlag(BackupSections.Playlists);
+
+		if (includesTrackData && !selectedSections.HasFlag(BackupSections.Libraries))
+		{
+			var readiness = await CheckEffectiveTrackReadinessAsync(payload, selectedSections, skippedLibraries: new HashSet<int>());
+			if (readiness != TrackRestoreReadiness.Ready)
+			{
+				bool continueSettingsOnly = await ShowTrackRestoreBlockedDialogAsync(readiness);
+				if (!continueSettingsOnly)
+					return;
+
+				selectedSections &= ~(BackupSections.PlayHistory | BackupSections.Playlists);
+				if (selectedSections == BackupSections.None)
+				{
+					GlobalNotification.Info("Restore cancelled. Add a library and run a Full Scan before restoring tracks.");
+					return;
+				}
+				includesTrackData = false;
+			}
+		}
+
 		// Resolve any missing library folders if Libraries, PlayHistory, or Playlists are selected.
 		var libraryRemaps = new Dictionary<int, string>();
 		var skippedLibraries = new HashSet<int>();
 
 		bool needsLibraryPaths = selectedSections.HasFlag(BackupSections.Libraries)
-			|| selectedSections.HasFlag(BackupSections.PlayHistory)
-			|| selectedSections.HasFlag(BackupSections.Playlists);
+			|| (includesTrackData);
 
 		if (needsLibraryPaths && payload.Libraries.Count > 0)
 		{
@@ -125,13 +147,10 @@ public sealed partial class SettingsPage
 				return;
 		}
 
-		// Guard track-related restore if no library exists or no full scan has been done yet.
-		bool includesTrackData = selectedSections.HasFlag(BackupSections.PlayHistory)
-			|| selectedSections.HasFlag(BackupSections.Playlists);
-
-		if (includesTrackData)
+		// Re-check readiness after Libraries resolution when Libraries WAS selected.
+		if (includesTrackData && selectedSections.HasFlag(BackupSections.Libraries))
 		{
-			var readiness = await CheckEffectiveTrackReadinessAsync(payload, selectedSections, libraryRemaps, skippedLibraries);
+			var readiness = await CheckEffectiveTrackReadinessAsync(payload, selectedSections, skippedLibraries);
 			if (readiness != TrackRestoreReadiness.Ready)
 			{
 				bool continueSettingsOnly = await ShowTrackRestoreBlockedDialogAsync(readiness);
@@ -666,7 +685,6 @@ public sealed partial class SettingsPage
 	private static async Task<TrackRestoreReadiness> CheckEffectiveTrackReadinessAsync(
 		BackupPayload payload,
 		BackupSections selectedSections,
-		IReadOnlyDictionary<int, string> libraryRemaps,
 		IReadOnlySet<int> skippedLibraries)
 	{
 		var existingLibs = await DatabaseHelper.Instance.GetAllLibraries();
