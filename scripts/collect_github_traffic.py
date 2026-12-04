@@ -14,13 +14,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PATH = ROOT / "Assets" / "data" / "github_traffic.json"
+RELEASES_PATH = ROOT / "Assets" / "data" / "github_releases.json"
 REPO = os.environ.get("REPO") or sys.exit("REPO is not set")
 TOKEN = os.environ.get("GH_TRAFFIC_TOKEN") or sys.exit("GH_TRAFFIC_TOKEN is not set")
-API = f"https://api.github.com/repos/{REPO}/traffic"
+API = f"https://api.github.com/repos/{REPO}"
 
 
 def get(endpoint):
-    url = f"{API}/{endpoint}"
+    url = endpoint if endpoint.startswith("http") else f"{API}/{endpoint}"
     headers = {
         "Authorization": f"Bearer {TOKEN}",
         "Accept": "application/vnd.github+json",
@@ -47,16 +48,44 @@ def blank():
     return {"views": 0, "unique_visitors": 0, "clones": 0, "unique_cloners": 0}
 
 
+def collect_releases():
+    releases = []
+    page = 1
+    while True:
+        batch = get(f"releases?per_page=100&page={page}")
+        if not batch:
+            break
+        for rel in batch:
+            if rel.get("draft"):
+                continue
+            assets = [a for a in rel.get("assets", []) if not (a.get("name") or "").lower().endswith(".cer")]
+            if not assets:
+                continue
+            releases.append({
+                "tag": rel["tag_name"],
+                "published_at": (rel.get("published_at") or rel.get("created_at") or "")[:10],
+                "prerelease": bool(rel.get("prerelease")),
+                "downloads": sum(int(a.get("download_count") or 0) for a in assets),
+            })
+        if len(batch) < 100:
+            break
+        page += 1
+    releases.sort(key=lambda r: (r["published_at"], r["tag"]))
+    RELEASES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    RELEASES_PATH.write_text(json.dumps(releases, indent=1) + "\n", encoding="utf-8")
+    print(f"{len(releases)} releases stored in {RELEASES_PATH.relative_to(ROOT)}")
+
+
 def main():
     history = json.loads(PATH.read_text()) if PATH.exists() else {}
 
-    for v in get("views")["views"]:
+    for v in get("traffic/views")["views"]:
         day = v["timestamp"][:10]
         history.setdefault(day, blank())
         history[day]["views"] = v["count"]
         history[day]["unique_visitors"] = v["uniques"]
 
-    for c in get("clones")["clones"]:
+    for c in get("traffic/clones")["clones"]:
         day = c["timestamp"][:10]
         history.setdefault(day, blank())
         history[day]["clones"] = c["count"]
@@ -65,6 +94,7 @@ def main():
     PATH.parent.mkdir(parents=True, exist_ok=True)
     PATH.write_text(json.dumps(dict(sorted(history.items())), indent=1) + "\n")
     print(f"{len(history)} days stored in {PATH.relative_to(ROOT)}")
+    collect_releases()
 
 
 if __name__ == "__main__":

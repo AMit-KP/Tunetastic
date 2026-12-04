@@ -57,6 +57,11 @@
   <img alt="Git clones" src="Assets/charts/github-clones-light.svg">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Assets/charts/github-releases-dark.svg">
+  <img alt="GitHub Release Downloads" src="Assets/charts/github-releases-light.svg">
+</picture>
+
 ---
 
 ## Overview

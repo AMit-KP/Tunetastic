@@ -182,9 +182,24 @@ def render_github(today):
             stamp, "Clones", last3=last3_clones))
     print(f"Drew GitHub traffic graphs for {len(days)} days since Oct 1, 2026")
 
+
+def render_releases(today):
+    releases = load(DATA / "github_releases.json", [])
+    if not releases:
+        print("No GitHub release download data yet - skipping release downloads graph")
+        return
+    stamp = f"Updated {today.day} {today:%b %Y}"
+    OUT.mkdir(exist_ok=True)
+    for theme, c in render.THEMES.items():
+        (OUT / f"github-releases-{theme}.svg").write_text(
+            encoding="utf-8", data=render.releases_card(c, releases, stamp))
+    print(f"Drew GitHub release downloads graph for {len(releases)} releases")
+
+
 # ---------- render ----------
 def render_all(today, installs, ratings, cfg):
     render_github(today)
+    render_releases(today)
     if not installs:
         raise SystemExit("No install data yet - nothing to draw.")
     world = json.loads((ROOT / "scripts" / "world.json").read_text(encoding="utf-8"))

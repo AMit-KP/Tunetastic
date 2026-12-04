@@ -393,3 +393,75 @@ def ratings_card(c, weeks, events, stamp):
             '.dp{transform-box:fill-box;transform-origin:center;animation:pop .45s cubic-bezier(.34,1.56,.64,1) backwards}'
             '@media (prefers-reduced-motion:reduce){.lwv{display:none}}')
     return card(c, h, "Ratings", "Total ratings collected since launch.", body, stamp, stars_defs + wdef, rcss)
+
+
+RELEASE_CHUNK = 20
+RELEASE_PANEL_H = 18 + PLOT_H + 74
+
+
+def releases_card(c, releases, stamp):
+    """Multi-row vertical column chart of GitHub release downloads (20 per row, sqrt Y scale)."""
+    total = sum(r["downloads"] for r in releases)
+    latest = releases[-1]
+    latest_lab = f"Latest ({latest['tag']}{' · pre' if latest.get('prerelease') else ''})"
+    boxes = ""
+    for i, (num, lab) in enumerate([(f"{total:,}", "Total downloads"),
+                                    (f"{latest['downloads']:,}", latest_lab)]):
+        x = PAD + i * 216
+        boxes += (f'<rect x="{x}" y="78" width="204" height="70" rx="10" fill="none" stroke="{c["bd"]}"/>'
+                  f'<text x="{x+16}" y="115" font-size="30" font-weight="700" fill="url(#lg)">{num}</text>'
+                  f'<text x="{x+16}" y="136" font-size="12" fill="{c["mu"]}">{escape(lab)}</text>')
+
+    legend = (f'<rect x="{W-PAD-186}" y="106" width="12" height="12" rx="3" fill="url(#vg)"/>'
+              f'<text x="{W-PAD-168}" y="116" font-size="12" fill="{c["mu"]}">Release</text>'
+              f'<rect x="{W-PAD-102}" y="106" width="12" height="12" rx="3" fill="{c["b"]}" fill-opacity=".3" stroke="{c["b"]}" stroke-width="1.5"/>'
+              f'<text x="{W-PAD-84}" y="116" font-size="12" fill="{c["mu"]}">Pre-release</text>')
+
+    # Chunk newest-first in groups of RELEASE_CHUNK, keeping oldest->newest left-to-right within each row
+    chunks = [releases[max(0, end - RELEASE_CHUNK):end] for end in range(len(releases), 0, -RELEASE_CHUNK)]
+    slot = (PR - PL) / RELEASE_CHUNK
+    bw = min(38.0, slot * 0.56)
+    step_lbl = max(1, math.ceil(16 / slot))
+    body = ""
+    h = FIRST_Y0
+    for j, chunk in enumerate(chunks):
+        y0 = FIRST_Y0 + j * RELEASE_PANEL_H
+        PT = y0 + 18
+        PB = PT + PLOT_H
+        if j > 0:
+            body += f'<line x1="{PAD}" x2="{W-PAD}" y1="{y0-16}" y2="{y0-16}" stroke="{c["bd"]}"/>'
+
+        max_dl = max((r["downloads"] for r in chunk), default=1)
+        ticks, top = sqrt_axis(max_dl)
+        s_top = math.sqrt(top)
+        Y = lambda v: PB - (PB - PT) * math.sqrt(max(v, 0)) / s_top
+
+        for v in ticks:
+            y = Y(v)
+            body += (f'<line x1="{PL}" x2="{PR}" y1="{y:.1f}" y2="{y:.1f}" stroke="{c["grid"]}" stroke-width="1.2" stroke-dasharray="3 4"/>'
+                     f'<text x="{PL-8}" y="{y+4:.1f}" font-size="11" fill="{c["mu"]}" text-anchor="end">{v}</text>')
+
+        n = len(chunk)
+        for i, r in enumerate(chunk):
+            cx = PL + slot * (i + 0.5)
+            v = r["downloads"]
+            by = Y(v)
+            bh = max(PB - by, 2.0 if v > 0 else 0.0)
+            delay = 0.25 + j * 0.35 + i * 0.025
+            pre = bool(r.get("prerelease"))
+            fill = f'fill="{c["b"]}" fill-opacity=".3" stroke="{c["b"]}" stroke-width="1.5"' if pre else 'fill="url(#vg)"'
+            if bh > 0:
+                body += (f'<rect class="fd" x="{cx - bw / 2:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" '
+                         f'rx="4" {fill} style="animation-delay:{delay:.2f}s"/>')
+            body += (f'<text class="fd" x="{cx:.1f}" y="{by - 6:.1f}" font-size="11" font-weight="600" '
+                     f'fill="{c["tx"]}" text-anchor="middle" style="animation-delay:{delay + 0.1:.2f}s">{v}</text>')
+            if i % step_lbl == 0 or i == n - 1:
+                body += (f'<text x="{cx:.1f}" y="{PB + 14}" font-size="10.5" fill="{c["mu"] if pre else c["tx"]}" '
+                         f'text-anchor="end" transform="rotate(-40 {cx:.1f} {PB + 14})">{escape(r["tag"])}</text>')
+        h = PB + 66
+
+    vdef = (f'<linearGradient id="vg" x1="0" x2="0" y1="0" y2="1">'
+            f'<stop offset="0" stop-color="{c["a"]}"/><stop offset="1" stop-color="{c["b"]}"/></linearGradient>')
+    return card(c, h, "GitHub Release Downloads",
+                "Combined x64 & arm64 package downloads per release tag (excluding certificates).",
+                boxes + legend + body, stamp, vdef)
