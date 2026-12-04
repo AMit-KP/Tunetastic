@@ -99,6 +99,10 @@ public static class BackupRestoreService
 		string? pinOrPassword = null,
 		CancellationToken cancellationToken = default)
 	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+		if (sections == BackupSections.None)
+			throw new ArgumentException("At least one backup section must be selected.", nameof(sections));
+
 		var payload = new BackupPayload();
 
 		BackupSettingsCatalog.CaptureFromLocalSettings(
@@ -281,6 +285,15 @@ public static class BackupRestoreService
 		IReadOnlySet<int>? skippedLibraryIndices = null)
 	{
 		ArgumentNullException.ThrowIfNull(payload);
+
+		if (sections == BackupSections.None)
+		{
+			return new RestoreReport
+			{
+				AppliedSections = BackupSections.None,
+				ConflictMode = conflictMode
+			};
+		}
 
 		var db = DatabaseHelper.Instance;
 

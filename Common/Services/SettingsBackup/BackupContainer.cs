@@ -98,6 +98,9 @@ public static class BackupContainer
 			compressedBytes = compressor.Wrap(msgpackBytes).ToArray();
 		}
 
+		if (pinOrPassword is not null && string.IsNullOrWhiteSpace(pinOrPassword))
+			throw new ArgumentException("PIN cannot be empty or whitespace.", nameof(pinOrPassword));
+
 		bool encrypt = !string.IsNullOrEmpty(pinOrPassword);
 		byte flags = FlagCompressedZstd;
 		if (encrypt)
@@ -207,8 +210,8 @@ public static class BackupContainer
 		byte[] compressedBytes = payloadBytes;
 		if (header.IsEncrypted)
 		{
-			if (string.IsNullOrEmpty(pinOrPassword))
-				throw new BackupDecryptionException("This backup is protected with a PIN or password.");
+			if (string.IsNullOrWhiteSpace(pinOrPassword))
+				throw new BackupDecryptionException("This backup is protected with a PIN.");
 
 			byte[] key = DeriveKey(pinOrPassword, header.Salt, header.KdfIterations);
 			try

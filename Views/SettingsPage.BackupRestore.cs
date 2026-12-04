@@ -1,7 +1,9 @@
 using System.Text;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using Tunetastic.Common.Services.SettingsBackup;
+using Windows.System;
 
 namespace Tunetastic.Views;
 
@@ -15,7 +17,14 @@ public sealed partial class SettingsPage
 		if (options is null)
 			return;
 
-		var (sections, pinOrPassword) = options.Value;
+		var (sections, protectWithPin) = options.Value;
+		string? pin = null;
+		if (protectWithPin)
+		{
+			pin = await ShowCreatePinDialogAsync();
+			if (string.IsNullOrEmpty(pin))
+				return;
+		}
 
 		var savePicker = new FileSavePicker((sender as Button)!.XamlRoot.ContentIslandEnvironment.AppWindowId)
 		{
@@ -35,7 +44,7 @@ public sealed partial class SettingsPage
 		BackupDataButton.IsEnabled = false;
 		try
 		{
-			var summary = await BackupRestoreService.CreateBackupAsync(pickedFile.Path, sections, pinOrPassword);
+			var summary = await BackupRestoreService.CreateBackupAsync(pickedFile.Path, sections, pin);
 			GlobalNotification.Success($"Backup saved ({FormatBackupSize(summary.FileSizeBytes)}).");
 		}
 		catch (Exception ex)
@@ -177,32 +186,23 @@ public sealed partial class SettingsPage
 		}
 	}
 
-	private async Task<(BackupSections Sections, string? PinOrPassword)?> ShowBackupOptionsDialogAsync()
+	private async Task<(BackupSections Sections, bool ProtectWithPin)?> ShowBackupOptionsDialogAsync()
 	{
-		var appCb = new CheckBox { Content = "App Settings (Appearance, Audio, Overlay, Scan, Behavior)", IsChecked = true };
-		var pageCb = new CheckBox { Content = "Page & Navigation Settings (View styles, sort orders, limits, visibility)", IsChecked = true };
-		var libCb = new CheckBox { Content = "Library Folders", IsChecked = true };
-		var fmtCb = new CheckBox { Content = "Audio File Extensions", IsChecked = true };
-		var rulesCb = new CheckBox { Content = "Artist Split Rules", IsChecked = true };
-		var historyCb = new CheckBox { Content = "Song Play History (Play Count & Last Played)", IsChecked = true };
-		var playlistsCb = new CheckBox { Content = "Custom Playlists", IsChecked = true };
+		var appCb = new CheckBox { Content = "App Settings (Appearance, Audio, Overlay, Scan, Behavior)", IsChecked = true, Tag = BackupSections.AppSettings };
+		var pageCb = new CheckBox { Content = "Page & Navigation Settings (View styles, sort orders, limits, visibility)", IsChecked = true, Tag = BackupSections.PageSettings };
+		var libCb = new CheckBox { Content = "Library Folders", IsChecked = true, Tag = BackupSections.Libraries };
+		var fmtCb = new CheckBox { Content = "Audio File Extensions", IsChecked = true, Tag = BackupSections.MusicFormats };
+		var rulesCb = new CheckBox { Content = "Artist Split Rules", IsChecked = true, Tag = BackupSections.ArtistSplitRules };
+		var historyCb = new CheckBox { Content = "Song Play History (Play Count & Last Played)", IsChecked = true, Tag = BackupSections.PlayHistory };
+		var playlistsCb = new CheckBox { Content = "Custom Playlists", IsChecked = true, Tag = BackupSections.Playlists };
 
-		var protectToggle = new ToggleSwitch { Header = "Protect with PIN / Password (optional)", IsOn = false };
-		var pinBox = new PasswordBox { Header = "PIN or Password", PlaceholderText = "Minimum 4 characters or digits", Visibility = Visibility.Collapsed };
-		var confirmBox = new PasswordBox { Header = "Confirm PIN or Password", PlaceholderText = "Re-enter PIN or password", Visibility = Visibility.Collapsed };
+		var boxes = new[] { appCb, pageCb, libCb, fmtCb, rulesCb, historyCb, playlistsCb };
+		var protectToggle = new ToggleSwitch { Header = "Protect with 4-digit PIN (optional)", IsOn = false };
 		var errorText = new TextBlock
 		{
 			Foreground = new SolidColorBrush(Colors.IndianRed),
 			TextWrapping = TextWrapping.WrapWholeWords,
 			Visibility = Visibility.Collapsed
-		};
-
-		protectToggle.Toggled += (_, _) =>
-		{
-			var vis = protectToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
-			pinBox.Visibility = vis;
-			confirmBox.Visibility = vis;
-			errorText.Visibility = Visibility.Collapsed;
 		};
 
 		var content = new ScrollViewer
@@ -216,7 +216,8 @@ public sealed partial class SettingsPage
 					new TextBlock { Text = "Select what to include in this backup:", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
 					appCb, pageCb, libCb, fmtCb, rulesCb, historyCb, playlistsCb,
 					new Border { Height = 1, Margin = new Thickness(0, 6, 0, 6), Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] },
-					protectToggle, pinBox, confirmBox, errorText
+					protectToggle,
+					errorText
 				}
 			}
 		};
@@ -232,49 +233,36 @@ public sealed partial class SettingsPage
 			Content = content
 		};
 
+		void UpdateContinueState(object? _, RoutedEventArgs __)
+		{
+			bool anyChecked = boxes.Any(cb => cb.IsChecked == true);
+			dialog.IsPrimaryButtonEnabled = anyChecked;
+			if (anyChecked)
+				errorText.Visibility = Visibility.Collapsed;
+		}
+
+		foreach (var cb in boxes)
+		{
+			cb.Checked += UpdateContinueState;
+			cb.Unchecked += UpdateContinueState;
+		}
+
 		BackupSections chosenSections = BackupSections.None;
-		string? chosenPin = null;
 
 		dialog.PrimaryButtonClick += (_, args) =>
 		{
 			chosenSections = BackupSections.None;
-			if (appCb.IsChecked == true) chosenSections |= BackupSections.AppSettings;
-			if (pageCb.IsChecked == true) chosenSections |= BackupSections.PageSettings;
-			if (libCb.IsChecked == true) chosenSections |= BackupSections.Libraries;
-			if (fmtCb.IsChecked == true) chosenSections |= BackupSections.MusicFormats;
-			if (rulesCb.IsChecked == true) chosenSections |= BackupSections.ArtistSplitRules;
-			if (historyCb.IsChecked == true) chosenSections |= BackupSections.PlayHistory;
-			if (playlistsCb.IsChecked == true) chosenSections |= BackupSections.Playlists;
+			foreach (var cb in boxes)
+			{
+				if (cb.IsChecked == true && cb.Tag is BackupSections flag)
+					chosenSections |= flag;
+			}
 
 			if (chosenSections == BackupSections.None)
 			{
 				errorText.Text = "Select at least one category to back up.";
 				errorText.Visibility = Visibility.Visible;
 				args.Cancel = true;
-				return;
-			}
-
-			if (protectToggle.IsOn)
-			{
-				if (pinBox.Password.Length < 4)
-				{
-					errorText.Text = "PIN or password must be at least 4 characters.";
-					errorText.Visibility = Visibility.Visible;
-					args.Cancel = true;
-					return;
-				}
-				if (pinBox.Password != confirmBox.Password)
-				{
-					errorText.Text = "PIN / password entries do not match.";
-					errorText.Visibility = Visibility.Visible;
-					args.Cancel = true;
-					return;
-				}
-				chosenPin = pinBox.Password;
-			}
-			else
-			{
-				chosenPin = null;
 			}
 		};
 
@@ -282,17 +270,13 @@ public sealed partial class SettingsPage
 		var result = await dialog.ShowAsync();
 		MainWindow._instance?.WindowResizePermission(true);
 
-		return result == ContentDialogResult.Primary ? (chosenSections, chosenPin) : null;
+		return result == ContentDialogResult.Primary ? (chosenSections, protectToggle.IsOn) : null;
 	}
 
-	private async Task<BackupPayload?> PromptUnlockAndReadBackupAsync(string filePath, BackupFileHeader header)
+	private async Task<string?> ShowCreatePinDialogAsync()
 	{
-		var infoText = new TextBlock
-		{
-			Text = $"This backup (created {header.CreatedUtc.ToLocalTime():g}, Tunetastic v{header.AppVersion}) is protected. Enter its PIN or password to unlock:",
-			TextWrapping = TextWrapping.WrapWholeWords
-		};
-		var pinBox = new PasswordBox { PlaceholderText = "Enter PIN or password" };
+		var pinBox = CreateNumericPinBox("Enter 4-digit PIN");
+		var confirmBox = CreateNumericPinBox("Confirm 4-digit PIN");
 		var errorText = new TextBlock
 		{
 			Foreground = new SolidColorBrush(Colors.IndianRed),
@@ -300,54 +284,200 @@ public sealed partial class SettingsPage
 			Visibility = Visibility.Collapsed
 		};
 
-		while (true)
+		pinBox.PasswordChanged += (_, _) =>
 		{
-			var dialog = new ContentDialog
+			pinBox.ShowError = false;
+			errorText.Visibility = Visibility.Collapsed;
+		};
+		confirmBox.PasswordChanged += (_, _) =>
+		{
+			confirmBox.ShowError = false;
+			errorText.Visibility = Visibility.Collapsed;
+		};
+
+		var dialog = new ContentDialog
+		{
+			Title = "Set Backup PIN",
+			PrimaryButtonText = "Continue",
+			CloseButtonText = "Cancel",
+			DefaultButton = ContentDialogButton.Primary,
+			RequestedTheme = App.Current.ThemeService.ActualTheme,
+			XamlRoot = this.Content.XamlRoot,
+			Content = new StackPanel
 			{
-				Title = "Unlock Backup",
-				PrimaryButtonText = "Unlock",
-				CloseButtonText = "Cancel",
-				DefaultButton = ContentDialogButton.Primary,
-				RequestedTheme = App.Current.ThemeService.ActualTheme,
-				XamlRoot = this.Content.XamlRoot,
-				Content = new StackPanel
+				Spacing = 10,
+				Children =
 				{
-					Spacing = 10,
-					Children = { infoText, pinBox, errorText }
+					new TextBlock
+					{
+						Text = "Enter a 4-digit numeric PIN to encrypt this backup. You will need this same PIN to restore it on any device.",
+						TextWrapping = TextWrapping.WrapWholeWords
+					},
+					pinBox,
+					confirmBox,
+					errorText
 				}
-			};
+			}
+		};
 
-			MainWindow._instance?.WindowResizePermission(false);
-			var result = await dialog.ShowAsync();
-			MainWindow._instance?.WindowResizePermission(true);
+		string? validatedPin = null;
 
-			if (result != ContentDialogResult.Primary)
-				return null;
+		dialog.PrimaryButtonClick += (_, args) =>
+		{
+			string pin = (pinBox.Password ?? string.Empty).Trim();
+			string confirm = (confirmBox.Password ?? string.Empty).Trim();
 
-			if (string.IsNullOrEmpty(pinBox.Password))
+			if (string.IsNullOrWhiteSpace(pin))
 			{
-				errorText.Text = "Please enter the backup PIN or password.";
+				pinBox.ShowError = true;
+				errorText.Text = "Please enter a 4-digit PIN.";
 				errorText.Visibility = Visibility.Visible;
-				continue;
+				args.Cancel = true;
+				return;
 			}
 
+			if (pin.Length != 4 || !pin.All(char.IsAsciiDigit))
+			{
+				pinBox.ShowError = true;
+				errorText.Text = "PIN must be exactly 4 numeric digits.";
+				errorText.Visibility = Visibility.Visible;
+				args.Cancel = true;
+				return;
+			}
+
+			if (string.IsNullOrWhiteSpace(confirm))
+			{
+				confirmBox.ShowError = true;
+				errorText.Text = "Please confirm your 4-digit PIN.";
+				errorText.Visibility = Visibility.Visible;
+				args.Cancel = true;
+				return;
+			}
+
+			if (confirm.Length != 4 || !confirm.All(char.IsAsciiDigit))
+			{
+				confirmBox.ShowError = true;
+				errorText.Text = "Confirmation PIN must be exactly 4 numeric digits.";
+				errorText.Visibility = Visibility.Visible;
+				args.Cancel = true;
+				return;
+			}
+
+			if (!string.Equals(pin, confirm, StringComparison.Ordinal))
+			{
+				confirmBox.ShowError = true;
+				errorText.Text = "PIN entries do not match.";
+				errorText.Visibility = Visibility.Visible;
+				args.Cancel = true;
+				return;
+			}
+
+			validatedPin = pin;
+		};
+
+		MainWindow._instance?.WindowResizePermission(false);
+		var result = await dialog.ShowAsync();
+		MainWindow._instance?.WindowResizePermission(true);
+
+		return result == ContentDialogResult.Primary ? validatedPin : null;
+	}
+
+	private async Task<BackupPayload?> PromptUnlockAndReadBackupAsync(string filePath, BackupFileHeader header)
+	{
+		var infoText = new TextBlock
+		{
+			Text = $"This backup (created {header.CreatedUtc.ToLocalTime():g}, Tunetastic v{header.AppVersion}) is PIN-protected. Enter the 4-digit PIN to unlock:",
+			TextWrapping = TextWrapping.WrapWholeWords
+		};
+		var pinBox = CreateNumericPinBox("4-digit PIN");
+		var errorText = new TextBlock
+		{
+			Foreground = new SolidColorBrush(Colors.IndianRed),
+			TextWrapping = TextWrapping.WrapWholeWords,
+			Visibility = Visibility.Collapsed
+		};
+
+		pinBox.PasswordChanged += (_, _) =>
+		{
+			pinBox.ShowError = false;
+			errorText.Visibility = Visibility.Collapsed;
+		};
+
+		BackupPayload? unlockedPayload = null;
+		string? fatalError = null;
+
+		var dialog = new ContentDialog
+		{
+			Title = "Unlock Backup",
+			PrimaryButtonText = "Unlock",
+			CloseButtonText = "Cancel",
+			DefaultButton = ContentDialogButton.Primary,
+			RequestedTheme = App.Current.ThemeService.ActualTheme,
+			XamlRoot = this.Content.XamlRoot,
+			Content = new StackPanel
+			{
+				Spacing = 10,
+				Children = { infoText, pinBox, errorText }
+			}
+		};
+
+		dialog.PrimaryButtonClick += async (_, args) =>
+		{
+			string pin = (pinBox.Password ?? string.Empty).Trim();
+
+			if (string.IsNullOrWhiteSpace(pin))
+			{
+				pinBox.ShowError = true;
+				errorText.Text = "Please enter the 4-digit PIN.";
+				errorText.Visibility = Visibility.Visible;
+				args.Cancel = true;
+				return;
+			}
+
+			if (pin.Length != 4 || !pin.All(char.IsAsciiDigit))
+			{
+				pinBox.ShowError = true;
+				errorText.Text = "PIN must be exactly 4 numeric digits.";
+				errorText.Visibility = Visibility.Visible;
+				args.Cancel = true;
+				return;
+			}
+
+			var deferral = args.GetDeferral();
 			try
 			{
-				var (_, payload) = await BackupRestoreService.ReadBackupAsync(filePath, pinBox.Password);
-				return payload;
+				var (_, payload) = await BackupRestoreService.ReadBackupAsync(filePath, pin);
+				unlockedPayload = payload;
 			}
 			catch (BackupDecryptionException)
 			{
+				pinBox.ShowError = true;
 				pinBox.Password = string.Empty;
-				errorText.Text = "Incorrect PIN/password or corrupted backup file. Please try again.";
+				errorText.Text = "Incorrect PIN or corrupted backup file. Please try again.";
 				errorText.Visibility = Visibility.Visible;
+				args.Cancel = true;
 			}
 			catch (Exception ex)
 			{
-				GlobalNotification.Error($"Could not read backup: {ex.Message}");
-				return null;
+				fatalError = ex.Message;
 			}
+			finally
+			{
+				deferral.Complete();
+			}
+		};
+
+		MainWindow._instance?.WindowResizePermission(false);
+		var result = await dialog.ShowAsync();
+		MainWindow._instance?.WindowResizePermission(true);
+
+		if (!string.IsNullOrEmpty(fatalError))
+		{
+			GlobalNotification.Error($"Could not read backup: {fatalError}");
+			return null;
 		}
+
+		return result == ContentDialogResult.Primary ? unlockedPayload : null;
 	}
 
 	private async Task<(BackupSections Sections, RestoreConflictMode ConflictMode)?> ShowRestoreOptionsDialogAsync(
@@ -427,6 +557,21 @@ public sealed partial class SettingsPage
 			XamlRoot = this.Content.XamlRoot,
 			Content = new ScrollViewer { MaxHeight = 480, Content = panel }
 		};
+
+		void UpdateRestoreState(object? _, RoutedEventArgs __)
+		{
+			bool anyChecked = boxes.Any(cb => cb.IsEnabled && cb.IsChecked == true);
+			dialog.IsPrimaryButtonEnabled = anyChecked;
+			if (anyChecked)
+				errorText.Visibility = Visibility.Collapsed;
+		}
+
+		foreach (var cb in boxes)
+		{
+			cb.Checked += UpdateRestoreState;
+			cb.Unchecked += UpdateRestoreState;
+		}
+		UpdateRestoreState(null, null!);
 
 		BackupSections chosenSections = BackupSections.None;
 		dialog.PrimaryButtonClick += (_, args) =>
@@ -655,6 +800,40 @@ public sealed partial class SettingsPage
 		{
 			UpdateExtentionListOnUI();
 		}
+	}
+
+	private static PinBox CreateNumericPinBox(string header)
+	{
+		var box = new PinBox
+		{
+			Header = header,
+			PasswordLength = 4,
+			PasswordRevealMode = PasswordRevealMode.Peek
+		};
+
+		box.PreviewKeyDown += (_, e) =>
+		{
+			bool isDigit = (e.Key >= VirtualKey.Number0 && e.Key <= VirtualKey.Number9)
+				|| (e.Key >= VirtualKey.NumberPad0 && e.Key <= VirtualKey.NumberPad9);
+			bool isNav = e.Key is VirtualKey.Back or VirtualKey.Delete or VirtualKey.Tab
+				or VirtualKey.Left or VirtualKey.Right or VirtualKey.Enter or VirtualKey.Escape;
+
+			if (!isDigit && !isNav)
+				e.Handled = true;
+		};
+
+		box.PasswordChanged += (_, _) =>
+		{
+			string current = box.Password ?? string.Empty;
+			string digits = new string(current.Where(char.IsAsciiDigit).ToArray());
+			if (digits.Length > 4)
+				digits = digits[..4];
+
+			if (!string.Equals(current, digits, StringComparison.Ordinal))
+				box.Password = digits;
+		};
+
+		return box;
 	}
 
 	private static string FormatBackupSize(long bytes) => bytes switch
