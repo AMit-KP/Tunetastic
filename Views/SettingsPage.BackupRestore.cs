@@ -11,6 +11,33 @@ public sealed partial class SettingsPage
 {
 	private const string BackupExtension = ".tunetasticbackup";
 
+	private void LoadDataManagementSettings()
+	{
+		AutoBackupToggle.Toggled -= AutoBackupToggle_Toggled;
+		bool enabled = AutoBackupService.IsAutoBackupEnabled();
+		AutoBackupToggle.IsOn = enabled;
+		AutoBackupConfigButton.IsEnabled = enabled;
+		AutoBackupToggle.Toggled += AutoBackupToggle_Toggled;
+	}
+
+	private void AutoBackupToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		bool enabled = AutoBackupToggle.IsOn;
+		AutoBackupConfigButton.IsEnabled = enabled;
+		AutoBackupService.SetAutoBackupEnabled(enabled);
+	}
+
+	private async void AutoBackupConfigButton_Click(object sender, RoutedEventArgs e)
+	{
+		await ShowAutoBackupConfigDialogAsync((sender as Button)!.XamlRoot.ContentIslandEnvironment.AppWindowId);
+	}
+
+	private Task ShowAutoBackupConfigDialogAsync(Microsoft.UI.WindowId appWindowId)
+	{
+		_ = appWindowId;
+		return Task.CompletedTask;
+	}
+
 	private async void BackupDataButton_Click(object sender, RoutedEventArgs e)
 	{
 		var options = await ShowBackupOptionsDialogAsync();
