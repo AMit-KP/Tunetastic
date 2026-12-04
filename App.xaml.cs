@@ -1,4 +1,5 @@
 ﻿using System.IO.Pipes;
+using Tunetastic.Common.Services.SettingsBackup;
 using WinUIEx;
 
 namespace Tunetastic;
@@ -140,6 +141,7 @@ public partial class App : Application
 		bool scanAtStartup = bool.Parse(localSettings.Values[nameof(LocalSave.ScanAtStartup)]?.ToString() ?? "false");
 		bool autoSync = bool.Parse(localSettings.Values[nameof(LocalSave.AutoScanEnabled)]?.ToString() ?? "false");
 		await DatabaseHelper.Instance.InitializeDatabase();
+		AutoBackupService.Initialize();
 
 		// One-time full scan after updating to a targeted version (see PostUpdateScanService).
 		bool postUpdateScanRan = await PostUpdateScanService.RunIfEligible();
