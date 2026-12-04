@@ -718,6 +718,18 @@
 				           Style="{ThemeResource TitleTextBlockStyle}"
 				           Text="Data Management" />
 			</StackPanel>
+			<dev:SettingsCard Description="Export app settings, page preferences, libraries, formats, artist rules, playlists, and play history to a .tunetasticbackup file."
+			                  Header="Backup Settings &amp; Data">
+				<Button x:Name="BackupDataButton"
+				        Click="BackupDataButton_Click"
+				        Content="Backup…" />
+			</dev:SettingsCard>
+			<dev:SettingsCard Description="Import settings, playlists, and play history from a .tunetasticbackup file."
+			                  Header="Restore Settings &amp; Data">
+				<Button x:Name="RestoreDataButton"
+				        Click="RestoreDataButton_Click"
+				        Content="Restore…" />
+			</dev:SettingsCard>
 			<dev:SettingsCard Description="Resets the play count to zero and clears the last played time for all songs."
 			                  Header="Reset Playback History">
 				<Button Content="Reset">
