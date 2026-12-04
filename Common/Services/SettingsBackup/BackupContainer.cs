@@ -71,8 +71,15 @@ public static class BackupContainer
 	/// </summary>
 	public static async Task<BackupFileHeader> PeekHeaderAsync(string filePath, CancellationToken cancellationToken = default)
 	{
-		await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-		return await ReadHeaderAsync(stream, cancellationToken).ConfigureAwait(false);
+		try
+		{
+			await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+			return await ReadHeaderAsync(stream, cancellationToken).ConfigureAwait(false);
+		}
+		catch (EndOfStreamException ex)
+		{
+			throw new BackupFormatException("Backup file is truncated or invalid.", ex);
+		}
 	}
 
 	/// <summary>
@@ -198,7 +205,15 @@ public static class BackupContainer
 		ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
 		await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-		BackupFileHeader header = await ReadHeaderAsync(stream, cancellationToken).ConfigureAwait(false);
+		BackupFileHeader header;
+		try
+		{
+			header = await ReadHeaderAsync(stream, cancellationToken).ConfigureAwait(false);
+		}
+		catch (EndOfStreamException ex)
+		{
+			throw new BackupFormatException("Backup file is truncated or invalid.", ex);
+		}
 
 		long remaining = stream.Length - header.PayloadOffset;
 		if (remaining <= 0)

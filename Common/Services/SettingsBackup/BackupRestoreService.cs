@@ -323,6 +323,8 @@ public static class BackupRestoreService
 				if (string.IsNullOrWhiteSpace(resolvedPath))
 					continue;
 
+				resolvedPath = NormalizeRootForCombine(Path.GetFullPath(resolvedPath));
+
 				string name = isRemapped && !string.IsNullOrWhiteSpace(remapped)
 					? Path.GetFileName(resolvedPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
 					: payload.Libraries[i].Name;

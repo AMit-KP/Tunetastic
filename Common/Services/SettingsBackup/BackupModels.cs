@@ -28,7 +28,7 @@ public enum RestoreConflictMode
 	/// <summary>Replaces existing entries in the selected sections with the backup's state.</summary>
 	Replace,
 
-	/// <summary>Merges backup entries with existing entries, preserving existing items and taking maximum play counts.</summary>
+	/// <summary>Merges backup entries with existing entries, preserving existing items and combining play counts.</summary>
 	Merge
 }
 

@@ -295,6 +295,7 @@ public sealed partial class SettingsPage
 	private async Task<string?> ShowCreatePinDialogAsync()
 	{
 		var pinBox = CreateNumericPinBox("Enter 4-digit PIN");
+		pinBox.Loaded += (_, _) => pinBox.Focus(FocusState.Programmatic);
 		var confirmBox = CreateNumericPinBox("Confirm 4-digit PIN");
 		var errorText = new TextBlock
 		{
@@ -409,6 +410,7 @@ public sealed partial class SettingsPage
 			TextWrapping = TextWrapping.WrapWholeWords
 		};
 		var pinBox = CreateNumericPinBox("4-digit PIN");
+		pinBox.Loaded += (_, _) => pinBox.Focus(FocusState.Programmatic);
 		var errorText = new TextBlock
 		{
 			Foreground = new SolidColorBrush(Colors.IndianRed),
@@ -547,7 +549,7 @@ public sealed partial class SettingsPage
 		};
 		var mergeRadio = new RadioButton
 		{
-			Content = "Merge with existing data (keep existing items & higher play counts)",
+			Content = "Merge with existing data (keep existing items & combine play counts)",
 			GroupName = "RestoreMode"
 		};
 

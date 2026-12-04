@@ -3287,7 +3287,7 @@ public class DatabaseHelper
 				}
 				else
 				{
-					targetPlayCount = Math.Max(existing.PlayCount, entry.PlayCount);
+					targetPlayCount = existing.PlayCount + entry.PlayCount;
 					targetLastPlayed = PickLaterLocalDateTime(existing.DateLastPlayed, entry.DateLastPlayed);
 				}
 
@@ -3404,10 +3404,10 @@ public class DatabaseHelper
 		RestoreConflictMode mode)
 	{
 		// TODO: Once SkipCount, CompletionCount, and SongMonthlyStats are added:
-		// 1. Update Songs.SkipCount & Songs.CompletionCount (Replace: overwrite; Merge: MAX(existing, entry)).
+		// 1. Update Songs.SkipCount & Songs.CompletionCount (Replace: overwrite; Merge: existing + entry).
 		// 2. Upsert entry.MonthlyStats into SongMonthlyStats (SongPath, YearMonth, PlayCount, SkipCount, CompletionCount, ListenSeconds):
 		//    - Replace: INSERT OR REPLACE
-		//    - Merge:   ON CONFLICT(SongPath, YearMonth) DO UPDATE SET MAX(...)
+		//    - Merge:   ON CONFLICT(SongPath, YearMonth) DO UPDATE SET PlayCount = PlayCount + excluded.PlayCount, ...
 		// 3. Optionally restore entry.PlayTimestampsUtcTicks if an event-log table is added.
 		_ = conn;
 		_ = exactSongPath;
