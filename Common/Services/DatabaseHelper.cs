@@ -3082,13 +3082,19 @@ public class DatabaseHelper
 			"SELECT Path, PlayCount, DateLastPlayed FROM Songs WHERE PlayCount > 0 OR DateLastPlayed IS NOT NULL");
 	}
 
+	private sealed class PlaylistSongBackupRow
+	{
+		public int PlaylistId { get; set; }
+		public string SongPath { get; set; } = string.Empty;
+	}
+
 	/// <summary>
 	/// Retrieves all user-created playlists together with their ordered song paths.
 	/// </summary>
 	public async Task<List<(string Name, List<string> SongPaths)>> GetAllPlaylistsWithSongPathsAsync()
 	{
 		var playlists = await _database.QueryAsync<PlaylistName>("SELECT Id, Name FROM Playlists ORDER BY Id ASC");
-		var links = await _database.QueryAsync<(int PlaylistId, string SongPath)>(
+		var links = await _database.QueryAsync<PlaylistSongBackupRow>(
 			"SELECT PlaylistId, SongPath FROM PlaylistSongs ORDER BY PlaylistId ASC, Position ASC");
 
 		var byId = links
@@ -3134,10 +3140,19 @@ public class DatabaseHelper
 				if (string.IsNullOrWhiteSpace(lib.Path))
 					continue;
 
-				conn.Execute(
-					@"INSERT INTO Library (Name, Path) VALUES (?, ?)
-					  ON CONFLICT(Path) DO UPDATE SET Name = excluded.Name",
-					lib.Name, lib.Path);
+				if (mode == RestoreConflictMode.Replace)
+				{
+					conn.Execute(
+						@"INSERT INTO Library (Name, Path) VALUES (?, ?)
+						  ON CONFLICT(Path) DO UPDATE SET Name = excluded.Name",
+						lib.Name, lib.Path);
+				}
+				else
+				{
+					conn.Execute(
+						"INSERT OR IGNORE INTO Library (Name, Path) VALUES (?, ?)",
+						lib.Name, lib.Path);
+				}
 			}
 		});
 	}
@@ -3146,7 +3161,7 @@ public class DatabaseHelper
 	/// Restores enabled/disabled states for audio formats in the <c>MusicFormats</c> table.
 	/// Unknown extensions from older/newer versions are ignored safely; newly added built-in formats keep their defaults.
 	/// </summary>
-	public async Task RestoreMusicFormatsAsync(IReadOnlyDictionary<string, bool> formatStates)
+	public async Task RestoreMusicFormatsAsync(IReadOnlyDictionary<string, bool> formatStates, RestoreConflictMode mode)
 	{
 		await _database.RunInTransactionAsync(conn =>
 		{
@@ -3159,9 +3174,21 @@ public class DatabaseHelper
 				if (!ext.StartsWith('.'))
 					ext = "." + ext;
 
-				conn.Execute(
-					"UPDATE MusicFormats SET Enabled = ? WHERE Extension = ? COLLATE NOCASE",
-					kvp.Value ? 1 : 0, ext);
+				if (mode == RestoreConflictMode.Merge)
+				{
+					if (kvp.Value)
+					{
+						conn.Execute(
+							"UPDATE MusicFormats SET Enabled = 1 WHERE Extension = ? COLLATE NOCASE",
+							ext);
+					}
+				}
+				else
+				{
+					conn.Execute(
+						"UPDATE MusicFormats SET Enabled = ? WHERE Extension = ? COLLATE NOCASE",
+						kvp.Value ? 1 : 0, ext);
+				}
 			}
 		});
 	}
@@ -3184,16 +3211,32 @@ public class DatabaseHelper
 				if (string.IsNullOrWhiteSpace(rule.Pattern) || string.IsNullOrWhiteSpace(rule.Type))
 					continue;
 
-				conn.Execute(
-					@"INSERT INTO ArtistSplitRules (Type, Pattern, IsRegex, Active, IsBuiltIn)
-					  VALUES (?, ?, ?, ?, ?)
-					  ON CONFLICT(Type, Pattern, IsRegex) DO UPDATE SET
-					  Active = excluded.Active",
-					rule.Type,
-					rule.Pattern,
-					rule.IsRegex ? 1 : 0,
-					rule.Active ? 1 : 0,
-					rule.IsBuiltIn ? 1 : 0);
+				if (mode == RestoreConflictMode.Merge)
+				{
+					conn.Execute(
+						@"INSERT INTO ArtistSplitRules (Type, Pattern, IsRegex, Active, IsBuiltIn)
+						  VALUES (?, ?, ?, ?, ?)
+						  ON CONFLICT(Type, Pattern, IsRegex) DO UPDATE SET
+						  Active = MAX(Active, excluded.Active)",
+						rule.Type,
+						rule.Pattern,
+						rule.IsRegex ? 1 : 0,
+						rule.Active ? 1 : 0,
+						rule.IsBuiltIn ? 1 : 0);
+				}
+				else
+				{
+					conn.Execute(
+						@"INSERT INTO ArtistSplitRules (Type, Pattern, IsRegex, Active, IsBuiltIn)
+						  VALUES (?, ?, ?, ?, ?)
+						  ON CONFLICT(Type, Pattern, IsRegex) DO UPDATE SET
+						  Active = excluded.Active",
+						rule.Type,
+						rule.Pattern,
+						rule.IsRegex ? 1 : 0,
+						rule.Active ? 1 : 0,
+						rule.IsBuiltIn ? 1 : 0);
+				}
 			}
 		});
 
@@ -3290,19 +3333,27 @@ public class DatabaseHelper
 				if (string.IsNullOrWhiteSpace(name))
 					continue;
 
-				int? playlistId = conn.ExecuteScalar<int?>("SELECT Id FROM Playlists WHERE Name = ?", name);
+				var existingPlaylist = conn.Query<PlaylistName>(
+					"SELECT Id, Name FROM Playlists WHERE Name = ? COLLATE NOCASE",
+					name).FirstOrDefault();
+
+				int playlistId;
 				int position = 0;
 
-				if (playlistId is null)
+				if (existingPlaylist is null)
 				{
 					conn.Execute("INSERT INTO Playlists (Name) VALUES (?)", name);
 					playlistId = conn.ExecuteScalar<int>("SELECT last_insert_rowid()");
 				}
-				else if (mode == RestoreConflictMode.Merge)
+				else
 				{
-					position = conn.ExecuteScalar<int>(
-						"SELECT COALESCE(MAX(Position), -1) + 1 FROM PlaylistSongs WHERE PlaylistId = ?",
-						playlistId.Value);
+					playlistId = existingPlaylist.Id;
+					if (mode == RestoreConflictMode.Merge)
+					{
+						position = conn.ExecuteScalar<int>(
+							"SELECT COALESCE(MAX(Position), -1) + 1 FROM PlaylistSongs WHERE PlaylistId = ?",
+							playlistId);
+					}
 				}
 
 				foreach (var resolvedPath in resolvedPaths)
@@ -3312,9 +3363,11 @@ public class DatabaseHelper
 
 					if (songsByPath.TryGetValue(resolvedPath, out var exactPath))
 					{
-						conn.Execute(
+						int inserted = conn.Execute(
 							"INSERT OR IGNORE INTO PlaylistSongs (PlaylistId, SongPath, Position) VALUES (?, ?, ?)",
-							playlistId.Value, exactPath, position++);
+							playlistId, exactPath, position);
+						if (inserted > 0)
+							position++;
 					}
 					else
 					{

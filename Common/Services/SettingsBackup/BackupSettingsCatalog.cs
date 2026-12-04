@@ -139,8 +139,13 @@ public static class BackupSettingsCatalog
 
 			foreach (var kvp in payload.AppSettings)
 			{
-				if (!IsExcludedKey(kvp.Key))
-					values[kvp.Key] = DecodeValue(kvp.Value);
+				if (IsExcludedKey(kvp.Key))
+					continue;
+
+				if (conflictMode == RestoreConflictMode.Merge && values.ContainsKey(kvp.Key))
+					continue;
+
+				values[kvp.Key] = DecodeValue(kvp.Value);
 			}
 		}
 
@@ -151,8 +156,13 @@ public static class BackupSettingsCatalog
 
 			foreach (var kvp in payload.PageSettings)
 			{
-				if (!IsExcludedKey(kvp.Key))
-					values[kvp.Key] = DecodeValue(kvp.Value);
+				if (IsExcludedKey(kvp.Key))
+					continue;
+
+				if (conflictMode == RestoreConflictMode.Merge && values.ContainsKey(kvp.Key))
+					continue;
+
+				values[kvp.Key] = DecodeValue(kvp.Value);
 			}
 		}
 	}

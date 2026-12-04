@@ -66,7 +66,8 @@ public sealed class RestoreReport
 	public bool RecommendsRestart =>
 		AppliedSections.HasFlag(BackupSections.AppSettings)
 		|| AppliedSections.HasFlag(BackupSections.PageSettings)
-		|| AppliedSections.HasFlag(BackupSections.Libraries);
+		|| AppliedSections.HasFlag(BackupSections.Libraries)
+		|| AppliedSections.HasFlag(BackupSections.Playlists);
 }
 
 /// <summary>
@@ -346,7 +347,7 @@ public static class BackupRestoreService
 				if (!string.IsNullOrWhiteSpace(fmt.Extension))
 					formatMap[fmt.Extension] = fmt.Enabled;
 			}
-			await db.RestoreMusicFormatsAsync(formatMap).ConfigureAwait(false);
+			await db.RestoreMusicFormatsAsync(formatMap, conflictMode).ConfigureAwait(false);
 			formatsApplied = formatMap.Count;
 		}
 

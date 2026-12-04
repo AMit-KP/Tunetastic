@@ -666,6 +666,13 @@ public sealed partial class MainPage : Page
 			var playlistsGroup = App.Current.NavService?.MenuItems?[2] as NavigationViewItem;
 			if (playlistsGroup != null)
 			{
+				var existingCustomItems = playlistsGroup.MenuItems
+					.OfType<NavigationViewItem>()
+					.Where(item => item.Tag?.ToString() is string t && t.EndsWith("CustomPlaylist", StringComparison.Ordinal))
+					.ToList();
+				foreach (var existingItem in existingCustomItems)
+					playlistsGroup.MenuItems.Remove(existingItem);
+
 				var lastItem = playlistsGroup.MenuItems[playlistsGroup.MenuItems.Count - 1];
 				playlistsGroup.MenuItems.Remove(lastItem);
 
