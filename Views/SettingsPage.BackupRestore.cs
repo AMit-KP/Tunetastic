@@ -70,7 +70,7 @@ public sealed partial class SettingsPage
 		var maxBox = new Microsoft.UI.Xaml.Controls.TextBox
 		{
 			Header = "Maximum number of auto-backups",
-			PlaceholderText = "3 (0 or empty = ∞)",
+			PlaceholderText = "Enter 0 or keep empty = ∞",
 			Text = initialMax <= 0 ? "∞" : initialMax.ToString(),
 			HorizontalAlignment = HorizontalAlignment.Stretch
 		};
@@ -293,11 +293,12 @@ public sealed partial class SettingsPage
 
 	private async void BackupDataButton_Click(object sender, RoutedEventArgs e)
 	{
-		var options = await ShowBackupOptionsDialogAsync();
+		var appWindowId = (sender as Button)!.XamlRoot.ContentIslandEnvironment.AppWindowId;
+		var options = await ShowBackupOptionsDialogAsync(appWindowId);
 		if (options is null)
 			return;
 
-		var (sections, protectWithPin) = options.Value;
+		var (sections, protectWithPin, folderPath) = options.Value;
 		string? pin = null;
 		if (protectWithPin)
 		{
@@ -306,26 +307,18 @@ public sealed partial class SettingsPage
 				return;
 		}
 
-		var savePicker = new FileSavePicker((sender as Button)!.XamlRoot.ContentIslandEnvironment.AppWindowId)
-		{
-			Title = "Save Tunetastic Backup",
-			CommitButtonText = "Save Backup",
-			DefaultFileExtension = BackupExtension,
-			SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
-			SuggestedFileName = $"Tunetastic_Backup_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}",
-			ShowOverwritePrompt = true
-		};
-		savePicker.FileTypeChoices.Add("Tunetastic Backup", [BackupExtension]);
-
-		var pickedFile = await savePicker.PickSaveFileAsync();
-		if (pickedFile is null || string.IsNullOrWhiteSpace(pickedFile.Path))
-			return;
-
 		BackupDataButton.IsEnabled = false;
 		try
 		{
-			var summary = await BackupRestoreService.CreateBackupAsync(pickedFile.Path, sections, pin);
-			GlobalNotification.Success($"Backup saved ({FormatBackupSize(summary.FileSizeBytes)}).");
+			string normalizedFolder = AutoBackupService.NormalizeBackupFolderPath(folderPath);
+			AutoBackupService.SetBackupFolder(normalizedFolder);
+			Directory.CreateDirectory(normalizedFolder);
+
+			string fileName = $"Tunetastic_Backup_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}{BackupExtension}";
+			string outputPath = Path.Combine(normalizedFolder, fileName);
+
+			var summary = await BackupRestoreService.CreateBackupAsync(outputPath, sections, pin);
+			GlobalNotification.Success($"Backup saved ({FormatBackupSize(summary.FileSizeBytes)})\nLocation: {outputPath}");
 		}
 		catch (Exception ex)
 		{
@@ -344,9 +337,14 @@ public sealed partial class SettingsPage
 		var openPicker = new FileOpenPicker(appWindowId)
 		{
 			Title = "Select Tunetastic Backup",
-			CommitButtonText = "Open Backup",
-			SuggestedStartLocation = PickerLocationId.DocumentsLibrary
+			CommitButtonText = "Open Backup"
 		};
+		string configuredFolder = AutoBackupService.GetBackupFolder();
+		if (Directory.Exists(configuredFolder))
+			openPicker.SuggestedStartFolder = configuredFolder;
+		else
+			openPicker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+
 		openPicker.FileTypeChoices.Add("Tunetastic Backup", [BackupExtension]);
 
 		var pickedFile = await openPicker.PickSingleFileAsync();
@@ -485,8 +483,11 @@ public sealed partial class SettingsPage
 		}
 	}
 
-	private async Task<(BackupSections Sections, bool ProtectWithPin)?> ShowBackupOptionsDialogAsync()
+	private async Task<(BackupSections Sections, bool ProtectWithPin, string FolderPath)?> ShowBackupOptionsDialogAsync(Microsoft.UI.WindowId appWindowId)
 	{
+		string initialFolder = AutoBackupService.GetBackupFolder();
+		var (locationRow, locationBox) = CreateBackupLocationRow(appWindowId, initialFolder);
+
 		var appCb = new CheckBox { Content = "App Settings (Appearance, Audio, Overlay, Scan, Behavior)", IsChecked = true, Tag = BackupSections.AppSettings };
 		var pageCb = new CheckBox { Content = "Page & Navigation Settings (View styles, sort orders, limits, visibility)", IsChecked = true, Tag = BackupSections.PageSettings };
 		var libCb = new CheckBox { Content = "Library Folders", IsChecked = true, Tag = BackupSections.Libraries };
@@ -506,12 +507,15 @@ public sealed partial class SettingsPage
 
 		var content = new ScrollViewer
 		{
-			MaxHeight = 460,
+			MaxHeight = 480,
 			Content = new StackPanel
 			{
 				Spacing = 6,
 				Children =
 				{
+					new TextBlock { Text = "Backup Location:", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+					locationRow,
+					new Border { Height = 1, Margin = new Thickness(0, 6, 0, 6), Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] },
 					new TextBlock { Text = "Select what to include in this backup:", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
 					appCb, pageCb, libCb, fmtCb, rulesCb, historyCb, playlistsCb,
 					new Border { Height = 1, Margin = new Thickness(0, 6, 0, 6), Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] },
@@ -548,6 +552,8 @@ public sealed partial class SettingsPage
 
 		BackupSections chosenSections = BackupSections.None;
 
+		string chosenFolder = initialFolder;
+
 		dialog.PrimaryButtonClick += (_, args) =>
 		{
 			chosenSections = BackupSections.None;
@@ -562,14 +568,17 @@ public sealed partial class SettingsPage
 				errorText.Text = "Select at least one category to back up.";
 				errorText.Visibility = Visibility.Visible;
 				args.Cancel = true;
+				return;
 			}
+
+			chosenFolder = AutoBackupService.NormalizeBackupFolderPath(locationBox.Text);
 		};
 
 		MainWindow._instance?.WindowResizePermission(false);
 		var result = await dialog.ShowAsync();
 		MainWindow._instance?.WindowResizePermission(true);
 
-		return result == ContentDialogResult.Primary ? (chosenSections, protectToggle.IsOn) : null;
+		return result == ContentDialogResult.Primary ? (chosenSections, protectToggle.IsOn, chosenFolder) : null;
 	}
 
 	private async Task<string?> ShowCreatePinDialogAsync()
