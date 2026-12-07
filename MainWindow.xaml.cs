@@ -1,5 +1,6 @@
 ﻿using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
+using Tunetastic.Common.Services.SettingsBackup;
 using Tunetastic.Common.Services.TaskbarOverlay;
 using Windows.Graphics;
 using WinUIEx;
@@ -170,6 +171,7 @@ public sealed partial class MainWindow : WindowEx
 		await LibraryWatcherService.StopWatching();
 
 		await MusicPlayer.Instance.SaveOnExitActionsAsync();
+		await AutoBackupService.RunOnExitIfEnabledAsync();
 
 		Growl.ClearGlobal();
 

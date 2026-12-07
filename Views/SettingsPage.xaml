@@ -718,7 +718,19 @@
 				           Style="{ThemeResource TitleTextBlockStyle}"
 				           Text="Data Management" />
 			</StackPanel>
-			<dev:SettingsCard Description="Export app settings, page preferences, libraries, formats, artist rules, playlists, and play history to a .tunetasticbackup file."
+			<dev:SettingsCard Description="Automatically back up your settings, playlists, and playback history on a schedule or before closing."
+			                  Header="Auto-Backup">
+				<StackPanel Orientation="Horizontal"
+				            Spacing="10">
+					<Button x:Name="AutoBackupConfigButton"
+					        Click="AutoBackupConfigButton_Click"
+					        ToolTipService.ToolTip="Configure Auto-Backup">
+						<FontIcon Glyph="&#xE90F;" />
+					</Button>
+					<ToggleSwitch x:Name="AutoBackupToggle" />
+				</StackPanel>
+			</dev:SettingsCard>
+			<dev:SettingsCard Description="Export app settings, page preferences, libraries, formats, artist rules, playlists, and play history directly to your backup folder."
 			                  Header="Backup Settings &amp; Data">
 				<Button x:Name="BackupDataButton"
 				        Click="BackupDataButton_Click"

@@ -62,6 +62,8 @@ public sealed partial class SettingsPage : Page
 
 		LoadAboutSectionSettings();
 
+		LoadDataManagementSettings();
+
 		if (LibraryScanner.IsScanning) ScanButton_Click(null, null);
 		Page_ActualThemeChanged(null, null);
 

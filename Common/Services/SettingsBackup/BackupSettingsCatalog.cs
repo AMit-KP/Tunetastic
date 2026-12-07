@@ -33,7 +33,11 @@ public static class BackupSettingsCatalog
 		nameof(LocalSave.WhatsNewDoneVersion),
 		nameof(LocalSave.GivenStoreRating),
 		nameof(LocalSave.CommunityTranslationNoticeShown),
-		nameof(LocalSave.CommunityTranslationNavDismissed)
+		nameof(LocalSave.CommunityTranslationNavDismissed),
+
+		// Device-bound DPAPI auto-backup PIN (excluded so backups stay portable across devices)
+		nameof(LocalSave.AutoBackupPinEnabled),
+		nameof(LocalSave.AutoBackupProtectedPin)
 	};
 
 	private static readonly HashSet<string> PageExactKeys = new(StringComparer.Ordinal)
@@ -134,6 +138,8 @@ public static class BackupSettingsCatalog
 
 		if (sections.HasFlag(BackupSections.AppSettings))
 		{
+			values.TryGetValue(nameof(LocalSave.BackupLocation), out var existingBackupLocation);
+
 			if (conflictMode == RestoreConflictMode.Replace)
 				RemoveKeysWhere(values, key => !IsExcludedKey(key) && !IsPageSettingKey(key));
 
@@ -145,8 +151,22 @@ public static class BackupSettingsCatalog
 				if (conflictMode == RestoreConflictMode.Merge && values.ContainsKey(kvp.Key))
 					continue;
 
-				values[kvp.Key] = DecodeValue(kvp.Value);
+				object? decoded = DecodeValue(kvp.Value);
+
+				// Preserve portable behavior across devices: only adopt a restored BackupLocation
+				// if that folder exists on this device; otherwise keep the device's existing/default path.
+				if (kvp.Key == nameof(LocalSave.BackupLocation))
+				{
+					string? restoredFolder = decoded?.ToString();
+					if (string.IsNullOrWhiteSpace(restoredFolder) || !Directory.Exists(restoredFolder))
+						continue;
+				}
+
+				values[kvp.Key] = decoded;
 			}
+
+			if (!values.ContainsKey(nameof(LocalSave.BackupLocation)) && existingBackupLocation is not null)
+				values[nameof(LocalSave.BackupLocation)] = existingBackupLocation;
 		}
 
 		if (sections.HasFlag(BackupSections.PageSettings))

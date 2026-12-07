@@ -306,7 +306,14 @@ public enum LocalSave
 	CommunityTranslationNavDismissed,
 	ShowSleepTimerOnTitleBar,
 	SleepTimerWaitForSongEnd,
-	SleepTimerCloseAppOnEnd
+	SleepTimerCloseAppOnEnd,
+	BackupLocation,
+	AutoBackupEnabled,
+	AutoBackupSections,
+	AutoBackupPinEnabled,
+	AutoBackupProtectedPin,
+	AutoBackupFrequency,
+	AutoBackupMaxCount
 }
 
 public enum SystemTrayIconStyle
@@ -330,5 +337,17 @@ public enum SleepTimerInputMode
 {
 	Timer,
 	ClockTime
+}
+
+/// <summary>
+/// Specifies how often automatic backups are created.
+/// </summary>
+public enum AutoBackupFrequency
+{
+	Every15Minutes,
+	Every30Minutes,
+	Every1Hour,
+	Every2Hours,
+	BeforeClosing
 }
 
