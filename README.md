@@ -410,7 +410,6 @@ Add an animated rainbow border to the player:
 ## Requirements
 
 - **Windows 10** (version 1903 / Build 18362 or later) or **Windows 11**
-- **.NET Framework 4.7** or later
 - No additional runtime installation required — get it directly from the **Microsoft Store**
 
 
@@ -459,6 +458,7 @@ start Tunetastic.sln
 Ensure the following workloads are installed in Visual Studio 2026:
 - **.NET desktop development**
 - **Windows application development** (includes Windows App SDK)
+- **.NET 10 SDK**
 
 #### SixLabors License
 

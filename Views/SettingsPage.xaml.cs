@@ -765,7 +765,7 @@ public sealed partial class SettingsPage : Page
 	/// <param name="color">The color to be applied as the background tint.</param>
 	private void ApplyAndSaveTint(Color color)
 	{
-		App.Current.ThemeService.GetMicaSystemBackdrop().TintColor = color;
+		App.Current.ThemeService.GetMicaSystemBackdrop()?.TintColor = color;
 		TintBox.Fill = new SolidColorBrush(color);
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		localSettings.Values[nameof(LocalSave.BackdropTintColorStatus)] = true.ToString();
@@ -799,7 +799,7 @@ public sealed partial class SettingsPage : Page
 										   r: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorR)]?.ToString() ?? "32"),
 										   g: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorG)]?.ToString() ?? "32"),
 										   b: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorB)]?.ToString() ?? "32"));
-				App.Current.ThemeService.GetMicaSystemBackdrop().TintColor = color;
+				App.Current.ThemeService.GetMicaSystemBackdrop()?.TintColor = color;
 			}
 			TintBox.Fill = new SolidColorBrush(color);
 		}

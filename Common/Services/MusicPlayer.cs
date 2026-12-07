@@ -167,13 +167,13 @@ public class MusicPlayer
 		}
 
 		var config = new FlyleafLib.Config();
-		config.Video.Enabled = false;
-		config.Audio.Enabled = true;
-		config.Player.AutoPlay = false;
-		config.Player.ThreadPriority = System.Threading.ThreadPriority.AboveNormal;
-		config.Player.MinBufferDuration = TimeSpan.FromSeconds(6).Ticks;
+		config.Playback.AutoPlay = false;
+		config.Playback.ThreadPriority = System.Threading.ThreadPriority.AboveNormal;
+		config.Playback.MinBufferDuration = TimeSpan.FromSeconds(6).Ticks;
 		config.Demuxer.BufferDuration = TimeSpan.FromSeconds(10).Ticks;
 		FlyleafPlayer = new Player(config);
+		FlyleafPlayer.Video.Enabled = false;
+		FlyleafPlayer.Audio.Enabled = true;
 
 		SMTCSetup();
 

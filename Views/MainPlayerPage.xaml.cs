@@ -164,7 +164,7 @@ public sealed partial class MainPlayerPage : Page
 						}
 
 						if ((Title.Text + "\n" + Artist.Text).Length > 128)
-							App.TrayIcon?.Tooltip = Title.Text;
+							App.TrayIcon?.Tooltip = Title.Text ?? string.Empty;
 						else
 							App.TrayIcon?.Tooltip = Title.Text + "\n" + Artist.Text;
 
@@ -919,7 +919,8 @@ public sealed partial class MainPlayerPage : Page
 
 	private void CopyAppBarButton_Click(object sender, RoutedEventArgs e)
 	{
-		System.Windows.Clipboard.SetText(lyricsText);
+		if (!string.IsNullOrEmpty(lyricsText))
+			System.Windows.Clipboard.SetText(lyricsText);
 	}
 	private async void EditAppBarButton_Click(object sender, RoutedEventArgs e)
 	{

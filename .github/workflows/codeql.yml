@@ -54,6 +54,12 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         uses: microsoft/setup-msbuild@v3
 
+      - name: Setup .NET SDK
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
       - name: Setup NuGet
         if: steps.gate.outputs.run == 'true'
         uses: NuGet/setup-nuget@v3

@@ -464,7 +464,7 @@ public static class BackupRestoreService
 				byte.TryParse(localSettings.Values[nameof(LocalSave.BackdropTintColorR)]?.ToString(), out byte r);
 				byte.TryParse(localSettings.Values[nameof(LocalSave.BackdropTintColorG)]?.ToString(), out byte g);
 				byte.TryParse(localSettings.Values[nameof(LocalSave.BackdropTintColorB)]?.ToString(), out byte b);
-				app.ThemeService.GetMicaSystemBackdrop().TintColor = Windows.UI.Color.FromArgb(a, r, g, b);
+				app.ThemeService.GetMicaSystemBackdrop()?.TintColor = Windows.UI.Color.FromArgb(a, r, g, b);
 			}
 
 			bool rainbowOn = bool.TryParse(localSettings.Values[nameof(LocalSave.RainbowFrameStatus)]?.ToString(), out bool rb) && rb;

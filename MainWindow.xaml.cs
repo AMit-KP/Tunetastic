@@ -173,7 +173,7 @@ public sealed partial class MainWindow : WindowEx
 		await MusicPlayer.Instance.SaveOnExitActionsAsync();
 		await AutoBackupService.RunOnExitIfEnabledAsync();
 
-		Growl.ClearGlobal();
+		Growl.ClearAllHosts();
 
 		App.Current.AudioService.Dispose();
 		TaskbarOverlayManager.Shutdown();
