@@ -496,6 +496,8 @@ public static class BackupRestoreService
 			bool showVersion = !bool.TryParse(localSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString(), out bool sv) || sv;
 			MainPage._instance?.SetVersionInfoVisibility(showVersion);
 
+			GlobalNotification.SetMonitor(GlobalNotification.GetSavedMonitor());
+
 			bool showSleepTimer = !bool.TryParse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString(), out bool st) || st;
 			MainPage._instance?.SetSleepTimerButtonVisibility(showSleepTimer);
 

@@ -1198,6 +1198,7 @@ public sealed partial class SettingsPage
 		if (restoredSections.HasFlag(BackupSections.AppSettings))
 		{
 			LoadDataManagementSettings();
+			LoadNotificationMonitorSetting();
 		}
 
 		if (restoredSections.HasFlag(BackupSections.Libraries))

@@ -1153,12 +1153,12 @@ public class MusicPlayer
 	/// Saves the current playback position and processes all pending tag writes.
 	/// This method is called on app exit to persist playback state and apply any deferred tag changes.
 	/// </summary>
-	public async Task SaveOnExitActionsAsync()
+	public async Task<bool> SaveOnExitActionsAsync()
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		localSettings.Values[nameof(LocalSave.PlayBackPosition)] = MusicControl._instance?.ViewModel?.ProgressBarValue ?? 0;
 
-		await ProcessPendingTagWritesAsync();
+		return await ProcessPendingTagWritesAsync();
 	}
 
 	/// <summary>
@@ -1166,11 +1166,11 @@ public class MusicPlayer
 	/// For each entry, verifies the file exists, fetches the latest tag data from DB, and writes tags.
 	/// Playback is stopped and the backend is disposed before writing to ensure file access.
 	/// </summary>
-	private async Task ProcessPendingTagWritesAsync()
+	private async Task<bool> ProcessPendingTagWritesAsync()
 	{
 		var pendingPaths = await DatabaseHelper.Instance.GetAllPendingTagWrites();
 		if (pendingPaths.Count == 0)
-			return;
+			return false;
 
 		CancelSkipUnplayableSongs();
 		Pause();
@@ -1215,12 +1215,14 @@ public class MusicPlayer
 				}
 			}
 			if (success)
-				GlobalNotification.Success($"Updated metadata for:\n{path}");
+				GlobalNotification.Success($"Updated metadata for:\n{path}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(5), key: "pending-tag-write");
 			else
-				GlobalNotification.Error($"Failed to update metadata for:\n{path}");
+				GlobalNotification.Error($"Failed to update metadata for:\n{path}", subTitle: "Tag Editor", key: "pending-tag-write");
 
 			await DatabaseHelper.Instance.DeletePendingTagWrite(path);
 		}
+
+		return true;
 	}
 
 	/// <summary>

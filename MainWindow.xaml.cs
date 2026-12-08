@@ -170,10 +170,13 @@ public sealed partial class MainWindow : WindowEx
 
 		await LibraryWatcherService.StopWatching();
 
-		await MusicPlayer.Instance.SaveOnExitActionsAsync();
+		bool hadPendingTagWrites = await MusicPlayer.Instance.SaveOnExitActionsAsync();
 		await AutoBackupService.RunOnExitIfEnabledAsync();
 
-		Growl.ClearAllHosts();
+		if (hadPendingTagWrites)
+			await Task.Delay(500);
+
+		GlobalNotification.Shutdown();
 
 		App.Current.AudioService.Dispose();
 		TaskbarOverlayManager.Shutdown();

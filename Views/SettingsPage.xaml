@@ -532,6 +532,17 @@
 				</ComboBox>
 			</dev:SettingsCard>
 
+			<dev:SettingsCard Description="Choose which display shows Tunetastic notifications."
+			                  Header="Notification monitor">
+				<RadioButtons x:Name="NotificationMonitorRadio"
+				              MaxColumns="2">
+					<RadioButton Content="Primary display"
+					             Tag="Primary" />
+					<RadioButton Content="Cursor display"
+					             Tag="Cursor" />
+				</RadioButtons>
+			</dev:SettingsCard>
+
 			<dev:SettingsExpander Description="When turned on, the app will show a taskbar overlay controls. Click the overlay to open the app. Hover over the overlay to see track/song information."
 			                      Header="Taskbar Overlay Controls">
 				<ToggleSwitch x:Name="TaskBarOverlay"

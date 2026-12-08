@@ -811,6 +811,7 @@ public sealed partial class SettingsPage : Page
 		RainbowToggle_OnToggled(RainbowToggle, null);
 		MinimizeToTray.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.MinimizeToTray)]?.ToString() ?? "true");
 		SystemTrayIconStyle.SelectedItem = SystemTrayIconStyle.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.SystemTrayIconStyle)]?.ToString() ?? "MonochromeAuto"));
+		LoadNotificationMonitorSetting();
 		TaskBarOverlay.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.TaskBarOverlayStatus)]?.ToString() ?? "true");
 		TaskBarOverlayDesign.SelectedItem = TaskBarOverlayDesign.Items.Cast<OverlayLayoutInfo>().FirstOrDefault(item => item.DisplayName == (localSettings.Values[nameof(LocalSave.TaskBarOverlayDesign)]?.ToString() ?? "Compact Pill"));
 		TaskBarOverlayTheme.SelectedItem = TaskBarOverlayTheme.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.TaskBarOverlayTheme)]?.ToString() ?? "LightTBOL"));
@@ -825,6 +826,23 @@ public sealed partial class SettingsPage : Page
 		SystemTrayIconStyle.SelectionChanged += SystemTrayIconStyle_SelectionChanged;
 		TaskBarOverlayTheme.SelectionChanged += TaskBarOverlayTheme_SelectionChanged;
 		TaskBarOverlayPosition.SelectionChanged += TaskBarOverlayPosition_SelectionChanged;
+		NotificationMonitorRadio.SelectionChanged += NotificationMonitorRadio_SelectionChanged;
+	}
+
+	private void LoadNotificationMonitorSetting()
+	{
+		var monitor = GlobalNotification.GetSavedMonitor();
+		NotificationMonitorRadio.SelectionChanged -= NotificationMonitorRadio_SelectionChanged;
+		NotificationMonitorRadio.SelectedIndex = monitor == GrowlMonitor.Cursor ? 1 : 0;
+		NotificationMonitorRadio.SelectionChanged += NotificationMonitorRadio_SelectionChanged;
+	}
+
+	private void NotificationMonitorRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)
+	{
+		if (NotificationMonitorRadio.SelectedItem is RadioButton rb && Enum.TryParse<GrowlMonitor>(rb.Tag?.ToString(), out var monitor))
+		{
+			GlobalNotification.SetMonitor(monitor);
+		}
 	}
 
 	/// <summary>
