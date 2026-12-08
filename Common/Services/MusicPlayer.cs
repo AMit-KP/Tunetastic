@@ -95,39 +95,37 @@ public class MusicPlayer
 	/// <summary>Fires when the shuffle status changes.</summary>
 	public event EventHandler<ShuffleMode>? ShuffleStatusChanged;
 
-	private string _currentSong = string.Empty;
 	/// <summary>
 	/// Gets or sets the path of the currently playing song.
 	/// </summary>
 	public string CurrentSong
 	{
-		get => _currentSong;
+		get;
 		set
 		{
-			if (_currentSong != value)
+			if (field != value)
 			{
-				_currentSong = value;
-				CurrentSongChanged?.Invoke(this, _currentSong);
+				field = value;
+				CurrentSongChanged?.Invoke(this, field);
 			}
 		}
-	}
+	} = string.Empty;
 
-	private ShuffleMode _shuffleStatus = ShuffleMode.Off;
 	/// <summary>
 	/// Gets or sets the current shuffle mode.
 	/// </summary>
 	public ShuffleMode ShuffleStatus
 	{
-		get => _shuffleStatus;
+		get;
 		set
 		{
-			if (_shuffleStatus != value)
+			if (field != value)
 			{
-				_shuffleStatus = value;
-				ShuffleStatusChanged?.Invoke(this, _shuffleStatus);
+				field = value;
+				ShuffleStatusChanged?.Invoke(this, field);
 			}
 		}
-	}
+	} = ShuffleMode.Off;
 
 	/// <summary>
 	/// Gets or sets the current repeat mode.

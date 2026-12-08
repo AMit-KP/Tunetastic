@@ -35,17 +35,16 @@ public partial class MusicControlViewModel : ObservableRecipient
 	private OverlayBase? _overlayGrid = null;
 	private readonly UISettings _uiSettings = new();
 
-	private SmoothProgressBar? _progressBar;
 	public SmoothProgressBar? ProgressBar
 	{
-		get => _progressBar;
+		get;
 		set
 		{
-			if (_progressBar != null)
-				_progressBar.Seeked -= OnProgressBarSeeked;
-			_progressBar = value;
-			if (_progressBar != null)
-				_progressBar.Seeked += OnProgressBarSeeked;
+			if (field != null)
+				field.Seeked -= OnProgressBarSeeked;
+			field = value;
+			if (field != null)
+				field.Seeked += OnProgressBarSeeked;
 		}
 	}
 
@@ -61,19 +60,17 @@ public partial class MusicControlViewModel : ObservableRecipient
 
 	private TimeSpan _thresoldDuration = TimeSpan.Zero;
 
-	private string _fontIconPlayPause = "\uE768";
 	public string FontIconPlayPause
 	{
-		get => _fontIconPlayPause;
-		set => SetProperty(ref _fontIconPlayPause, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = "\uE768";
 
-	private string _repeatButtonFontIcon = "\uE8EE";
 	public string RepeatButtonFontIcon
 	{
-		get => _repeatButtonFontIcon;
-		set => SetProperty(ref _repeatButtonFontIcon, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = "\uE8EE";
 
 	private double _progressBarValue;
 	public double ProgressBarValue
@@ -92,75 +89,65 @@ public partial class MusicControlViewModel : ObservableRecipient
 		}
 	}
 
-	private double _durationOfSong;
 	public double DurationOfSong
 	{
-		get => _durationOfSong;
-		set => SetProperty(ref _durationOfSong, value);
+		get;
+		set => SetProperty(ref field, value);
 	}
 
-	private bool _isShuffleToggled = false;
 	public bool IsShuffleToggled
 	{
-		get => _isShuffleToggled;
-		set => SetProperty(ref _isShuffleToggled, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = false;
 
-	private Style _repeatButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"];
 	public Style RepeatButtonStyle
 	{
-		get => _repeatButtonStyle;
-		set => SetProperty(ref _repeatButtonStyle, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = (Style)Application.Current.Resources["AccentButtonStyle"];
 
-	private string _toolTipTextPlayPause = "Play";
 	public string ToolTipTextPlayPause
 	{
-		get => _toolTipTextPlayPause;
-		set => SetProperty(ref _toolTipTextPlayPause, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = "Play";
 
-	private string _toolTipTextShuffleButton = "Shuffle Off";
 	public string ToolTipTextShuffleButton
 	{
-		get => _toolTipTextShuffleButton;
-		set => SetProperty(ref _toolTipTextShuffleButton, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = "Shuffle Off";
 
-	private string _toolTipTextRepeatButton = "Repeat All";
 	public string ToolTipTextRepeatButton
 	{
-		get => _toolTipTextRepeatButton;
-		set => SetProperty(ref _toolTipTextRepeatButton, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = "Repeat All";
 
-	private string _title = "Please select a song";
 	public string Title
 	{
-		get => _title;
-		set => SetProperty(ref _title, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = "Please select a song";
 
-	private string _artist = "";
 	public string Artist
 	{
-		get => _artist;
-		set => SetProperty(ref _artist, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = "";
 
-	private string _cover = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png");
 	public string Cover
 	{
-		get => _cover;
-		set => SetProperty(ref _cover, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png");
 
-	private Visibility _forward_rewind_visibility = Visibility.Visible;
 	public Visibility Forward_Rewind_Visibility
 	{
-		get => _forward_rewind_visibility;
-		set => SetProperty(ref _forward_rewind_visibility, value);
-	}
+		get;
+		set => SetProperty(ref field, value);
+	} = Visibility.Visible;
 
 	public Storyboard? _vinylEffect { get; set; }
 
