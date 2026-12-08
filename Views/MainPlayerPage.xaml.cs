@@ -920,7 +920,10 @@ public sealed partial class MainPlayerPage : Page
 	private void CopyAppBarButton_Click(object sender, RoutedEventArgs e)
 	{
 		if (!string.IsNullOrEmpty(lyricsText))
+		{
 			System.Windows.Clipboard.SetText(lyricsText);
+			GlobalNotification.Info("Lyrics copied to clipboard.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(2.5), key: "lyrics-action");
+		}
 	}
 	private async void EditAppBarButton_Click(object sender, RoutedEventArgs e)
 	{
@@ -949,11 +952,16 @@ public sealed partial class MainPlayerPage : Page
 					{
 						LibraryWatcherService.MarkSelfInitiated(track.Path);
 						audioModel.Save();
+						GlobalNotification.Success("Lyrics updated.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(3.5), key: "lyrics-action");
 					}
 					catch (IOException)
 					{
 						await DatabaseHelper.Instance.AddPendingTagWrite(songPath, pendingLyrics: 1);
-						GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.");
+						GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+					}
+					catch (Exception ex)
+					{
+						GlobalNotification.Error($"Could not save lyrics: {ex.Message}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
 					}
 					await UpdateUI();
 				}
@@ -966,7 +974,7 @@ public sealed partial class MainPlayerPage : Page
 	}
 	private async void ClearAppBarButton_Click(object sender, RoutedEventArgs e)
 	{
-		await SaveNewLyricsToDBAndFile(null);
+		await SaveNewLyricsToDBAndFile(null, "Lyrics", "Lyrics cleared. Tag changes will be applied upon exit.");
 		await UpdateUI();
 	}
 
@@ -975,7 +983,7 @@ public sealed partial class MainPlayerPage : Page
 		if (!string.IsNullOrEmpty(_externalLrcPath) && File.Exists(_externalLrcPath))
 			System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_externalLrcPath) { UseShellExecute = true });
 		else
-			GlobalNotification.Error("Could not find external .lrc file.");
+			GlobalNotification.Error("Could not find external .lrc file.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(12), key: "lyrics-action");
 	}
 
 	private void LyricMenuOptions(bool embeddedLyrics)
@@ -1046,18 +1054,18 @@ public sealed partial class MainPlayerPage : Page
 	private async void SaveAsOffsetButton_Click(object sender, RoutedEventArgs e)
 	{
 		var newlyricsText = LrcParser.SetOffsetMetadata(lyricsText, int.Parse(SyncTime.Text.Substring(0, SyncTime.Text.Length - 3)));
-		await SaveNewLyricsToDBAndFile(newlyricsText);
+		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics sync offset saved. Tag changes will be applied upon exit.");
 		SyncControls.Visibility = Visibility.Collapsed;
 	}
 
 	private async void SaveByTimestampsButton_Click(object sender, RoutedEventArgs e)
 	{
 		var newlyricsText = LrcParser.SaveOffsetByChangingTimestamp(lyricsText, int.Parse(SyncTime.Text.Substring(0, SyncTime.Text.Length - 3)));
-		await SaveNewLyricsToDBAndFile(newlyricsText);
+		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics timestamps updated. Tag changes will be applied upon exit.");
 		SyncControls.Visibility = Visibility.Collapsed;
 	}
 
-	private async Task SaveNewLyricsToDBAndFile(string? newlyricsText)
+	private async Task SaveNewLyricsToDBAndFile(string? newlyricsText, string subTitle = "Lyrics", string pendingMessage = "File is in use. Tag changes will be applied upon exit.")
 	{
 		lyricsText = newlyricsText;
 
@@ -1067,9 +1075,8 @@ public sealed partial class MainPlayerPage : Page
 			songData.Lyrics = newlyricsText;
 			await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { songData });
 			await DatabaseHelper.Instance.AddPendingTagWrite(songData.Path, pendingLyrics: 1);
-			GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.");
+			GlobalNotification.Warning(pendingMessage, subTitle: subTitle, duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
 		}
-
 	}
 
 	private void CancelSyncButton_Click(object sender, RoutedEventArgs e)
