@@ -12,7 +12,7 @@ namespace Tunetastic.Common.Helpers;
 /// </summary>
 public static class CoverArtHelper
 {
-	private static readonly object _defaultCoverLock = new();
+	private static readonly Lock _defaultCoverLock = new();
 
 	/// <summary>
 	/// Returns the standardized file path for the default cover thumbnail within the specified folder.

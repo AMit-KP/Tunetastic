@@ -838,7 +838,7 @@ public class MusicPlayer
 	}
 
 	private const int MaxSongsToSkip = 10;
-	private readonly object _skipLock = new();
+	private readonly Lock _skipLock = new();
 	private CancellationTokenSource? _skipCts;
 	private volatile int _loadGeneration;
 
