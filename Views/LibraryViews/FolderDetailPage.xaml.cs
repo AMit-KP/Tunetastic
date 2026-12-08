@@ -275,11 +275,8 @@ public sealed partial class FolderDetailPage : SongListPageBase
 		MainWindow._instance.WindowResizePermission(true);
 		if (result == ContentDialogResult.Primary)
 		{
-			if (File.Exists(songData.Path))
+			if (await TrackFileHelper.TryDeleteTrackFileAsync(songData.Path))
 			{
-				LibraryWatcherService.MarkSelfInitiated(songData.Path);
-				File.Delete(songData.Path);
-				await DatabaseHelper.Instance.DeleteSongFromDB(songData.Path);
 				FolderOperations.InvalidateCache();
 				FolderGroupSongs.Remove(songData);
 				MusicPlayer.Instance.HandleAfterDelete();
@@ -287,7 +284,10 @@ public sealed partial class FolderDetailPage : SongListPageBase
 											$"\nTitle: {songData.Title}" +
 											$"\nArtist: {songData.Artists}" +
 											$"\nAlbum: {songData.Album}" +
-											$"\nFile: {songData.Path}");
+											$"\nFile: {songData.Path}",
+											subTitle: "Delete Track",
+											duration: TimeSpan.FromSeconds(6),
+											key: "delete-track");
 			}
 		}
 		if (FolderGroupSongs.Count <= 0)
@@ -1150,19 +1150,21 @@ public sealed partial class FolderDetailPage : SongListPageBase
 
 		if (result == ContentDialogResult.Primary)
 		{
+			int deleted = 0;
 			foreach (var song in songs)
 			{
-				if (File.Exists(song.Path))
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(song.Path))
 				{
-					LibraryWatcherService.MarkSelfInitiated(song.Path);
-					File.Delete(song.Path);
-					await DatabaseHelper.Instance.DeleteSongFromDB(song.Path);
 					FolderGroupSongs.Remove(song);
+					deleted++;
 				}
 			}
-			FolderOperations.InvalidateCache();
-			MusicPlayer.Instance.HandleAfterDelete();
-			GlobalNotification.Success($"Deleted {songs.Count} songs.");
+			if (deleted > 0)
+			{
+				FolderOperations.InvalidateCache();
+				MusicPlayer.Instance.HandleAfterDelete();
+				GlobalNotification.Success($"Deleted {deleted} {(deleted > 1 ? "songs" : "song")}.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+			}
 		}
 	}
 

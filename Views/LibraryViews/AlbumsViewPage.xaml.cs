@@ -424,18 +424,19 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 			MainWindow._instance.WindowResizePermission(true);
 			if (result == ContentDialogResult.Primary)
 			{
+				int deleted = 0;
 				foreach (string songPath in songPaths)
 				{
-					if (File.Exists(songPath))
-					{
-						LibraryWatcherService.MarkSelfInitiated(songPath);
-						File.Delete(songPath);
-						await DatabaseHelper.Instance.DeleteSongFromDB(songPath);
-					}
+					if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
+						deleted++;
 				}
-				AlbumsGroup.Remove(albumModel!);
-				MusicPlayer.Instance.HandleAfterDelete();
-				GlobalNotification.Success($"All {songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of Album {albumModel?.Album} deleted.");
+				if (deleted == songPaths.Count)
+					AlbumsGroup.Remove(albumModel!);
+				if (deleted > 0)
+				{
+					MusicPlayer.Instance.HandleAfterDelete();
+					GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of Album {albumModel?.Album} deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				}
 			}
 			if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
 			{
@@ -559,25 +560,28 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 
 		if (result == ContentDialogResult.Primary)
 		{
+			int deleted = 0;
 			foreach (string songPath in songPaths)
 			{
-				if (File.Exists(songPath))
-				{
-					LibraryWatcherService.MarkSelfInitiated(songPath);
-					File.Delete(songPath);
-					await DatabaseHelper.Instance.DeleteSongFromDB(songPath);
-				}
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
+					deleted++;
 			}
 
-			List<AlbumModel> albumList = new();
-			foreach (var item in albumModels)
-				albumList.Add((AlbumModel)item);
+			if (deleted == songPaths.Count)
+			{
+				List<AlbumModel> albumList = new();
+				foreach (var item in albumModels)
+					albumList.Add((AlbumModel)item);
 
-			foreach (var albumModel in albumList)
-				AlbumTileView.Items.Remove(albumModel);
+				foreach (var albumModel in albumList)
+					AlbumTileView.Items.Remove(albumModel);
+			}
 
-			MusicPlayer.Instance.HandleAfterDelete();
-			GlobalNotification.Success($"All {songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of selected albums deleted.");
+			if (deleted > 0)
+			{
+				MusicPlayer.Instance.HandleAfterDelete();
+				GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of selected albums deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+			}
 		}
 		if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
 		{

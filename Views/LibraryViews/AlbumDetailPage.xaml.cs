@@ -637,18 +637,18 @@ public sealed partial class AlbumDetailPage : SongListPageBase
 			MainWindow._instance.WindowResizePermission(true);
 			if (result == ContentDialogResult.Primary)
 			{
-				if (File.Exists(songData.Path))
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(songData.Path))
 				{
-					LibraryWatcherService.MarkSelfInitiated(songData.Path);
-					File.Delete(songData.Path);
-					await DatabaseHelper.Instance.DeleteSongFromDB(songData.Path);
 					AlbumGroupSongs.Remove(songData);
 					MusicPlayer.Instance.HandleAfterDelete();
 					GlobalNotification.Success("Song/Track deleted." +
 												$"\nTitle: {songData.Title}" +
 												$"\nArtist: {songData.Artists}" +
 												$"\nAlbum: {songData.Album}" +
-												$"\nFile: {songData.Path}");
+												$"\nFile: {songData.Path}",
+												subTitle: "Delete Track",
+												duration: TimeSpan.FromSeconds(6),
+												key: "delete-track");
 				}
 			}
 			if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
@@ -771,18 +771,20 @@ public sealed partial class AlbumDetailPage : SongListPageBase
 
 		if (result == ContentDialogResult.Primary)
 		{
+			int deleted = 0;
 			foreach (Song songData in songList)
 			{
-				if (File.Exists(songData.Path))
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(songData.Path))
 				{
-					LibraryWatcherService.MarkSelfInitiated(songData.Path);
-					File.Delete(songData.Path);
-					await DatabaseHelper.Instance.DeleteSongFromDB(songData.Path);
 					AlbumGroupSongs.Remove(songData);
+					deleted++;
 				}
 			}
-			MusicPlayer.Instance.HandleAfterDelete();
-			GlobalNotification.Success($"{songList.Count} {(songList.Count > 1 ? "songs/tracks" : "song/track")} deleted.");
+			if (deleted > 0)
+			{
+				MusicPlayer.Instance.HandleAfterDelete();
+				GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+			}
 		}
 		if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
 		{

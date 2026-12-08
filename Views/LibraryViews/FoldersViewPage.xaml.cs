@@ -586,19 +586,20 @@ public sealed partial class FoldersViewPage : TileListPageBase
 
 			if (result == ContentDialogResult.Primary)
 			{
+				int deleted = 0;
 				foreach (var s in songs)
 				{
-					if (File.Exists(s.Path))
-					{
-						LibraryWatcherService.MarkSelfInitiated(s.Path);
-						File.Delete(s.Path);
-						await DatabaseHelper.Instance.DeleteSongFromDB(s.Path);
-					}
+					if (await TrackFileHelper.TryDeleteTrackFileAsync(s.Path))
+						deleted++;
 				}
-				FolderOperations.InvalidateCache();
-				FoldersGroup.Remove(folder);
-				MusicPlayer.Instance.HandleAfterDelete();
-				GlobalNotification.Success($"Deleted {songs.Count} songs from '{folder.Name}'.");
+				if (deleted == songs.Count)
+					FoldersGroup.Remove(folder);
+				if (deleted > 0)
+				{
+					FolderOperations.InvalidateCache();
+					MusicPlayer.Instance.HandleAfterDelete();
+					GlobalNotification.Success($"Deleted {deleted} {(deleted > 1 ? "songs" : "song")} from '{folder.Name}'.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				}
 			}
 		}
 	}
@@ -645,22 +646,25 @@ public sealed partial class FoldersViewPage : TileListPageBase
 
 		if (result == ContentDialogResult.Primary)
 		{
+			int deleted = 0;
 			foreach (var s in allSongs)
 			{
-				if (File.Exists(s.Path))
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(s.Path))
+					deleted++;
+			}
+			if (deleted == allSongs.Count)
+			{
+				foreach (var f in selectedFolders)
 				{
-					LibraryWatcherService.MarkSelfInitiated(s.Path);
-					File.Delete(s.Path);
-					await DatabaseHelper.Instance.DeleteSongFromDB(s.Path);
+					FoldersGroup.Remove(f);
 				}
 			}
-			FolderOperations.InvalidateCache();
-			foreach (var f in selectedFolders)
+			if (deleted > 0)
 			{
-				FoldersGroup.Remove(f);
+				FolderOperations.InvalidateCache();
+				MusicPlayer.Instance.HandleAfterDelete();
+				GlobalNotification.Success($"Deleted {deleted} {(deleted > 1 ? "songs" : "song")}.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
 			}
-			MusicPlayer.Instance.HandleAfterDelete();
-			GlobalNotification.Success($"Deleted {allSongs.Count} songs.");
 		}
 	}
 
