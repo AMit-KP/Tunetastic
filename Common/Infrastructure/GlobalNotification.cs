@@ -185,7 +185,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null) =>
@@ -196,7 +196,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null) =>
@@ -207,7 +207,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null) =>
@@ -218,7 +218,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null) =>
@@ -229,7 +229,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null) =>
@@ -242,7 +242,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null) =>
@@ -253,7 +253,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null) =>
@@ -264,7 +264,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null) =>
@@ -275,7 +275,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null) =>
@@ -286,7 +286,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null) =>
@@ -304,7 +304,7 @@ public static class GlobalNotification
 		GrowlCardProgressType progressType = GrowlCardProgressType.Bar,
 		double progress = 0,
 		bool isIndeterminate = false,
-		IReadOnlyList<NotificationAction>? actions = null)
+		NotificationAction[]? actions = null)
 	{
 		return ShowInternalAsync(
 			severity: severity,
@@ -334,7 +334,7 @@ public static class GlobalNotification
 		string? subTitle = null,
 		TimeSpan? duration = null,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null)
+		NotificationAction[]? actions = null)
 	{
 		TimeSpan effectiveDuration = duration ?? ResolveDuration(severity, message, NotificationDuration.Auto, actions is { Count: > 0 })!.Value;
 
@@ -373,7 +373,7 @@ public static class GlobalNotification
 		TimeSpan? duration = null,
 		NotificationDuration preset = NotificationDuration.Auto,
 		string? key = null,
-		IReadOnlyList<NotificationAction>? actions = null,
+		NotificationAction[]? actions = null,
 		Action? invoked = null,
 		bool closeOnInvoke = false,
 		GrowlSound? sound = null)
@@ -402,7 +402,7 @@ public static class GlobalNotification
 		TimeSpan? explicitDuration,
 		NotificationDuration durationPreset,
 		string? key,
-		IReadOnlyList<NotificationAction>? actions,
+		NotificationAction[]? actions,
 		Action? invoked,
 		bool closeOnInvoke,
 		GrowlSound? sound,
@@ -490,7 +490,7 @@ public static class GlobalNotification
 		return tcs.Task;
 	}
 
-	private static object BuildActionContent(IReadOnlyList<NotificationAction> actions, GrowlHandle?[] handleRef)
+	private static object BuildActionContent(NotificationAction[] actions, GrowlHandle?[] handleRef)
 	{
 		Button CreateButton(NotificationAction spec)
 		{

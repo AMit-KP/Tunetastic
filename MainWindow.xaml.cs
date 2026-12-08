@@ -138,7 +138,18 @@ public sealed partial class MainWindow : WindowEx
 	{
 		args.Handled = true;
 		this.Hide();
-		GlobalNotification.Info("Minimized to system tray");
+		GlobalNotification.Info(
+			"Minimized to system tray.",
+			subTitle: "System Tray",
+			duration: TimeSpan.FromSeconds(5),
+			key: "tray-minimized",
+			actions:
+			[
+				new NotificationAction("Open", RestoreFromTrayOrTaskbar, IsAccent: true),
+				new NotificationAction("Exit App", ExitApp)
+			],
+			invoked: RestoreFromTrayOrTaskbar,
+			closeOnInvoke: true);
 	}
 
 	/// <summary>
