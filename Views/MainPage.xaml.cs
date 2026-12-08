@@ -29,6 +29,14 @@ namespace Tunetastic.Views;
 /// </summary>
 public sealed partial class MainPage : Page
 {
+	[GeneratedRegex(@"^Tunetastic\.Views\.PlaylistViews\.\S+CustomPlaylist$")]
+	private static partial Regex CustomPlaylistTagRegex();
+
+	[GeneratedRegex(@"\s+")]
+	private static partial Regex WhitespaceRegex();
+
+	[GeneratedRegex(@"\\b|\\s\+")]
+	private static partial Regex EscapedWordOrSpaceRegex();
 	public static MainPage? _instance;
 	private bool _isUpdatingSlider = false;
 	private bool _pausedByMute = false;
@@ -397,7 +405,7 @@ public sealed partial class MainPage : Page
 		}
 		if (args.SelectedItemContainer is NavigationViewItem navigationViewItem &&
 			navigationViewItem.Tag?.ToString() is string tag &&
-			Regex.IsMatch(tag, @"^Tunetastic\.Views\.PlaylistViews\.\S+CustomPlaylist$"))
+			CustomPlaylistTagRegex().IsMatch(tag))
 		{
 			if (navigationViewItem.DataContext is DataGroup dataGroup)
 			{
@@ -617,7 +625,7 @@ public sealed partial class MainPage : Page
 	private bool CreateNewPlaylist(string playlistName)
 	{
 		var playlistsGroup = App.Current.NavService?.MenuItems?[2] as NavigationViewItem;
-		var tag = "Tunetastic.Views.PlaylistViews." + Regex.Replace(playlistName, @"\s+", "_") + "CustomPlaylist";
+		var tag = "Tunetastic.Views.PlaylistViews." + WhitespaceRegex().Replace(playlistName, "_") + "CustomPlaylist";
 		if (playlistsGroup != null)
 		{
 			DataGroup dataGroup = new();
@@ -678,7 +686,7 @@ public sealed partial class MainPage : Page
 
 				foreach (var playlistName in playLists)
 				{
-					var tag = "Tunetastic.Views.PlaylistViews." + Regex.Replace(playlistName, @"\s+", "_") + "CustomPlaylist";
+					var tag = "Tunetastic.Views.PlaylistViews." + WhitespaceRegex().Replace(playlistName, "_") + "CustomPlaylist";
 					DataGroup dataGroup = new();
 					dataGroup.UniqueId = tag;
 					dataGroup.Title = playlistName;
@@ -2311,7 +2319,7 @@ ShowEditSongInfo:
 	private string ToReadable(string regexPattern)
 	{
 		// \bfeat\.?\s+ → "feat."  |  \band\b → "and"  |  \bx\b → "x"
-		var result = Regex.Replace(regexPattern, @"\\b|\\s\+", "").Trim();
+		var result = EscapedWordOrSpaceRegex().Replace(regexPattern, "").Trim();
 		result = result.Replace(@"\.", ".");   // keep the actual dot
 		result = result.Replace(@"?", "");     // remove regex quantifier ?
 		return result;

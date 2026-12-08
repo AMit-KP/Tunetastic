@@ -15,6 +15,11 @@ namespace Tunetastic.Views.PlaylistViews;
 /// </remarks>
 public sealed partial class PlayListTemplate : SongListPageBase
 {
+	[GeneratedRegex(@"\s+")]
+	private static partial Regex WhitespaceRegex();
+
+	[GeneratedRegex(@"\p{Cs}")]
+	private static partial Regex SurrogateCharRegex();
 	/// <summary>
 	/// Gets or sets the collection of songs that are added to the respective playlist.
 	/// </summary>
@@ -115,7 +120,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 
 		if (result == ContentDialogResult.Primary)
 		{
-			var playListTag = "Tunetastic.Views.PlaylistViews." + Regex.Replace(playListName, @"\s+", "_") + "CustomPlaylist";
+			var playListTag = "Tunetastic.Views.PlaylistViews." + WhitespaceRegex().Replace(playListName, "_") + "CustomPlaylist";
 
 			await DatabaseHelper.Instance.RemovePlaylist(playListName);
 
@@ -322,7 +327,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 	private void UpdateAsPerLastViewStyle()
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-		var viewStyle = localSettings.Values[Regex.Replace(PlaylistHeader.Text, @"\s+", "_") + "_Playlist_ViewStyle"]?.ToString() ?? "Compact View";
+		var viewStyle = localSettings.Values[WhitespaceRegex().Replace(PlaylistHeader.Text, "_") + "_Playlist_ViewStyle"]?.ToString() ?? "Compact View";
 		switch (viewStyle)
 		{
 			case "List View":
@@ -370,7 +375,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 				glyph = "\uE71D";
 				break;
 		}
-		Windows.Storage.ApplicationData.Current.LocalSettings.Values[Regex.Replace(PlaylistHeader.Text, @"\s+", "_") + "_Playlist_ViewStyle"] = viewStyle;
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[WhitespaceRegex().Replace(PlaylistHeader.Text, "_") + "_Playlist_ViewStyle"] = viewStyle;
 		ViewButton.Content = new FontIcon() { Glyph = glyph };
 		ToolTipService.SetToolTip(ViewButton, viewStyle);
 		await ScrollToSong(selectedSong);       //somehow this doesn't work
@@ -1198,14 +1203,14 @@ public sealed partial class PlayListTemplate : SongListPageBase
 		if (result == ContentDialogResult.Primary)
 		{
 			var playlistsGroup = App.Current.NavService.MenuItems![2] as NavigationViewItem;
-			var tag = "Tunetastic.Views.PlaylistViews." + Regex.Replace(PlaylistNameBox.Text.Trim(), @"\s+", "_") + "CustomPlaylist";
+			var tag = "Tunetastic.Views.PlaylistViews." + WhitespaceRegex().Replace(PlaylistNameBox.Text.Trim(), "_") + "CustomPlaylist";
 			if (playlistsGroup != null)
 			{
 				DataGroup dataGroup = new();
 				dataGroup.UniqueId = tag;
 				dataGroup.Title = PlaylistNameBox.Text.Trim();
 
-				var playListNavigationItem = playlistsGroup.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.PlaylistViews." + Regex.Replace(PlaylistHeader.Text, @"\s+", "_") + "CustomPlaylist");
+				var playListNavigationItem = playlistsGroup.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.PlaylistViews." + WhitespaceRegex().Replace(PlaylistHeader.Text, "_") + "CustomPlaylist");
 				if (playListNavigationItem != null)
 				{
 					var oldTag = playListNavigationItem.Tag.ToString();
@@ -1276,7 +1281,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 		var invalidChars = Path.GetInvalidFileNameChars();
 		var cleaned = new string(name.Where(ch => !invalidChars.Contains(ch)).ToArray());
 
-		cleaned = Regex.Replace(cleaned, @"\p{Cs}", "");
+		cleaned = SurrogateCharRegex().Replace(cleaned, "");
 
 		cleaned = cleaned.Trim().TrimEnd('.');
 

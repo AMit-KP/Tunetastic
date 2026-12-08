@@ -9,8 +9,22 @@ namespace Tunetastic.Common.Services;
 /// This class includes functionality to initialize the database, manage songs, playlists, and related entries.
 /// It ensures efficient operations like insertion, query, update, and deletion of song and playlist data.
 /// </summary>
-public class DatabaseHelper
+public partial class DatabaseHelper
 {
+	[GeneratedRegex(@"\s+")]
+	private static partial Regex WhitespaceRegex();
+
+	[GeneratedRegex(@"(^\^)|(\$$)|\\b|\\B|\(\?[imnsux\-]")]
+	private static partial Regex RegexMetaCharCheckRegex();
+
+	[GeneratedRegex(@"^\w")]
+	private static partial Regex StartsWordCharRegex();
+
+	[GeneratedRegex(@"\w$")]
+	private static partial Regex EndsWordCharRegex();
+
+	[GeneratedRegex(@"^\d{4}$")]
+	private static partial Regex FourDigitYearRegex();
 	private static DatabaseHelper _instance = null!;
 	private SQLiteAsyncConnection _database = null!;
 
@@ -1692,7 +1706,7 @@ public class DatabaseHelper
 	{
 		if (string.IsNullOrWhiteSpace(s)) return string.Empty;
 		s = s.Trim(' ', '"', '“', '”', '\'');
-		s = Regex.Replace(s, @"\s+", " ");
+		s = WhitespaceRegex().Replace(s, " ");
 		return s;
 	}
 
@@ -2007,11 +2021,11 @@ public class DatabaseHelper
 	{
 		if (string.IsNullOrWhiteSpace(pattern)) return pattern;
 
-		if (Regex.IsMatch(pattern, @"(^\^)|(\$$)|\\b|\\B|\(\?[imnsux\-]"))
+		if (RegexMetaCharCheckRegex().IsMatch(pattern))
 			return pattern;
 
-		bool startsWordChar = Regex.IsMatch(pattern, @"^\w");
-		bool endsWordChar = Regex.IsMatch(pattern, @"\w$");
+		bool startsWordChar = StartsWordCharRegex().IsMatch(pattern);
+		bool endsWordChar = EndsWordCharRegex().IsMatch(pattern);
 
 		if (!startsWordChar && !endsWordChar)
 			return pattern;
@@ -2637,7 +2651,7 @@ public class DatabaseHelper
 			bool isSingleYear =
 				groups.Count == 1 &&
 				groups[0].Count == 1 &&
-				Regex.IsMatch(groups[0][0].Trim(), @"^\d{4}$");
+				FourDigitYearRegex().IsMatch(groups[0][0].Trim());
 
 			if (!isSingleYear)
 				return SearchCategory.Title;
@@ -2647,7 +2661,7 @@ public class DatabaseHelper
 		if (string.IsNullOrWhiteSpace(first)) return SearchCategory.All;
 
 		var term = first.Trim();
-		if (Regex.IsMatch(term, @"^\d{4}$")) return SearchCategory.Year;
+		if (FourDigitYearRegex().IsMatch(term)) return SearchCategory.Year;
 
 		var artistHits = await _database.ExecuteScalarAsync<int>(
 			"SELECT COUNT(*) FROM ArtistFTS WHERE ArtistFTS MATCH ? LIMIT 1", $"name:({EscapeFts(term)}*)");
@@ -2693,7 +2707,7 @@ public class DatabaseHelper
 	{
 		return terms
 			.Select(t => t.Trim())
-			.Where(t => Regex.IsMatch(t, @"^\d{4}$"))
+			.Where(t => FourDigitYearRegex().IsMatch(t))
 			.Distinct(StringComparer.OrdinalIgnoreCase)
 			.ToList();
 	}
@@ -2940,7 +2954,7 @@ public class DatabaseHelper
 			}
 		}
 
-		var singleYear = groups.Count == 1 && groups[0].Count == 1 && Regex.IsMatch(groups[0][0], @"^\d{4}$");
+		var singleYear = groups.Count == 1 && groups[0].Count == 1 && FourDigitYearRegex().IsMatch(groups[0][0]);
 		if (singleYear)
 		{
 			var y = groups[0][0].Trim();
