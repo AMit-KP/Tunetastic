@@ -1493,6 +1493,7 @@ ShowEditSongInfo:
 						{
 							LibraryWatcherService.MarkSelfInitiated(songData.Path);
 							audioModel.Save();
+							GlobalNotification.Success($"Updated metadata for \"{songData.Title}\".", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(4), key: "tag-edit");
 						}
 						catch (IOException)
 						{
@@ -1506,7 +1507,11 @@ ShowEditSongInfo:
 								File.Copy(_frontCoverArtPath, coverArtTempPath, overwrite: true);
 							}
 
-							GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.");
+							GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
+						}
+						catch (Exception ex)
+						{
+							GlobalNotification.Error($"Could not save tag changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
 						}
 
 						songData.DateAdded = new FileInfo(songData.Path).LastWriteTime;
@@ -1559,6 +1564,7 @@ ShowEditSongInfo:
 		SongPlayCount.Text = "0";
 		SongLastPlayed.Text = "Never";
 		ClearButton.IsEnabled = false;
+		GlobalNotification.Success("Playback history cleared for this track.", subTitle: "Song Info", duration: TimeSpan.FromSeconds(3), key: "song-history-clear");
 	}
 
 	private async void InitializeCommunityTranslationNavItem()
@@ -2195,12 +2201,19 @@ ShowEditSongInfo:
 
 	private async void OpenContainingFolderButton_Click(object sender, RoutedEventArgs e)
 	{
-		StorageFile file = await StorageFile.GetFileFromPathAsync(SongPath.Text);
-		var options = new FolderLauncherOptions();
-		options.ItemsToSelect.Add(file);
+		try
+		{
+			StorageFile file = await StorageFile.GetFileFromPathAsync(SongPath.Text);
+			var options = new FolderLauncherOptions();
+			options.ItemsToSelect.Add(file);
 
-		StorageFolder folder = await file.GetParentAsync();
-		await Launcher.LaunchFolderAsync(folder, options);
+			StorageFolder folder = await file.GetParentAsync();
+			await Launcher.LaunchFolderAsync(folder, options);
+		}
+		catch (Exception)
+		{
+			GlobalNotification.Error("Could not open containing folder. The file may have been moved or deleted.", subTitle: "File Explorer", duration: TimeSpan.FromSeconds(12));
+		}
 	}
 
 	private void AlbumTextBox_GotFocus(object sender, RoutedEventArgs e)
