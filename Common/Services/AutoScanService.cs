@@ -42,7 +42,7 @@ public static class AutoScanService
 
 		if (trackedMeta.Count == 0)
 		{
-			GlobalNotification.Error("Do a Full Scan atleast once with a folder that contains music.");
+			GlobalNotification.Attention("Do a Full Scan at least once with a folder that contains music.", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(8), key: "auto-sync-toggle");
 			return false;
 		}
 
@@ -75,6 +75,7 @@ public static class AutoScanService
 		await LibraryWatcherService.StopWatching(drainPending: true);
 
 		AutoScanService.BulkChangeDetected -= AutoScanService_BulkChangeDetected;
+		GlobalNotification.Info("Auto Sync turned off.", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(3), key: "auto-sync-toggle");
 	}
 
 	/// <summary>
@@ -98,7 +99,7 @@ public static class AutoScanService
 		var trackedMeta = await DatabaseHelper.Instance.GetAllFileScanMeta();
 		if (trackedMeta.Count == 0)
 		{
-			GlobalNotification.Warning("Auto scan was enabled but no music was found. Please run a full scan with a folder that contains music.");
+			GlobalNotification.Warning("Auto scan was enabled but no music was found. Please run a full scan with a folder that contains music.", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(10), key: "auto-sync-toggle");
 			await DisableAutoScan();
 			return;
 		}
@@ -117,32 +118,21 @@ public static class AutoScanService
 	/// The dialog is modal, so window resizing is disabled while it is open. Only "Open Settings" navigates to
 	/// <see cref="SettingsPage"/>; "Later" leaves the changes to the next app start.
 	/// </remarks>
-	private static async void AutoScanService_BulkChangeDetected()
+	private static void AutoScanService_BulkChangeDetected()
 	{
-		App.MainWindow.DispatcherQueue.TryEnqueue(async () =>
-		{
-			ContentDialog dialog = new ContentDialog()
-			{
-				Title = "Auto Sync",
-				RequestedTheme = App.Current.ThemeService.ActualTheme,
-				CloseButtonText = "Later",
-				PrimaryButtonText = "Open Settings",
-				Content = new TextBlock
+		GlobalNotification.Attention(
+			"A large number of file changes were detected. Please run a Full Scan to sync libraries, or they will sync on app restart.",
+			subTitle: "Auto Sync — Bulk Changes",
+			duration: TimeSpan.FromSeconds(15),
+			key: "auto-sync-bulk",
+			actions:
+			[
+				new NotificationAction("Open Settings", () =>
 				{
-					Text = "A large number of file changes were detected. Please, do a full scan to sync libraries, otherwise the libraries will sync on app restart.",
-					TextWrapping = TextWrapping.WrapWholeWords,
-					Margin = new Thickness(10)
-				},
-				DefaultButton = ContentDialogButton.Primary,
-				XamlRoot = App.MainWindow.Content.XamlRoot
-			};
-
-			MainWindow._instance.WindowResizePermission(false);
-			var result = await dialog.ShowAsync();
-			MainWindow._instance.WindowResizePermission(true);
-
-			if (result == ContentDialogResult.Primary)
-				App.Current.NavService.NavigateTo(typeof(SettingsPage));
-		});
+					MainWindow._instance?.RestoreFromTrayOrTaskbar();
+					App.Current.NavService.NavigateTo(typeof(SettingsPage));
+				}, IsAccent: true),
+				new NotificationAction("Later", () => { })
+			]);
 	}
 }

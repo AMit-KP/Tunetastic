@@ -32,8 +32,15 @@ public static class AutoScanReconciler
 		if (libraries.Count == 0)
 			return;
 
+		GrowlHandle? reconcileHandle = null;
 		if (showNotification)
-			GlobalNotification.Info("Scanning for changes please wait...");
+		{
+			reconcileHandle = await GlobalNotification.ShowProgressAsync(
+				"Scanning for changes please wait...",
+				subTitle: "Auto Sync",
+				key: "auto-scan-reconcile",
+				isIndeterminate: true);
+		}
 
 		var effectiveRoots = LibraryScanner.ComputeEffectiveRoots(libraries);
 		var extensions = await LibraryScanner.GetEnabledExtensions();
@@ -77,7 +84,7 @@ public static class AutoScanReconciler
 				// A single failing file must not abort the pass: that would also skip the deletions,
 				// the new files, the folder recount and the notification below.
 				failedChanges++;
-				GlobalNotification.Error($"Couldn't update the library entry for:\n{oldPath}\n{ex.Message}");
+				GlobalNotification.Error($"Couldn't update the library entry for:\n{oldPath}\n{ex.Message}", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(15));
 			}
 		}
 
@@ -91,7 +98,7 @@ public static class AutoScanReconciler
 			catch (Exception ex)
 			{
 				failedChanges++;
-				GlobalNotification.Error($"Couldn't remove the missing tracks from the library.\n{ex.Message}");
+				GlobalNotification.Error($"Couldn't remove the missing tracks from the library.\n{ex.Message}", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(15));
 			}
 		}
 
@@ -107,19 +114,25 @@ public static class AutoScanReconciler
 		catch (Exception ex)
 		{
 			failedChanges++;
-			GlobalNotification.Error($"Couldn't add the new or changed tracks to the library.\n{ex.Message}");
+			GlobalNotification.Error($"Couldn't add the new or changed tracks to the library.\n{ex.Message}", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(15));
 		}
 
 		// onDisk holds every extension-matching file currently on disk — the same set a full scan counts —
 		// so the folder stat can be recounted exactly, including folders emptied by deletions.
 		await LibraryScanner.RefreshAutoScanResultMessage(LibraryScanner.CountFoldersFromPaths(onDisk.Keys));
 
+		int totalChanges = matchResult.Renames.Count + matchResult.UnmatchedDisappeared.Count + matchResult.UnmatchedAppeared.Count + modifiedPaths.Count;
+
 		if (showNotification)
 		{
 			if (failedChanges > 0)
-				GlobalNotification.Warning($"{failedChanges} change(s) could not be applied. See the messages above.");
+				GlobalNotification.CompleteProgress(reconcileHandle, GrowlCardSeverity.Warning, $"{failedChanges} change(s) could not be applied. See the messages above.", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(8), key: "auto-scan-reconcile");
 			else
-				GlobalNotification.Success("All libraries are in sync");
+				GlobalNotification.CompleteProgress(reconcileHandle, GrowlCardSeverity.Success, "All libraries are in sync", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(4), key: "auto-scan-reconcile");
+		}
+		else if (totalChanges > 0 && failedChanges == 0)
+		{
+			GlobalNotification.Success($"Auto Sync updated {totalChanges} track(s).", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(4), key: "auto-scan-summary");
 		}
 	}
 
