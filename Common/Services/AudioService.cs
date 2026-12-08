@@ -397,7 +397,7 @@ public class AudioService : IDisposable
 		catch { /* the device can be gone while it is being torn down */ }
 		finally
 		{
-			DisposeDevices(new List<MMDevice> { device });
+			DisposeDevices([device]);
 		}
 
 		return result;

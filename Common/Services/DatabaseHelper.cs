@@ -387,7 +387,7 @@ public partial class DatabaseHelper
 		}
 		catch (Exception)
 		{
-			return new List<LibraryModel>();
+			return [];
 		}
 	}
 
@@ -773,7 +773,7 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task DeleteSongFromDB(string path)
 	{
-		await DeleteSongsFromDB(new List<string> { path });
+		await DeleteSongsFromDB([path]);
 	}
 
 	/// <summary>
@@ -794,7 +794,7 @@ public partial class DatabaseHelper
 		}
 		catch (Exception)
 		{
-			return new List<Song>();
+			return [];
 		}
 	}
 
@@ -962,7 +962,7 @@ public partial class DatabaseHelper
 	public async Task<List<string>> FilterExistingSongs(List<string> paths)
 	{
 		if (paths == null || paths.Count == 0)
-			return new List<string>();
+			return [];
 
 		string placeholders = string.Join(", ", paths.Select(_ => "?"));
 		string query = $"SELECT Path FROM Songs WHERE Path IN ({placeholders})";
@@ -1091,7 +1091,7 @@ public partial class DatabaseHelper
 		}
 		catch (Exception)
 		{
-			return new List<string>();
+			return [];
 		}
 	}
 
@@ -1616,7 +1616,7 @@ public partial class DatabaseHelper
 		}
 		catch (Exception)
 		{
-			return new List<Song>();
+			return [];
 		}
 	}
 
@@ -1902,7 +1902,7 @@ public partial class DatabaseHelper
 		var names = (artistNames ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
 		if (names.Count == 0)
-			return new List<Song>();
+			return [];
 
 		var placeholders = string.Join(", ", Enumerable.Repeat("?", names.Count));
 
@@ -2324,7 +2324,7 @@ public partial class DatabaseHelper
 		}
 		catch (Exception)
 		{
-			return new List<FileScanMeta>();
+			return [];
 		}
 	}
 

@@ -10,7 +10,7 @@ namespace Tunetastic.ViewModels;
 public partial class SongListViewModel : ObservableObject
 {
 	/// <summary>The songs the page currently displays, in display order.</summary>
-	public ObservableCollection<Song> Songs { get; } = new();
+	public ObservableCollection<Song> Songs { get; } = [];
 
 	/// <summary>Currently selected song in single-select mode.</summary>
 	[ObservableProperty]
