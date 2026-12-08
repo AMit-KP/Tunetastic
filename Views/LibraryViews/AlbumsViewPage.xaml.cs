@@ -790,10 +790,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 		for (int i = 0; i < itemCount; i++)
 		{
 			var container = AlbumTileView.ContainerFromItem(AlbumTileView.Items[i]) as ListViewItem;
-			if (container != null)
-			{
-				container.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
-			}
+			container?.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
 		}
 		grid.ItemWidth = adjustedItemWidth;
 	}

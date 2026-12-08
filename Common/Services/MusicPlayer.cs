@@ -67,14 +67,14 @@ public class MusicPlayer
 	public long CurTimeTicks
 	{
 		get => _activeBackend?.CurTimeTicks ?? 0;
-		set { if (_activeBackend != null) _activeBackend.CurTimeTicks = value; }
+		set => _activeBackend?.CurTimeTicks = value;
 	}
 
 	/// <summary>Playback volume 0–100.</summary>
 	public int Volume
 	{
 		get => _activeBackend?.Volume ?? 0;
-		set { if (_activeBackend != null) _activeBackend.Volume = value; }
+		set => _activeBackend?.Volume = value;
 	}
 
 	// ── events replacing MediaPlayer.PropertyChanged ─────────
@@ -601,8 +601,7 @@ public class MusicPlayer
 		_activeBackend.Pause();
 		ResetEndedTrackPosition();
 
-		if (SMTC != null)
-			SMTC.PlaybackStatus = Windows.Media.MediaPlaybackStatus.Paused;
+		SMTC?.PlaybackStatus = Windows.Media.MediaPlaybackStatus.Paused;
 
 		PlaybackStateChanged?.Invoke(this, new PlaybackStateChangedArgs(PlaybackState.Paused));
 	}

@@ -257,7 +257,7 @@ public class AccentAncientScrollOverlay : OverlayBase
 
 		if (_leftRodBrush != null) ApplyRodStops(_leftRodBrush, mirrored: false);
 		if (_rightRodBrush != null) ApplyRodStops(_rightRodBrush, mirrored: true);
-		if (_bodyBorderBrush != null) _bodyBorderBrush.Color = newColor;
+		_bodyBorderBrush?.Color = newColor;
 	}
 
 	/// <summary>

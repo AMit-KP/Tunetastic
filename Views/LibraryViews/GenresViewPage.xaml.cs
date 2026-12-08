@@ -767,10 +767,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 		for (int i = 0; i < itemCount; i++)
 		{
 			var container = GenreTileView.ContainerFromItem(GenreTileView.Items[i]) as ListViewItem;
-			if (container != null)
-			{
-				container.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
-			}
+			container?.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
 		}
 
 		grid.ItemWidth = adjustedItemWidth;

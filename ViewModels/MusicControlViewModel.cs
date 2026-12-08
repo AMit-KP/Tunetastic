@@ -40,11 +40,9 @@ public partial class MusicControlViewModel : ObservableRecipient
 		get;
 		set
 		{
-			if (field != null)
-				field.Seeked -= OnProgressBarSeeked;
+			field?.Seeked -= OnProgressBarSeeked;
 			field = value;
-			if (field != null)
-				field.Seeked += OnProgressBarSeeked;
+			field?.Seeked += OnProgressBarSeeked;
 		}
 	}
 
@@ -164,8 +162,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 		SetShuffleAndRepeat();
 		_ = LoadLastPlayedTrack();
 
-		if (App.TrayIcon != null)
-			App.TrayIcon.LeftClick += OnTrayIconLeftClick;
+		App.TrayIcon?.LeftClick += OnTrayIconLeftClick;
 
 		if (_musicPlayer.SMTC != null)
 		{
@@ -232,8 +229,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 					_vinylEffect?.Pause();
 					ProgressBar?.NotifyPaused();
 
-					if (MusicPlayer.Instance.SMTC != null)
-						MusicPlayer.Instance.SMTC.PlaybackStatus = MediaPlaybackStatus.Paused;
+					MusicPlayer.Instance.SMTC?.PlaybackStatus = MediaPlaybackStatus.Paused;
 					MainPage._instance?.AnimateTitle(startAnimation: false);
 					TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.Paused);
 					Play_Pause_Button.Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "Fluent", $"play_{(App.Current.ThemeService.IsDark ? "light" : "dark")}.ico"));
@@ -256,8 +252,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 					_vinylEffect?.Resume();
 					ProgressBar?.NotifyPlaying();
 
-					if (MusicPlayer.Instance.SMTC != null)
-						MusicPlayer.Instance.SMTC.PlaybackStatus = MediaPlaybackStatus.Playing;
+					MusicPlayer.Instance.SMTC?.PlaybackStatus = MediaPlaybackStatus.Playing;
 					MainPage._instance?.AnimateTitle(startAnimation: true);
 					TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.Normal);
 					Play_Pause_Button.Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "Fluent", $"pause_{(App.Current.ThemeService.IsDark ? "light" : "dark")}.ico"));
@@ -386,16 +381,14 @@ public partial class MusicControlViewModel : ObservableRecipient
 	{
 		if (_musicPlayer.IsPlaying)
 		{
-			if (MusicPlayer.Instance.SMTC != null)
-				MusicPlayer.Instance.SMTC.PlaybackStatus = MediaPlaybackStatus.Paused;
+			MusicPlayer.Instance.SMTC?.PlaybackStatus = MediaPlaybackStatus.Paused;
 			_musicPlayer.CancelSkipUnplayableSongs();
 			_musicPlayer.Pause();
 			_playbackTracker.PausePlayback();
 		}
 		else
 		{
-			if (MusicPlayer.Instance.SMTC != null)
-				MusicPlayer.Instance.SMTC.PlaybackStatus = MediaPlaybackStatus.Playing;
+			MusicPlayer.Instance.SMTC?.PlaybackStatus = MediaPlaybackStatus.Playing;
 			_musicPlayer.Play(playBackPosition: ProgressBarValue);
 			_playbackTracker.StartPlayback();
 		}

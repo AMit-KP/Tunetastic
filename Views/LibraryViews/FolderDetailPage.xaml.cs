@@ -115,21 +115,21 @@ public sealed partial class FolderDetailPage : SongListPageBase
 
 		if (song != null && song.IsFolder)
 		{
-			if (AddToPlaylist != null) AddToPlaylist.Visibility = Visibility.Collapsed;
-			if (PlaylistSeparator != null) PlaylistSeparator.Visibility = Visibility.Collapsed;
-			if (InfoTagMenuItem != null) InfoTagMenuItem.Visibility = Visibility.Collapsed;
-			if (InfoSeparator != null) InfoSeparator.Visibility = Visibility.Collapsed;
-			if (DeleteMenuItem != null) DeleteMenuItem.Visibility = Visibility.Collapsed;
-			if (DeleteSeparator != null) DeleteSeparator.Visibility = Visibility.Collapsed;
+			AddToPlaylist?.Visibility = Visibility.Collapsed;
+			PlaylistSeparator?.Visibility = Visibility.Collapsed;
+			InfoTagMenuItem?.Visibility = Visibility.Collapsed;
+			InfoSeparator?.Visibility = Visibility.Collapsed;
+			DeleteMenuItem?.Visibility = Visibility.Collapsed;
+			DeleteSeparator?.Visibility = Visibility.Collapsed;
 		}
 		else
 		{
-			if (AddToPlaylist != null) AddToPlaylist.Visibility = Visibility.Visible;
-			if (PlaylistSeparator != null) PlaylistSeparator.Visibility = Visibility.Visible;
-			if (InfoTagMenuItem != null) InfoTagMenuItem.Visibility = Visibility.Visible;
-			if (InfoSeparator != null) InfoSeparator.Visibility = Visibility.Visible;
-			if (DeleteMenuItem != null) DeleteMenuItem.Visibility = Visibility.Visible;
-			if (DeleteSeparator != null) DeleteSeparator.Visibility = Visibility.Visible;
+			AddToPlaylist?.Visibility = Visibility.Visible;
+			PlaylistSeparator?.Visibility = Visibility.Visible;
+			InfoTagMenuItem?.Visibility = Visibility.Visible;
+			InfoSeparator?.Visibility = Visibility.Visible;
+			DeleteMenuItem?.Visibility = Visibility.Visible;
+			DeleteSeparator?.Visibility = Visibility.Visible;
 			MenuFlyoutOpened(sender, e);
 		}
 	}
@@ -371,10 +371,7 @@ public sealed partial class FolderDetailPage : SongListPageBase
 	protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
 	{
 		_isActivePage = false;
-		if (AutoScrollHeader != null)
-		{
-			AutoScrollHeader.IsPlaying = false;
-		}
+		AutoScrollHeader?.IsPlaying = false;
 
 		if (_isNavigatingForwardToSubFolder)
 		{

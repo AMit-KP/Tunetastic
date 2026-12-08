@@ -779,7 +779,7 @@ public sealed partial class MainPage : Page
 		{
 			var librariesGroup = App.Current.NavService?.MenuItems?[1] as NavigationViewItem;
 			var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == $"Tunetastic.Views.LibraryViews.{libraryName}ViewPage");
-			if (libraryNavigationItem != null) libraryNavigationItem.Visibility = Visibility.Collapsed;
+			libraryNavigationItem?.Visibility = Visibility.Collapsed;
 			RemovePageFromHistory(libraryName);
 		}
 		catch (Exception)
@@ -804,7 +804,7 @@ public sealed partial class MainPage : Page
 		{
 			var playlistsGroup = App.Current.NavService?.MenuItems?[2] as NavigationViewItem;
 			var playListNavigationItem = playlistsGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == $"Tunetastic.Views.PlaylistViews.{playlistName.Replace(" ", "")}");
-			if (playListNavigationItem != null) playListNavigationItem.Visibility = Visibility.Collapsed;
+			playListNavigationItem?.Visibility = Visibility.Collapsed;
 			RemovePageFromHistory(playlistName);
 		}
 		catch (Exception)
@@ -1691,14 +1691,8 @@ ShowEditSongInfo:
 		if (sender.SelectedItem?.Tag is string tag && Enum.TryParse<SleepTimerInputMode>(tag, out var mode))
 		{
 			_sleepTimerInputMode = mode;
-			if (SleepTimerTimerPanel != null)
-			{
-				SleepTimerTimerPanel.Visibility = mode == SleepTimerInputMode.Timer ? Visibility.Visible : Visibility.Collapsed;
-			}
-			if (SleepTimerClockPanel != null)
-			{
-				SleepTimerClockPanel.Visibility = mode == SleepTimerInputMode.ClockTime ? Visibility.Visible : Visibility.Collapsed;
-			}
+			SleepTimerTimerPanel?.Visibility = mode == SleepTimerInputMode.Timer ? Visibility.Visible : Visibility.Collapsed;
+			SleepTimerClockPanel?.Visibility = mode == SleepTimerInputMode.ClockTime ? Visibility.Visible : Visibility.Collapsed;
 		}
 	}
 

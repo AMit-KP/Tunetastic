@@ -1115,7 +1115,7 @@ public sealed partial class SettingsPage : Page
 		var librariesGroup = App.Current.NavService.MenuItems![1] as NavigationViewItem;
 		var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.LibraryViews.ArtistsViewPage");
 
-		if (libraryNavigationItem != null) libraryNavigationItem.Visibility = ArtistsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		libraryNavigationItem?.Visibility = ArtistsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!ArtistsToggle.IsOn)
 		{
@@ -1157,7 +1157,7 @@ public sealed partial class SettingsPage : Page
 		var librariesGroup = App.Current.NavService!.MenuItems![1] as NavigationViewItem;
 		var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.LibraryViews.AlbumsViewPage");
 
-		if (libraryNavigationItem != null) libraryNavigationItem.Visibility = AlbumsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		libraryNavigationItem?.Visibility = AlbumsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!AlbumsToggle.IsOn)
 		{
@@ -1199,7 +1199,7 @@ public sealed partial class SettingsPage : Page
 		var librariesGroup = App.Current.NavService!.MenuItems![1] as NavigationViewItem;
 		var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.LibraryViews.GenresViewPage");
 
-		if (libraryNavigationItem != null) libraryNavigationItem.Visibility = GenresToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		libraryNavigationItem?.Visibility = GenresToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!GenresToggle.IsOn)
 		{
@@ -1240,7 +1240,7 @@ public sealed partial class SettingsPage : Page
 		var librariesGroup = App.Current.NavService!.MenuItems![1] as NavigationViewItem;
 		var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.LibraryViews.YearsViewPage");
 
-		if (libraryNavigationItem != null) libraryNavigationItem.Visibility = YearsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		libraryNavigationItem?.Visibility = YearsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		if (!YearsToggle.IsOn)
@@ -1277,7 +1277,7 @@ public sealed partial class SettingsPage : Page
 		var librariesGroup = App.Current.NavService!.MenuItems![1] as NavigationViewItem;
 		var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.LibraryViews.FoldersViewPage");
 
-		if (libraryNavigationItem != null) libraryNavigationItem.Visibility = FoldersToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		libraryNavigationItem?.Visibility = FoldersToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		if (!FoldersToggle.IsOn)
@@ -1318,7 +1318,7 @@ public sealed partial class SettingsPage : Page
 		var playlistsGroup = App.Current.NavService!.MenuItems![2] as NavigationViewItem;
 		var playListNavigationItem = playlistsGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.PlaylistViews.RecentlyAdded");
 
-		if (playListNavigationItem != null) playListNavigationItem.Visibility = RecentlyAddedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		playListNavigationItem?.Visibility = RecentlyAddedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!RecentlyAddedToggle.IsOn) MainPage._instance?.RemovePageFromHistory("Recently Added");
 
@@ -1355,7 +1355,7 @@ public sealed partial class SettingsPage : Page
 		var playlistsGroup = App.Current.NavService!.MenuItems![2] as NavigationViewItem;
 		var playListNavigationItem = playlistsGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.PlaylistViews.RecentlyPlayed");
 
-		if (playListNavigationItem != null) playListNavigationItem.Visibility = RecentlyPlayedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		playListNavigationItem?.Visibility = RecentlyPlayedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!RecentlyPlayedToggle.IsOn) MainPage._instance?.RemovePageFromHistory("Recently Played");
 
@@ -1392,7 +1392,7 @@ public sealed partial class SettingsPage : Page
 		var playlistsGroup = App.Current.NavService!.MenuItems![2] as NavigationViewItem;
 		var playListNavigationItem = playlistsGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.PlaylistViews.MostPlayed");
 
-		if (playListNavigationItem != null) playListNavigationItem.Visibility = MostPlayedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		playListNavigationItem?.Visibility = MostPlayedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!MostPlayedToggle.IsOn) MainPage._instance?.RemovePageFromHistory("Most Played");
 
