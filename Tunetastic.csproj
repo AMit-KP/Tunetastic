@@ -25,7 +25,6 @@
     <Version>1.85.10</Version>
     <!--Remove git hash from assembly informational version in .NET >= 8, Example: false = 1.0.0, true = 1.0.0+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-->
     <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
-    <NoWarn>$(NoWarn);CS0618</NoWarn>
   </PropertyGroup>
   <!-- Publish Properties -->
   <PropertyGroup>
@@ -38,8 +37,8 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/AMit-KP/Tunetastic.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <AssemblyVersion>1.86.3.4070</AssemblyVersion>
-    <FileVersion>1.86.3.4070</FileVersion>
+    <AssemblyVersion>1.86.5.4072</AssemblyVersion>
+    <FileVersion>1.86.5.4072</FileVersion>
     <ShouldCreateLogs>True</ShouldCreateLogs>
     <AdvancedSettingsExpanded>False</AdvancedSettingsExpanded>
     <UpdateAssemblyVersion>False</UpdateAssemblyVersion>
@@ -115,14 +114,13 @@
     <Content Remove="Assets\Store\Tunetastic_Store_Publisher_Certificate.cer" />
   </ItemGroup>
   <ItemGroup>
-    <None Remove="Assets\FFmpeg\avcodec-62.dll" />
-    <None Remove="Assets\FFmpeg\avdevice-62.dll" />
-    <None Remove="Assets\FFmpeg\avfilter-11.dll" />
-    <None Remove="Assets\FFmpeg\avformat-62.dll" />
-    <None Remove="Assets\FFmpeg\avutil-60.dll" />
-    <None Remove="Assets\FFmpeg\postproc-59.dll" />
-    <None Remove="Assets\FFmpeg\swresample-6.dll" />
-    <None Remove="Assets\FFmpeg\swscale-9.dll" />
+    <None Remove="Assets\FFmpeg\avcodec-63.dll" />
+    <None Remove="Assets\FFmpeg\avdevice-63.dll" />
+    <None Remove="Assets\FFmpeg\avfilter-12.dll" />
+    <None Remove="Assets\FFmpeg\avformat-63.dll" />
+    <None Remove="Assets\FFmpeg\avutil-61.dll" />
+    <None Remove="Assets\FFmpeg\swresample-7.dll" />
+    <None Remove="Assets\FFmpeg\swscale-10.dll" />
     <None Remove="Assets\Store\BadgeLogo.scale-100.png" />
     <None Remove="Assets\Store\BadgeLogo.scale-125.png" />
     <None Remove="Assets\Store\BadgeLogo.scale-150.png" />
@@ -218,25 +216,25 @@
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
   </ItemGroup>
   <ItemGroup>
-    <Content Update="Assets\FFmpeg\avcodec-62.dll">
+    <Content Update="Assets\FFmpeg\avcodec-63.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Update="Assets\FFmpeg\avdevice-62.dll">
+    <Content Update="Assets\FFmpeg\avdevice-63.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Update="Assets\FFmpeg\avfilter-11.dll">
+    <Content Update="Assets\FFmpeg\avfilter-12.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Update="Assets\FFmpeg\avformat-62.dll">
+    <Content Update="Assets\FFmpeg\avformat-63.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Update="Assets\FFmpeg\avutil-60.dll">
+    <Content Update="Assets\FFmpeg\avutil-61.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Update="Assets\FFmpeg\swresample-6.dll">
+    <Content Update="Assets\FFmpeg\swresample-7.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Update="Assets\FFmpeg\swscale-9.dll">
+    <Content Update="Assets\FFmpeg\swscale-10.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <Content Include="Assets\AppIcon_Light.ico">
