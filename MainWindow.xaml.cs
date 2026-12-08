@@ -12,6 +12,7 @@ public sealed partial class MainWindow : WindowEx
 	private OverlappedPresenter overlappedPresenter;
 	public AppWindow CurrentAppWindow { get; }
 	public static MainWindow _instance = null!;
+	public ModernSystemMenu modernSystemMenu;
 
 	/// <summary>
 	/// Represents the primary window of the application and initializes its components and settings.
@@ -27,6 +28,7 @@ public sealed partial class MainWindow : WindowEx
 
 		CurrentAppWindow = this.AppWindow;
 		ExtendsContentIntoTitleBar = true;
+		modernSystemMenu = new ModernSystemMenu(this, TitlebarMenuFlyout);
 		overlappedPresenter = ((OverlappedPresenter)AppWindow.Presenter);
 
 		Activated += MainWindow_Activated;
@@ -137,6 +139,25 @@ public sealed partial class MainWindow : WindowEx
 	private void MinimizeToTray(object sender, WindowEventArgs args)
 	{
 		args.Handled = true;
+		MinimizeToTray();
+	}
+
+	private void MenuMinimizeToTray_Click(object sender, RoutedEventArgs e)
+	{
+		MinimizeToTray();
+	}
+
+	private void MenuClose_Click(object sender, RoutedEventArgs e)
+	{
+		TitlebarMenuFlyout.Hide();
+		DispatcherQueue.TryEnqueue(ExitApp);
+	}
+
+	/// <summary>
+	/// Hides the main application window to the system tray and displays a notification.
+	/// </summary>
+	public void MinimizeToTray()
+	{
 		this.Hide();
 		GlobalNotification.Info(
 			"Minimized to system tray.",

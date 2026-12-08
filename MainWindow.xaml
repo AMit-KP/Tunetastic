@@ -10,6 +10,62 @@
                   mc:Ignorable="d">
 
 	<Grid>
+		<Grid.Resources>
+			<MenuFlyout x:Key="TitlebarMenuFlyout"
+			            x:Name="TitlebarMenuFlyout"
+			            Placement="BottomEdgeAlignedLeft">
+				<MenuFlyoutItem Command="{x:Bind modernSystemMenu.RestoreCommand}"
+				                Style="{StaticResource AppTitleBarMenuFlyoutItemStyle}"
+				                Text="Restore">
+					<MenuFlyoutItem.Icon>
+						<FontIcon Glyph="&#xE923;" />
+					</MenuFlyoutItem.Icon>
+				</MenuFlyoutItem>
+				<MenuFlyoutItem x:Name="MenuMove"
+				                Command="{x:Bind modernSystemMenu.MoveCommand}"
+				                CommandParameter="{x:Bind MenuMove}"
+				                Style="{StaticResource AppTitleBarMenuFlyoutItemStyle}"
+				                Text="Move" />
+				<MenuFlyoutItem x:Name="MenuSize"
+				                Command="{x:Bind modernSystemMenu.SizeCommand}"
+				                CommandParameter="{x:Bind MenuSize}"
+				                Style="{StaticResource AppTitleBarMenuFlyoutItemStyle}"
+				                Text="Size" />
+				<MenuFlyoutItem Command="{x:Bind modernSystemMenu.MinimizeCommand}"
+				                Style="{StaticResource AppTitleBarMenuFlyoutItemStyle}"
+				                Text="Minimize">
+					<MenuFlyoutItem.Icon>
+						<FontIcon Glyph="&#xE921;" />
+					</MenuFlyoutItem.Icon>
+				</MenuFlyoutItem>
+				<MenuFlyoutItem Command="{x:Bind modernSystemMenu.MaximizeCommand}"
+				                Style="{StaticResource AppTitleBarMenuFlyoutItemStyle}"
+				                Text="Maximize">
+					<MenuFlyoutItem.Icon>
+						<FontIcon Glyph="&#xE922;" />
+					</MenuFlyoutItem.Icon>
+				</MenuFlyoutItem>
+				<MenuFlyoutItem Click="MenuMinimizeToTray_Click"
+				                Style="{StaticResource AppTitleBarMenuFlyoutItemStyle}"
+				                Text="Minimize to Tray">
+					<MenuFlyoutItem.Icon>
+						<FontIcon Glyph="&#xE70D;" />
+					</MenuFlyoutItem.Icon>
+				</MenuFlyoutItem>
+				<MenuFlyoutSeparator Width="200" />
+				<MenuFlyoutItem Click="MenuClose_Click"
+				                Style="{StaticResource AppTitleBarMenuFlyoutItemStyle}"
+				                Text="Close">
+					<MenuFlyoutItem.Icon>
+						<FontIcon Glyph="&#xE8BB;" />
+					</MenuFlyoutItem.Icon>
+					<MenuFlyoutItem.KeyboardAccelerators>
+						<KeyboardAccelerator Key="F4"
+						                     Modifiers="Menu" />
+					</MenuFlyoutItem.KeyboardAccelerators>
+				</MenuFlyoutItem>
+			</MenuFlyout>
+		</Grid.Resources>
 		<Frame x:Name="RootFrame"
 		       x:FieldModifier="public" />
 		<dev:ModernWindowCaptionButtonToolTip x:Name="CaptionToolTip" />
