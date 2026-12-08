@@ -175,6 +175,8 @@ public class LibraryScanner
 			TaskbarHelper.SetProgressValue(App.Hwnd, ScanProgress, 100);
 			int processedFiles = 0;
 			int totalFiles = audioFiles.Count;
+			int lastNotifiedPercent = -1;
+			object progressNotifyLock = new();
 
 			// Detect the storage type of the first library's drive and pick an
 			// appropriate DOP. HDD must stay sequential (DOP=1) to avoid thrashing;
@@ -210,9 +212,23 @@ public class LibraryScanner
 					int current = Interlocked.Increment(ref processedFiles);
 					if (current % 10 == 0 || current == totalFiles)
 					{
-						ScanProgress = Math.Round(2 + ((double)(current * 97) / totalFiles), 2);
-						TaskbarHelper.SetProgressValue(App.Hwnd, ScanProgress, 100);
-						scanHandle?.Update(progress: ScanProgress, message: $"Scanning tracks... ({current}/{totalFiles})");
+						double progress = Math.Round(2 + ((double)(current * 97) / totalFiles), 2);
+						ScanProgress = progress;
+						TaskbarHelper.SetProgressValue(App.Hwnd, progress, 100);
+
+						int wholePercent = (int)progress;
+						bool shouldNotify = false;
+						lock (progressNotifyLock)
+						{
+							if (wholePercent > lastNotifiedPercent || current == totalFiles)
+							{
+								lastNotifiedPercent = wholePercent;
+								shouldNotify = true;
+							}
+						}
+
+						if (shouldNotify)
+							scanHandle?.Update(progress: progress, message: $"Scanning tracks... ({current}/{totalFiles})");
 					}
 				}
 			);

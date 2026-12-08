@@ -56,8 +56,12 @@ public static class GlobalNotification
 		try
 		{
 			var values = ApplicationData.Current.LocalSettings.Values;
-			bool showVersion = !values.TryGetValue(nameof(LocalSave.ShowVersionInfoWithTitle), out var raw)
-				|| !bool.TryParse(raw?.ToString(), out bool parsed)
+			object? raw = null;
+			if (!values.TryGetValue(nameof(LocalSave.ShowVersionInfoWithTitle), out raw))
+				values.TryGetValue("ShowVersionInfoOnTitleBar", out raw);
+
+			bool showVersion = raw is null
+				|| !bool.TryParse(raw.ToString(), out bool parsed)
 				|| parsed;
 			return showVersion ? $"{ProcessInfoHelper.ProductName} {VersionSuffix}" : ProcessInfoHelper.ProductName;
 		}
@@ -347,18 +351,18 @@ public static class GlobalNotification
 				if (subTitle is not null)
 					card.SubTitle = subTitle;
 				card.Content = message;
-				card.Severity = severity;
 				card.ShowProgress = false;
 				card.IsProgressIndeterminate = false;
 				card.IsProgressError = false;
 				card.ActionContent = actions is { Length: > 0 } ? BuildActionContent(actions, handleRef) : null;
-				card.AutoClose = GrowlCardAutoClose.All;
 				card.AutoCloseDuration = effectiveDuration;
+				card.AutoClose = GrowlCardAutoClose.All;
 				card.ShowCountdown = true;
 				card.ShowCountdownText = true;
 				card.CountdownSeverity = GrowlCardCountdownSeverity.FollowCardSeverity;
 				card.CountdownColorStyle = GrowlCardCountdownColorStyle.Vivid;
 				card.CountdownPlacement = GrowlCardCountdownPlacement.Bottom;
+				card.Severity = severity;
 			});
 			return;
 		}

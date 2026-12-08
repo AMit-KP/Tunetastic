@@ -887,7 +887,9 @@ public sealed partial class SettingsPage : Page
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 
+		IgnoreDup.Toggled -= IgnoreDup_Toggled;
 		IgnoreDup.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)]?.ToString() ?? "false");
+		IgnoreDup.Toggled += IgnoreDup_Toggled;
 
 		ScanAtStart.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ScanAtStartup)]?.ToString() ?? "false");
 

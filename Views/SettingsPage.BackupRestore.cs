@@ -563,11 +563,6 @@ public sealed partial class SettingsPage
 				return;
 			}
 
-			if (report.TotalMissingTracks > 0)
-			{
-				await ShowMissingTracksDialogAsync(report);
-			}
-
 			if (report.RecommendsRestart)
 			{
 				GlobalNotification.CompleteProgress(
@@ -577,7 +572,6 @@ public sealed partial class SettingsPage
 					subTitle: "Restore",
 					duration: TimeSpan.FromSeconds(10),
 					key: "backup-restore");
-				await ShowRestartRecommendedDialogAsync();
 			}
 			else
 			{
@@ -588,6 +582,16 @@ public sealed partial class SettingsPage
 					subTitle: "Restore",
 					duration: TimeSpan.FromSeconds(5),
 					key: "backup-restore");
+			}
+
+			if (report.TotalMissingTracks > 0)
+			{
+				await ShowMissingTracksDialogAsync(report);
+			}
+
+			if (report.RecommendsRestart)
+			{
+				await ShowRestartRecommendedDialogAsync();
 			}
 		}
 		catch (Exception ex)
