@@ -33,6 +33,11 @@ public class LibraryScanner
 	public static double ScanProgress { get; private set; } = 0;
 
 	/// <summary>
+	/// Represents a human-readable description of the current library scanning phase.
+	/// </summary>
+	public static string ScanStatus { get; private set; } = string.Empty;
+
+	/// <summary>
 	/// Performs an asynchronous metadata update operation on the music libraries stored in the system.
 	/// Ensures that simultaneous scanning operations are avoided and updates the global notifications
 	/// based on the outcome of the scanning process.
@@ -124,6 +129,7 @@ public class LibraryScanner
 	{
 		TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.Normal);
 		ScanProgress = 0;
+		ScanStatus = "Preparing library scan...";
 		TaskbarHelper.SetProgressValue(App.Hwnd, ScanProgress, 100);
 		var audioFiles = new HashSet<string>();
 		var foldersWithMusic = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -145,6 +151,7 @@ public class LibraryScanner
 
 
 		ScanProgress = 0.5;
+		ScanStatus = "Discovering audio files...";
 
 		if (libraries?.Count > 0)
 		{
@@ -175,6 +182,7 @@ public class LibraryScanner
 			TaskbarHelper.SetProgressValue(App.Hwnd, ScanProgress, 100);
 			int processedFiles = 0;
 			int totalFiles = audioFiles.Count;
+			ScanStatus = totalFiles > 0 ? $"Scanning tracks (0/{totalFiles})..." : "Finalizing scan...";
 			int lastNotifiedPercent = -1;
 			object progressNotifyLock = new();
 
@@ -214,6 +222,7 @@ public class LibraryScanner
 					{
 						double progress = Math.Round(2 + ((double)(current * 97) / totalFiles), 2);
 						ScanProgress = progress;
+						ScanStatus = $"Scanning tracks ({current}/{totalFiles})...";
 						TaskbarHelper.SetProgressValue(App.Hwnd, progress, 100);
 
 						int wholePercent = (int)progress;
@@ -235,6 +244,7 @@ public class LibraryScanner
 
 			try
 			{
+				ScanStatus = "Updating library database...";
 				await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList());
 				await DatabaseHelper.Instance.WipeFileScanMeta();
 				await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaContainer.ToList());
@@ -262,6 +272,7 @@ public class LibraryScanner
 
 			await RefreshAutoScanResultMessage(foldersCount);
 			ScanProgress = 100;
+			ScanStatus = "Finalizing scan...";
 			TaskbarHelper.SetProgressValue(App.Hwnd, ScanProgress, 100);
 			await Task.Delay(10);
 			return ("Success", "Library scan completed.\nLibraries: " + librariesCount + "\nFolders: " + foldersCount + "\nSongs/Tracks: " + songsCount, failedFiles.ToList());

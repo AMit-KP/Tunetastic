@@ -38,26 +38,27 @@ public sealed partial class SplashScreen : Page
 		}
 		if (LibraryScanner.IsScanning)
 		{
-			CustomProgressBar.Visibility = Visibility.Visible;
+			ScanProgressPanel.Visibility = Visibility.Visible;
 			for (double i = 0; i <= 1; i += 0.05)
 			{
-				CustomProgressBar.Opacity = i;
+				ScanProgressPanel.Opacity = i;
 				await Task.Delay(1);
 			}
 
 			while (LibraryScanner.IsScanning)
 			{
+				ScanStatusText.Text = string.IsNullOrEmpty(LibraryScanner.ScanStatus) ? "Scanning music library..." : LibraryScanner.ScanStatus;
 				ProgressFill.Width = LibraryScanner.ScanProgress * 4;
-				ProgressFillText.Text = $"{LibraryScanner.ScanProgress.ToString()}%";
+				ProgressFillText.Text = $"{LibraryScanner.ScanProgress}%";
 				await Task.Delay(1);
 			}
 
 			for (double i = 1; i >= 0; i -= 0.05)
 			{
-				CustomProgressBar.Opacity = i;
+				ScanProgressPanel.Opacity = i;
 				await Task.Delay(1);
 			}
-			CustomProgressBar.Visibility = Visibility.Collapsed;
+			ScanProgressPanel.Visibility = Visibility.Collapsed;
 		}
 	}
 }
