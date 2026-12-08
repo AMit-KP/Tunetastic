@@ -702,7 +702,7 @@ public class MusicPlayer
 		}
 		catch (Exception)
 		{
-			GlobalNotification.Error("Could not load previous song.");
+			GlobalNotification.Error("Could not load previous song.", subTitle: "Playback", duration: TimeSpan.FromSeconds(15), key: "playback-error");
 			await Next();
 		}
 	}
@@ -728,7 +728,7 @@ public class MusicPlayer
 		}
 		catch (Exception)
 		{
-			GlobalNotification.Error("Could not load next song.");
+			GlobalNotification.Error("Could not load next song.", subTitle: "Playback", duration: TimeSpan.FromSeconds(15), key: "playback-error");
 		}
 	}
 
@@ -761,13 +761,13 @@ public class MusicPlayer
 				// Take the song off the queue before trying it, so a song that fails isn't picked again.
 				await DatabaseHelper.Instance.ClearFromQueue();
 				bool loaded = await TryLoadSong(queuedPath, play, fadeType);
-				if (!SongQueue) GlobalNotification.Info("Queue started.");
+				if (!SongQueue) GlobalNotification.Info("Queue started.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
 				SongQueue = true;
 				return new AdvanceResult(loaded, queuedPath);
 			}
 			else
 			{
-				if (SongQueue) GlobalNotification.Info("Queue ended.");
+				if (SongQueue) GlobalNotification.Info("Queue ended.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
 				SongQueue = false;
 			}
 
@@ -865,14 +865,16 @@ public class MusicPlayer
 	/// </remarks>
 	/// <param name="message">The message to show.</param>
 	/// <param name="warning">True for a warning, false for an error.</param>
-	private void NotifyOnce(string message, bool warning)
+	private void NotifyOnce(string message, bool warning, NotificationAction[]? actions = null)
 	{
 		if (message == _lastNotification && DateTime.UtcNow - _lastNotificationTime < TimeSpan.FromSeconds(2)) return;
 		_lastNotification = message;
 		_lastNotificationTime = DateTime.UtcNow;
 
-		if (warning) GlobalNotification.Warning(message);
-		else GlobalNotification.Error(message);
+		if (warning)
+			GlobalNotification.Warning(message, subTitle: "Playback", duration: TimeSpan.FromSeconds(8), key: "playback-error", actions: actions);
+		else
+			GlobalNotification.Error(message, subTitle: "Playback", duration: TimeSpan.FromSeconds(15), key: "playback-error", actions: actions);
 	}
 
 	/// <summary>
@@ -914,7 +916,17 @@ public class MusicPlayer
 				if (unavailableFolder != null)
 				{
 					Pause();
-					NotifyOnce($"Music folder is not available:\n{unavailableFolder}\nReconnect it and try again.", warning: false);
+					NotifyOnce(
+						$"Music folder is not available:\n{unavailableFolder}\nReconnect it and try again.",
+						warning: false,
+						actions:
+						[
+							new NotificationAction("Open Settings", () =>
+							{
+								MainWindow._instance?.RestoreFromTrayOrTaskbar();
+								App.Current.NavService.NavigateTo(typeof(SettingsPage));
+							})
+						]);
 					return;
 				}
 
