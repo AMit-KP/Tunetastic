@@ -25,6 +25,11 @@ public sealed partial class SettingsPage
 		bool enabled = AutoBackupToggle.IsOn;
 		AutoBackupConfigButton.IsEnabled = enabled;
 		AutoBackupService.SetAutoBackupEnabled(enabled);
+		GlobalNotification.Info(
+			enabled ? "Auto-backup enabled." : "Auto-backup disabled.",
+			subTitle: "Auto-Backup",
+			duration: TimeSpan.FromSeconds(3),
+			key: "auto-backup-toggle");
 	}
 
 	private async void AutoBackupConfigButton_Click(object sender, RoutedEventArgs e)
@@ -367,9 +372,35 @@ public sealed partial class SettingsPage
 			string fileName = $"Tunetastic_Backup_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}{BackupExtension}";
 			string outputPath = Path.Combine(normalizedFolder, fileName);
 
-			var summary = await AutoBackupService.RunWithBackupLockAsync(
-				() => BackupRestoreService.CreateBackupAsync(outputPath, sections, pin));
-			GlobalNotification.Success($"Backup saved ({FormatBackupSize(summary.FileSizeBytes)})\nLocation: {outputPath}");
+			var backupHandle = await GlobalNotification.ShowProgressAsync(
+				"Creating backup...",
+				subTitle: "Backup",
+				key: "backup-restore",
+				isIndeterminate: true);
+
+			try
+			{
+				var summary = await AutoBackupService.RunWithBackupLockAsync(
+					() => BackupRestoreService.CreateBackupAsync(outputPath, sections, pin));
+				GlobalNotification.CompleteProgress(
+					backupHandle,
+					GrowlCardSeverity.Success,
+					$"Backup saved ({FormatBackupSize(summary.FileSizeBytes)})\nLocation: {outputPath}",
+					subTitle: "Backup",
+					duration: TimeSpan.FromSeconds(8),
+					key: "backup-restore",
+					actions: [new NotificationAction("Open Folder", () => TrackFileHelper.OpenFolderSelectingFile(outputPath))]);
+			}
+			catch (Exception ex)
+			{
+				GlobalNotification.CompleteProgress(
+					backupHandle,
+					GrowlCardSeverity.Error,
+					$"Backup failed: {ex.Message}",
+					subTitle: "Backup",
+					duration: TimeSpan.FromSeconds(15),
+					key: "backup-restore");
+			}
 		}
 		catch (Exception ex)
 		{
@@ -500,6 +531,12 @@ public sealed partial class SettingsPage
 				}
 			}
 
+			var restoreHandle = await GlobalNotification.ShowProgressAsync(
+				"Restoring backup...",
+				subTitle: "Restore",
+				key: "backup-restore",
+				isIndeterminate: true);
+
 			RestoreReport report;
 			try
 			{
@@ -516,8 +553,35 @@ public sealed partial class SettingsPage
 			}
 			catch (Exception ex)
 			{
-				GlobalNotification.Error($"Restore failed: {ex.Message}");
+				GlobalNotification.CompleteProgress(
+					restoreHandle,
+					GrowlCardSeverity.Error,
+					$"Restore failed: {ex.Message}",
+					subTitle: "Restore",
+					duration: TimeSpan.FromSeconds(15),
+					key: "backup-restore");
 				return;
+			}
+
+			if (report.RecommendsRestart)
+			{
+				GlobalNotification.CompleteProgress(
+					restoreHandle,
+					GrowlCardSeverity.Attention,
+					"Backup restored. Restart recommended to apply all changes.",
+					subTitle: "Restore",
+					duration: TimeSpan.FromSeconds(10),
+					key: "backup-restore");
+			}
+			else
+			{
+				GlobalNotification.CompleteProgress(
+					restoreHandle,
+					GrowlCardSeverity.Success,
+					"Backup restored successfully.",
+					subTitle: "Restore",
+					duration: TimeSpan.FromSeconds(5),
+					key: "backup-restore");
 			}
 
 			if (report.TotalMissingTracks > 0)
@@ -528,10 +592,6 @@ public sealed partial class SettingsPage
 			if (report.RecommendsRestart)
 			{
 				await ShowRestartRecommendedDialogAsync();
-			}
-			else
-			{
-				GlobalNotification.Success("Backup restored successfully.");
 			}
 		}
 		catch (Exception ex)
@@ -1198,6 +1258,7 @@ public sealed partial class SettingsPage
 		if (restoredSections.HasFlag(BackupSections.AppSettings))
 		{
 			LoadDataManagementSettings();
+			LoadNotificationMonitorSetting();
 		}
 
 		if (restoredSections.HasFlag(BackupSections.Libraries))

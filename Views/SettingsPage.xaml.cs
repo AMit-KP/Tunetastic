@@ -101,7 +101,7 @@ public sealed partial class SettingsPage : Page
 				Libraries?.AddRange(await DatabaseHelper.Instance.GetAllLibraries());
 
 				LibraryFolders.IsExpanded = true;
-				GlobalNotification.Info("Please do a Full Scan.");
+				NotifyFullScanNeeded("Folder added. Run a Full Scan to include its tracks.", TimeSpan.FromSeconds(10));
 
 				await Task.Delay(300);
 				FullScanButton.Highlight(pulses: 3, pulseDurationMs: 1000);
@@ -109,7 +109,7 @@ public sealed partial class SettingsPage : Page
 		}
 		catch (Exception)
 		{
-			GlobalNotification.Error("Error Adding the folder. Make sure the folder path doesn't contain any shortcuts. It's better to provide complete folder path.");
+			GlobalNotification.Error("Error adding the folder. Make sure the folder path doesn't contain any shortcuts. It's better to provide complete folder path.", subTitle: "Library Folders", duration: TimeSpan.FromSeconds(15));
 		}
 	}
 
@@ -132,11 +132,11 @@ public sealed partial class SettingsPage : Page
 			if (Libraries.Count == 0)
 			{
 				AutoSyncSwitch.IsOn = false;
-				GlobalNotification.Warning("All libraries are removed. Please add atleast one.");
+				GlobalNotification.Warning("All libraries are removed. Please add at least one.", subTitle: "Library Folders", duration: TimeSpan.FromSeconds(10), key: "full-scan-needed");
 			}
 			else
 			{
-				GlobalNotification.Info("Please do a Full Scan.");
+				NotifyFullScanNeeded("Folder removed. Run a Full Scan to update your library.", TimeSpan.FromSeconds(10));
 				await Task.Delay(300);
 				FullScanButton.Highlight(pulses: 3, pulseDurationMs: 1000);
 			}
@@ -256,7 +256,10 @@ public sealed partial class SettingsPage : Page
 	private void IgnoreDup_Toggled(object sender, RoutedEventArgs e)
 	{
 		if (sender is ToggleSwitch toggleSwitch)
+		{
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)] = toggleSwitch.IsOn;
+			NotifyFullScanNeeded("Duplicate filter changed. Run a Full Scan to apply to existing tracks.", TimeSpan.FromSeconds(6));
+		}
 	}
 
 	/// <summary>
@@ -289,7 +292,27 @@ public sealed partial class SettingsPage : Page
 		IgnoreTrack.Description = $"Tracks are ignored if they are less than {numberBox?.Value} seconds";
 
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.IgnoreTracksBelowDuration)] = numberBox?.Value;
+		NotifyFullScanNeeded("Minimum track duration changed. Run a Full Scan to apply to existing tracks.", TimeSpan.FromSeconds(6));
 	});
+
+	private void NotifyFullScanNeeded(string message, TimeSpan duration)
+	{
+		GlobalNotification.Attention(
+			message,
+			subTitle: "Library Scan Required",
+			duration: duration,
+			key: "full-scan-needed",
+			actions:
+			[
+				new NotificationAction("Scan Now", () =>
+				{
+					if (IsLoaded)
+						ScanButton_Click(null, null);
+					else
+						_ = new LibraryScanner().UpdateMetaData();
+				}, IsAccent: true)
+			]);
+	}
 
 	/// <summary>
 	/// Updates the list of file format extensions displayed on the user interface.
@@ -380,7 +403,7 @@ public sealed partial class SettingsPage : Page
 	{
 		if (AllFormats.All(f => !f.Enabled))
 		{
-			GlobalNotification.Warning("At least one format must be enabled");
+			GlobalNotification.Warning("At least one format must be enabled", subTitle: "Audio Formats", duration: TimeSpan.FromSeconds(6));
 			return;
 		}
 
@@ -389,7 +412,7 @@ public sealed partial class SettingsPage : Page
 
 		ExtensionConfirmButton.Visibility = Visibility.Collapsed;
 
-		GlobalNotification.Info("Please do a Full Scan.");
+		NotifyFullScanNeeded("Audio formats updated. Run a Full Scan to apply.", TimeSpan.FromSeconds(10));
 		await Task.Delay(300);
 		FullScanButton.HighlightAndBringIntoView(pulses: 3, pulseDurationMs: 1000);
 	}
@@ -811,6 +834,7 @@ public sealed partial class SettingsPage : Page
 		RainbowToggle_OnToggled(RainbowToggle, null);
 		MinimizeToTray.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.MinimizeToTray)]?.ToString() ?? "true");
 		SystemTrayIconStyle.SelectedItem = SystemTrayIconStyle.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.SystemTrayIconStyle)]?.ToString() ?? "MonochromeAuto"));
+		LoadNotificationMonitorSetting();
 		TaskBarOverlay.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.TaskBarOverlayStatus)]?.ToString() ?? "true");
 		TaskBarOverlayDesign.SelectedItem = TaskBarOverlayDesign.Items.Cast<OverlayLayoutInfo>().FirstOrDefault(item => item.DisplayName == (localSettings.Values[nameof(LocalSave.TaskBarOverlayDesign)]?.ToString() ?? "Compact Pill"));
 		TaskBarOverlayTheme.SelectedItem = TaskBarOverlayTheme.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.TaskBarOverlayTheme)]?.ToString() ?? "LightTBOL"));
@@ -825,6 +849,23 @@ public sealed partial class SettingsPage : Page
 		SystemTrayIconStyle.SelectionChanged += SystemTrayIconStyle_SelectionChanged;
 		TaskBarOverlayTheme.SelectionChanged += TaskBarOverlayTheme_SelectionChanged;
 		TaskBarOverlayPosition.SelectionChanged += TaskBarOverlayPosition_SelectionChanged;
+		NotificationMonitorRadio.SelectionChanged += NotificationMonitorRadio_SelectionChanged;
+	}
+
+	private void LoadNotificationMonitorSetting()
+	{
+		var monitor = GlobalNotification.GetSavedMonitor();
+		NotificationMonitorRadio.SelectionChanged -= NotificationMonitorRadio_SelectionChanged;
+		NotificationMonitorRadio.SelectedIndex = monitor == GrowlMonitor.Cursor ? 1 : 0;
+		NotificationMonitorRadio.SelectionChanged += NotificationMonitorRadio_SelectionChanged;
+	}
+
+	private void NotificationMonitorRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)
+	{
+		if (NotificationMonitorRadio.SelectedItem is RadioButton rb && Enum.TryParse<GrowlMonitor>(rb.Tag?.ToString(), out var monitor))
+		{
+			GlobalNotification.SetMonitor(monitor);
+		}
 	}
 
 	/// <summary>
@@ -846,7 +887,9 @@ public sealed partial class SettingsPage : Page
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 
+		IgnoreDup.Toggled -= IgnoreDup_Toggled;
 		IgnoreDup.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)]?.ToString() ?? "false");
+		IgnoreDup.Toggled += IgnoreDup_Toggled;
 
 		ScanAtStart.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ScanAtStartup)]?.ToString() ?? "false");
 
@@ -1448,7 +1491,7 @@ public sealed partial class SettingsPage : Page
 	private void LoadAboutSectionSettings()
 	{
 		CheckForUpdatesStartupToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CheckForUpdatesAtStatup)]?.ToString() ?? "true");
-		VersionInfoToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoOnTitleBar)]?.ToString() ?? "true");
+		VersionInfoToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString() ?? "true");
 	}
 
 	private void CheckForUpdatesStartupToggle_Toggled(object sender, RoutedEventArgs e)
@@ -1458,7 +1501,7 @@ public sealed partial class SettingsPage : Page
 
 	private void VersionInfoToggle_Toggled(object sender, RoutedEventArgs e)
 	{
-		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoOnTitleBar)] = VersionInfoToggle.IsOn;
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)] = VersionInfoToggle.IsOn;
 		MainPage._instance?.SetVersionInfoVisibility(VersionInfoToggle.IsOn);
 	}
 

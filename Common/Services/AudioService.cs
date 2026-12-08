@@ -562,6 +562,9 @@ public class AudioService : IDisposable
 		if (newDevice == null) return;
 
 		var oldDevice = _currentDevice;
+		string? oldId = oldDevice?.ID;
+		string? newName = null;
+		try { newName = newDevice.FriendlyName; } catch { }
 		_currentDevice = newDevice;
 
 		try { if (oldDevice != null) UnsubscribeFromDevice(oldDevice); } catch { /* device may already be gone */ }
@@ -572,6 +575,11 @@ public class AudioService : IDisposable
 		_ = WaitAndSubscribeToAppVolumeAsync();
 		RefreshSystemVolumeCache();
 		DeviceChanged?.Invoke();
+
+		if (oldId != null && oldId != newDevice.ID && !string.IsNullOrWhiteSpace(newName))
+		{
+			GlobalNotification.Info($"Audio output switched to {newName}.", subTitle: "Audio Output", duration: TimeSpan.FromSeconds(3), key: "audio-device");
+		}
 	}
 
 	/// <summary>

@@ -324,7 +324,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 																		 ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
 																		 whereCondition: $"{SongProperty.Album.ToString()} = '{(albumModel.Album == "Unknown" ? "Unknown Album" : albumModel.Album).Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songList.Select(s => s.Path).ToList());
-			GlobalNotification.Info($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Album {albumModel.Album} added to {playlist} playlist.");
+			GlobalNotification.Success($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Album {albumModel.Album} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -341,7 +341,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 		{
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songList.Select(s => s.Path).ToList());
 
-			GlobalNotification.Info($"All {songList.Count} {(songList.Count > 1 ? "songs/tracks" : "song/track")} of selected albums, added to {playlist} playlist.");
+			GlobalNotification.Success($"All {songList.Count} {(songList.Count > 1 ? "songs/tracks" : "song/track")} of selected albums, added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -389,7 +389,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Album {albumModel?.Album} added to queue.");
+		GlobalNotification.Success($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Album {albumModel?.Album} added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -424,18 +424,19 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 			MainWindow._instance.WindowResizePermission(true);
 			if (result == ContentDialogResult.Primary)
 			{
+				int deleted = 0;
 				foreach (string songPath in songPaths)
 				{
-					if (File.Exists(songPath))
-					{
-						LibraryWatcherService.MarkSelfInitiated(songPath);
-						File.Delete(songPath);
-						await DatabaseHelper.Instance.DeleteSongFromDB(songPath);
-					}
+					if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
+						deleted++;
 				}
-				AlbumsGroup.Remove(albumModel!);
-				MusicPlayer.Instance.HandleAfterDelete();
-				GlobalNotification.Success($"All {songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of Album {albumModel?.Album} deleted.");
+				if (deleted == songPaths.Count)
+					AlbumsGroup.Remove(albumModel!);
+				if (deleted > 0)
+				{
+					MusicPlayer.Instance.HandleAfterDelete();
+					GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of Album {albumModel?.Album} deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				}
 			}
 			if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
 			{
@@ -527,7 +528,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"All {songList.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of selected albums, added to queue.");
+		GlobalNotification.Success($"All {songList.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of selected albums, added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -559,25 +560,28 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 
 		if (result == ContentDialogResult.Primary)
 		{
+			int deleted = 0;
 			foreach (string songPath in songPaths)
 			{
-				if (File.Exists(songPath))
-				{
-					LibraryWatcherService.MarkSelfInitiated(songPath);
-					File.Delete(songPath);
-					await DatabaseHelper.Instance.DeleteSongFromDB(songPath);
-				}
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
+					deleted++;
 			}
 
-			List<AlbumModel> albumList = new();
-			foreach (var item in albumModels)
-				albumList.Add((AlbumModel)item);
+			if (deleted == songPaths.Count)
+			{
+				List<AlbumModel> albumList = new();
+				foreach (var item in albumModels)
+					albumList.Add((AlbumModel)item);
 
-			foreach (var albumModel in albumList)
-				AlbumTileView.Items.Remove(albumModel);
+				foreach (var albumModel in albumList)
+					AlbumTileView.Items.Remove(albumModel);
+			}
 
-			MusicPlayer.Instance.HandleAfterDelete();
-			GlobalNotification.Success($"All {songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of selected albums deleted.");
+			if (deleted > 0)
+			{
+				MusicPlayer.Instance.HandleAfterDelete();
+				GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of selected albums deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+			}
 		}
 		if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
 		{

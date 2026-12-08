@@ -112,6 +112,7 @@ public partial class App : Application
 
 		var mainWindow = new MainWindow();
 		MainWindow = mainWindow;
+		GlobalNotification.Initialize(MainWindow.DispatcherQueue);
 		MainWindow.Title = MainWindow.AppWindow.Title = ProcessInfoHelper.ProductName;
 		MainWindow.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png"));
 

@@ -346,7 +346,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 																		 ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
 																		 whereCondition: $"{SongProperty.Genre.ToString()} = '{(genreModel.Genre == "Unknown" ? "Unknown Genre" : genreModel.Genre).Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songList.Select(s => s.Path).ToList());
-			GlobalNotification.Info($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Genre {genreModel.Genre} added to {playlist} playlist.");
+			GlobalNotification.Success($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Genre {genreModel.Genre} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -362,7 +362,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 		{
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songList.Select(s => s.Path).ToList());
 
-			GlobalNotification.Info($"All {songList.Count} {(songList.Count > 1 ? "songs/tracks" : "song/track")} of selected genres, added to {playlist} playlist.");
+			GlobalNotification.Success($"All {songList.Count} {(songList.Count > 1 ? "songs/tracks" : "song/track")} of selected genres, added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -410,7 +410,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Genre {genreModel?.Genre} added to queue.");
+		GlobalNotification.Success($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Genre {genreModel?.Genre} added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -445,18 +445,19 @@ public sealed partial class GenresViewPage : TileListPageBase
 			MainWindow._instance.WindowResizePermission(true);
 			if (result == ContentDialogResult.Primary)
 			{
+				int deleted = 0;
 				foreach (string songPath in songPaths)
 				{
-					if (File.Exists(songPath))
-					{
-						LibraryWatcherService.MarkSelfInitiated(songPath);
-						File.Delete(songPath);
-						await DatabaseHelper.Instance.DeleteSongFromDB(songPath);
-					}
+					if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
+						deleted++;
 				}
-				GenresGroup.Remove(genreModel!);
-				MusicPlayer.Instance.HandleAfterDelete();
-				GlobalNotification.Success($"All {songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of Genre {genreModel?.Genre} deleted.");
+				if (deleted == songPaths.Count)
+					GenresGroup.Remove(genreModel!);
+				if (deleted > 0)
+				{
+					MusicPlayer.Instance.HandleAfterDelete();
+					GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of Genre {genreModel?.Genre} deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				}
 			}
 			if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
 			{
@@ -548,7 +549,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"All {songList.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of selected genres, added to queue.");
+		GlobalNotification.Success($"All {songList.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of selected genres, added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -580,25 +581,28 @@ public sealed partial class GenresViewPage : TileListPageBase
 
 		if (result == ContentDialogResult.Primary)
 		{
+			int deleted = 0;
 			foreach (string songPath in songPaths)
 			{
-				if (File.Exists(songPath))
-				{
-					LibraryWatcherService.MarkSelfInitiated(songPath);
-					File.Delete(songPath);
-					await DatabaseHelper.Instance.DeleteSongFromDB(songPath);
-				}
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
+					deleted++;
 			}
 
-			List<GenreModel> genreList = new();
-			foreach (var item in genreModels)
-				genreList.Add((GenreModel)item);
+			if (deleted == songPaths.Count)
+			{
+				List<GenreModel> genreList = new();
+				foreach (var item in genreModels)
+					genreList.Add((GenreModel)item);
 
-			foreach (var genreModel in genreList)
-				GenreTileView.Items.Remove(genreModel);
+				foreach (var genreModel in genreList)
+					GenreTileView.Items.Remove(genreModel);
+			}
 
-			MusicPlayer.Instance.HandleAfterDelete();
-			GlobalNotification.Success($"All {songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of selected genres deleted.");
+			if (deleted > 0)
+			{
+				MusicPlayer.Instance.HandleAfterDelete();
+				GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of selected genres deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+			}
 		}
 		if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
 		{

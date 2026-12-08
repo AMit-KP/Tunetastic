@@ -140,9 +140,17 @@ public sealed partial class SleepTimerService : ObservableObject
 		TargetEndTime = _endTimeUtc.Value.ToLocalTime();
 		IsWaitingForSongEnd = false;
 		IsActive = true;
+		_eligibleForOneMinuteWarning = duration > TimeSpan.FromSeconds(65);
+		_oneMinuteWarningShown = false;
 
 		UpdateCountdownDisplay();
 		_timer?.Start();
+
+		GlobalNotification.Success(
+			$"Sleep timer set for {FormatTitleBarText(duration)} (ends at {TargetEndTime:t}).",
+			subTitle: "Sleep Timer",
+			duration: TimeSpan.FromSeconds(3),
+			key: "sleep-timer");
 	}
 
 	/// <summary>
@@ -174,7 +182,18 @@ public sealed partial class SleepTimerService : ObservableObject
 		var candidateEndTime = _endTimeUtc.Value + extra;
 		_endTimeUtc = candidateEndTime > maxEndTime ? maxEndTime : candidateEndTime;
 		TargetEndTime = _endTimeUtc.Value.ToLocalTime();
+		if (_endTimeUtc.Value - DateTimeOffset.UtcNow > TimeSpan.FromSeconds(65))
+		{
+			_eligibleForOneMinuteWarning = true;
+			_oneMinuteWarningShown = false;
+		}
 		UpdateCountdownDisplay();
+
+		GlobalNotification.Success(
+			$"Sleep timer extended ({FormatTitleBarText(RemainingTime)} remaining).",
+			subTitle: "Sleep Timer",
+			duration: TimeSpan.FromSeconds(3),
+			key: "sleep-timer");
 	}
 
 	/// <summary>
@@ -191,6 +210,12 @@ public sealed partial class SleepTimerService : ObservableObject
 		_endTimeUtc = candidateEndTime > minEndTime ? candidateEndTime : minEndTime;
 		TargetEndTime = _endTimeUtc.Value.ToLocalTime();
 		UpdateCountdownDisplay();
+
+		GlobalNotification.Success(
+			$"Sleep timer reduced ({FormatTitleBarText(RemainingTime)} remaining).",
+			subTitle: "Sleep Timer",
+			duration: TimeSpan.FromSeconds(3),
+			key: "sleep-timer");
 	}
 
 	/// <summary>
@@ -198,8 +223,28 @@ public sealed partial class SleepTimerService : ObservableObject
 	/// </summary>
 	public void Cancel()
 	{
+		bool wasActive = IsActive;
+		ResetTimerState();
+
+		if (wasActive)
+		{
+			GlobalNotification.Info(
+				"Sleep timer cancelled.",
+				subTitle: "Sleep Timer",
+				duration: TimeSpan.FromSeconds(3),
+				key: "sleep-timer");
+		}
+	}
+
+	private bool _eligibleForOneMinuteWarning;
+	private bool _oneMinuteWarningShown;
+
+	private void ResetTimerState()
+	{
 		_timer?.Stop();
 		_endTimeUtc = null;
+		_eligibleForOneMinuteWarning = false;
+		_oneMinuteWarningShown = false;
 		IsWaitingForSongEnd = false;
 		IsActive = false;
 		RemainingTime = TimeSpan.Zero;
@@ -218,7 +263,7 @@ public sealed partial class SleepTimerService : ObservableObject
 		if (!IsWaitingForSongEnd)
 			return false;
 
-		Cancel();
+		ResetTimerState();
 		ExecuteEndAction(fromTrackEnd: true);
 		return true;
 	}
@@ -263,6 +308,22 @@ public sealed partial class SleepTimerService : ObservableObject
 		RemainingTime = displaySpan;
 		TitleBarText = FormatTitleBarText(displaySpan);
 		CountdownText = FormatCountdownText(displaySpan);
+
+		if (_eligibleForOneMinuteWarning && !_oneMinuteWarningShown && !WaitForSongEnd && remaining <= TimeSpan.FromSeconds(60))
+		{
+			_oneMinuteWarningShown = true;
+			string endAction = CloseAppOnEnd ? "close the app" : "pause playback";
+			GlobalNotification.Attention(
+				$"Sleep timer will {endAction} in 1 minute.",
+				subTitle: "Sleep Timer",
+				duration: TimeSpan.FromSeconds(10),
+				key: "sleep-timer",
+				actions:
+				[
+					new NotificationAction("+5 min", () => Extend(TimeSpan.FromMinutes(5)), IsAccent: true),
+					new NotificationAction("Cancel Timer", Cancel)
+				]);
+		}
 	}
 
 	private void HandleTimerExpired()
@@ -278,7 +339,7 @@ public sealed partial class SleepTimerService : ObservableObject
 			return;
 		}
 
-		Cancel();
+		ResetTimerState();
 		ExecuteEndAction(fromTrackEnd: false);
 	}
 
@@ -298,7 +359,7 @@ public sealed partial class SleepTimerService : ObservableObject
 		if (fromTrackEnd)
 		{
 			MusicPlayer.Instance.PauseAfterTrackEnded();
-			GlobalNotification.Info("Sleep timer ended after current song. Playback paused.");
+			GlobalNotification.Info("Sleep timer ended after current song. Playback paused.", subTitle: "Sleep Timer", duration: TimeSpan.FromSeconds(6), key: "sleep-timer");
 			return;
 		}
 
@@ -307,7 +368,7 @@ public sealed partial class SleepTimerService : ObservableObject
 			MusicPlayer.Instance.Pause();
 		}
 
-		GlobalNotification.Info("Sleep timer ended. Playback paused.");
+		GlobalNotification.Info("Sleep timer ended. Playback paused.", subTitle: "Sleep Timer", duration: TimeSpan.FromSeconds(6), key: "sleep-timer");
 	}
 
 	private static string FormatTitleBarText(TimeSpan remaining)

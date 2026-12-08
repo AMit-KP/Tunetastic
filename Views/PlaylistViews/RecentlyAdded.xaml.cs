@@ -394,7 +394,7 @@ public sealed partial class RecentlyAdded : SongListPageBase
 		if (playlist != null && song != null)
 		{
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, song.Path);
-			GlobalNotification.Info($"{song.Title} added to {playlist} playlist.");
+			GlobalNotification.Success($"{song.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -407,7 +407,7 @@ public sealed partial class RecentlyAdded : SongListPageBase
 		if (playlist != null)
 		{
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songPaths);
-			GlobalNotification.Info($"{songs.Count} songs added to {playlist} playlist.");
+			GlobalNotification.Success($"{songs.Count} songs added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -444,7 +444,7 @@ public sealed partial class RecentlyAdded : SongListPageBase
 		List<string> songPaths = new List<string> { songData?.Path ?? "" };
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"{songData?.Title} added to queue.");
+		GlobalNotification.Success($"{songData?.Title} added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -490,18 +490,18 @@ public sealed partial class RecentlyAdded : SongListPageBase
 			MainWindow._instance.WindowResizePermission(true);
 			if (result == ContentDialogResult.Primary)
 			{
-				if (File.Exists(songData.Path))
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(songData.Path))
 				{
-					LibraryWatcherService.MarkSelfInitiated(songData.Path);
-					File.Delete(songData.Path);
-					await DatabaseHelper.Instance.DeleteSongFromDB(songData.Path);
 					RecentlyAddedSongs.Remove(songData);
 					MusicPlayer.Instance.HandleAfterDelete();
 					GlobalNotification.Success("Song/Track deleted." +
 												$"\nTitle: {songData.Title}" +
 												$"\nArtist: {songData.Artists}" +
 												$"\nAlbum: {songData.Album}" +
-												$"\nFile: {songData.Path}");
+												$"\nFile: {songData.Path}",
+												subTitle: "Delete Track",
+												duration: TimeSpan.FromSeconds(6),
+												key: "delete-track");
 				}
 			}
 			if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
@@ -590,7 +590,7 @@ public sealed partial class RecentlyAdded : SongListPageBase
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"{songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} added to the queue.");
+		GlobalNotification.Success($"{songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} added to the queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -619,18 +619,20 @@ public sealed partial class RecentlyAdded : SongListPageBase
 
 		if (result == ContentDialogResult.Primary)
 		{
+			int deleted = 0;
 			foreach (Song songData in songList)
 			{
-				if (File.Exists(songData.Path))
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(songData.Path))
 				{
-					LibraryWatcherService.MarkSelfInitiated(songData.Path);
-					File.Delete(songData.Path);
-					await DatabaseHelper.Instance.DeleteSongFromDB(songData.Path);
 					RecentlyAddedSongs.Remove(songData);
+					deleted++;
 				}
 			}
-			MusicPlayer.Instance.HandleAfterDelete();
-			GlobalNotification.Success($"{songList.Count} {(songList.Count > 1 ? "songs/tracks" : "song/track")} deleted.");
+			if (deleted > 0)
+			{
+				MusicPlayer.Instance.HandleAfterDelete();
+				GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+			}
 		}
 		if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
 		{

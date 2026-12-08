@@ -138,7 +138,18 @@ public sealed partial class MainWindow : WindowEx
 	{
 		args.Handled = true;
 		this.Hide();
-		GlobalNotification.Info("Minimized to system tray");
+		GlobalNotification.Info(
+			"Minimized to system tray.",
+			subTitle: "System Tray",
+			duration: TimeSpan.FromSeconds(10),
+			key: "tray-minimized",
+			actions:
+			[
+				new NotificationAction("Open", RestoreFromTrayOrTaskbar, IsAccent: true),
+				new NotificationAction("Exit App", ExitApp)
+			],
+			invoked: RestoreFromTrayOrTaskbar,
+			closeOnInvoke: true);
 	}
 
 	/// <summary>
@@ -170,10 +181,13 @@ public sealed partial class MainWindow : WindowEx
 
 		await LibraryWatcherService.StopWatching();
 
-		await MusicPlayer.Instance.SaveOnExitActionsAsync();
+		bool hadPendingTagWrites = await MusicPlayer.Instance.SaveOnExitActionsAsync();
 		await AutoBackupService.RunOnExitIfEnabledAsync();
 
-		Growl.ClearAllHosts();
+		if (hadPendingTagWrites)
+			await Task.Delay(500);
+
+		GlobalNotification.Shutdown();
 
 		App.Current.AudioService.Dispose();
 		TaskbarOverlayManager.Shutdown();
