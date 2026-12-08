@@ -138,7 +138,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 					}
 				}
 			}
-			GlobalNotification.Success($"{playListName} PlayList deleted.");
+			GlobalNotification.Success($"{playListName} PlayList deleted.", subTitle: "Playlists", duration: TimeSpan.FromSeconds(4));
 			var currentPlaylist = Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)]?.ToString() ?? "";
 			if (currentPlaylist.StartsWith("CustomPlaylist__") && currentPlaylist.Substring("CustomPlaylist__".Length) == playListName)
 			{
@@ -518,7 +518,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 		if (playlist != null && song != null)
 		{
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, song.Path);
-			GlobalNotification.Info($"{song.Title} added to {playlist} playlist.");
+			GlobalNotification.Info($"{song.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -531,7 +531,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 		if (playlist != null)
 		{
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songPaths);
-			GlobalNotification.Info($"{songs.Count} songs added to {playlist} playlist.");
+			GlobalNotification.Info($"{songs.Count} songs added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -568,7 +568,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 		List<string> songPaths = new List<string> { songData?.Path ?? "" };
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"{songData?.Title} added to queue.");
+		GlobalNotification.Info($"{songData?.Title} added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -763,7 +763,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"{songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} added to the queue.");
+		GlobalNotification.Info($"{songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} added to the queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -834,7 +834,10 @@ public sealed partial class PlayListTemplate : SongListPageBase
 									$"\nTitle: {songData!.Title}" +
 									$"\nArtist: {songData!.Artists}" +
 									$"\nAlbum: {songData!.Album}" +
-									$"\nFile: {songData!.Path}");
+									$"\nFile: {songData!.Path}",
+									subTitle: "Playlist",
+									duration: TimeSpan.FromSeconds(4),
+									key: "playlist-remove");
 
 			HandleAfterRemove(index);
 		}
@@ -864,7 +867,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 
 		await DatabaseHelper.Instance.RemoveSongsFromPlaylist(PlaylistHeader.Text, songPaths);
 
-		GlobalNotification.Info($"{songList.Count} {(songList.Count > 1 ? "songs/tracks" : "song/track")} removed from {PlaylistHeader.Text}.");
+		GlobalNotification.Info($"{songList.Count} {(songList.Count > 1 ? "songs/tracks" : "song/track")} removed from {PlaylistHeader.Text}.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(4), key: "playlist-remove");
 
 		foreach (Song song in songList)
 		{
@@ -951,7 +954,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 			MusicPlayer.Instance.LoadPlaylist(songPaths, MusicPlayer.Instance.CurrentSong, MusicPlayer.Instance.IsPlaying, dontReloadCurrent: true);
 		}
 
-		GlobalNotification.Info($"Playlist {PlaylistHeader.Text} sorted.");
+		GlobalNotification.Info($"Playlist {PlaylistHeader.Text} sorted.", subTitle: "Playlists", duration: TimeSpan.FromSeconds(3), key: "playlist-sort");
 	}
 
 	/// <summary>
@@ -968,6 +971,8 @@ public sealed partial class PlayListTemplate : SongListPageBase
 		{
 			MusicPlayer.Instance.LoadPlaylist(orderedPaths, MusicPlayer.Instance.CurrentSong, MusicPlayer.Instance.IsPlaying, dontReloadCurrent: true);
 		}
+
+		GlobalNotification.Info("Playlist order saved.", subTitle: PlaylistHeader.Text, duration: TimeSpan.FromSeconds(2.5), key: "playlist-reorder");
 	}
 
 	/// <summary>
@@ -1242,7 +1247,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 			}
 
 			AddNoResultsMessage();
-			GlobalNotification.Success("Playlist renamed to " + PlaylistHeader.Text + ".");
+			GlobalNotification.Success("Playlist renamed to " + PlaylistHeader.Text + ".", subTitle: "Playlists", duration: TimeSpan.FromSeconds(4));
 		}
 		playLists = null;
 	}

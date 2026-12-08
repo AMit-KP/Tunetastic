@@ -49,16 +49,21 @@ public static class ImportExportPlaylist
 		}
 		catch (NotSupportedException)
 		{
-			GlobalNotification.Error("Unsupported playlist format.");
+			GlobalNotification.Error("Unsupported playlist format.", subTitle: "Playlist Export", duration: TimeSpan.FromSeconds(12), key: "playlist-export");
 			return;
 		}
 		catch (Exception)
 		{
-			GlobalNotification.Error("Failed to export playlist.");
+			GlobalNotification.Error("Failed to export playlist.", subTitle: "Playlist Export", duration: TimeSpan.FromSeconds(15), key: "playlist-export");
 			return;
 		}
 
-		GlobalNotification.Success($"Playlist exported to: {fullPath}");
+		GlobalNotification.Success(
+			$"Playlist exported to: {fullPath}",
+			subTitle: "Playlist Export",
+			duration: TimeSpan.FromSeconds(8),
+			key: "playlist-export",
+			actions: [new NotificationAction("Open Folder", () => TrackFileHelper.OpenFolderSelectingFile(fullPath))]);
 	}
 
 	/// <summary>
@@ -181,7 +186,10 @@ public static class ImportExportPlaylist
 		try
 		{
 			if (!File.Exists(filePath))
-				GlobalNotification.Error($"Playlist file {filePath} not found.");
+			{
+				GlobalNotification.Error($"Playlist file {filePath} not found.", subTitle: "Playlist Import", duration: TimeSpan.FromSeconds(15), key: "playlist-import");
+				return ("", 0, []);
+			}
 
 			List<string> allTracks = new();
 			await Task.Run(() =>
@@ -190,16 +198,29 @@ public static class ImportExportPlaylist
 			});
 
 			if (allTracks.Count == 0)
-				GlobalNotification.Error("No valid tracks found in the playlist.");
+			{
+				GlobalNotification.Error("No valid tracks found in the playlist.", subTitle: "Playlist Import", duration: TimeSpan.FromSeconds(12), key: "playlist-import");
+				return ("", 0, []);
+			}
 
 			var filteredTracks = await DatabaseHelper.Instance.FilterExistingSongs(allTracks);
+
+			if (filteredTracks.Count < allTracks.Count)
+			{
+				int missing = allTracks.Count - filteredTracks.Count;
+				GlobalNotification.Warning(
+					$"Found {filteredTracks.Count} of {allTracks.Count} tracks in library ({missing} not found).",
+					subTitle: "Playlist Import",
+					duration: TimeSpan.FromSeconds(8),
+					key: "playlist-import");
+			}
 
 			var name = Path.GetFileNameWithoutExtension(filePath);
 			return (name, allTracks.Count, filteredTracks);
 		}
 		catch (Exception)
 		{
-			GlobalNotification.Error("Failed to import playlist.");
+			GlobalNotification.Error("Failed to import playlist.", subTitle: "Playlist Import", duration: TimeSpan.FromSeconds(15), key: "playlist-import");
 			return ("", 0, []);
 		}
 	}

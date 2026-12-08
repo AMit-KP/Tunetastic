@@ -549,7 +549,7 @@ public sealed partial class ArtistDetailPage : SongListPageBase
 		if (playlist != null && song != null)
 		{
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, song.Path);
-			GlobalNotification.Info($"{song.Title} added to {playlist} playlist.");
+			GlobalNotification.Info($"{song.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -562,7 +562,7 @@ public sealed partial class ArtistDetailPage : SongListPageBase
 		if (playlist != null)
 		{
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songPaths);
-			GlobalNotification.Info($"{songs.Count} songs added to {playlist} playlist.");
+			GlobalNotification.Info($"{songs.Count} songs added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -599,7 +599,7 @@ public sealed partial class ArtistDetailPage : SongListPageBase
 		List<string> songPaths = new List<string> { songData?.Path ?? "" };
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"{songData?.Title} added to queue.");
+		GlobalNotification.Info($"{songData?.Title} added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -750,7 +750,7 @@ public sealed partial class ArtistDetailPage : SongListPageBase
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"{songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} added to the queue.");
+		GlobalNotification.Info($"{songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} added to the queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>

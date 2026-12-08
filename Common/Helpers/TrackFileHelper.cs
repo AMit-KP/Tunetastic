@@ -40,5 +40,24 @@ public static class TrackFileHelper
 			return false;
 		}
 	}
+
+	/// <summary>
+	/// Opens Windows File Explorer to the parent directory of <paramref name="filePath"/> with the file selected.
+	/// </summary>
+	public static async void OpenFolderSelectingFile(string filePath)
+	{
+		try
+		{
+			var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(filePath);
+			var options = new Windows.System.FolderLauncherOptions();
+			options.ItemsToSelect.Add(file);
+			var folder = await file.GetParentAsync();
+			await Windows.System.Launcher.LaunchFolderAsync(folder, options);
+		}
+		catch (Exception)
+		{
+			GlobalNotification.Error("Could not open containing folder. The file may have been moved or deleted.", subTitle: "File Explorer", duration: TimeSpan.FromSeconds(12));
+		}
+	}
 }
 

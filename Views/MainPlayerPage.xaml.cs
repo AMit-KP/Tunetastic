@@ -488,7 +488,7 @@ public sealed partial class MainPlayerPage : Page
 		if (track != null)
 		{
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, track.Path);
-			GlobalNotification.Info($"{track.Title} added to {playlist} playlist.");
+			GlobalNotification.Info($"{track.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
