@@ -493,7 +493,7 @@ public static class BackupRestoreService
 			TaskbarOverlayManager.SetSide(side);
 			TaskbarOverlayManager.SetVisible(overlayOn);
 
-			bool showVersion = !bool.TryParse(localSettings.Values[nameof(LocalSave.ShowVersionInfoOnTitleBar)]?.ToString(), out bool sv) || sv;
+			bool showVersion = !bool.TryParse(localSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString(), out bool sv) || sv;
 			MainPage._instance?.SetVersionInfoVisibility(showVersion);
 
 			bool showSleepTimer = !bool.TryParse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString(), out bool st) || st;

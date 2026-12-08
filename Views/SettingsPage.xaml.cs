@@ -1448,7 +1448,7 @@ public sealed partial class SettingsPage : Page
 	private void LoadAboutSectionSettings()
 	{
 		CheckForUpdatesStartupToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CheckForUpdatesAtStatup)]?.ToString() ?? "true");
-		VersionInfoToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoOnTitleBar)]?.ToString() ?? "true");
+		VersionInfoToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString() ?? "true");
 	}
 
 	private void CheckForUpdatesStartupToggle_Toggled(object sender, RoutedEventArgs e)
@@ -1458,7 +1458,7 @@ public sealed partial class SettingsPage : Page
 
 	private void VersionInfoToggle_Toggled(object sender, RoutedEventArgs e)
 	{
-		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoOnTitleBar)] = VersionInfoToggle.IsOn;
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)] = VersionInfoToggle.IsOn;
 		MainPage._instance?.SetVersionInfoVisibility(VersionInfoToggle.IsOn);
 	}
 

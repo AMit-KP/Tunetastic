@@ -283,7 +283,7 @@ public enum LocalSave
 	FolderDetailViewStyle,
 	SelectedFolder,
 	CheckForUpdatesAtStatup,
-	ShowVersionInfoOnTitleBar,
+	ShowVersionInfoWithTitle,
 	ForwardRewindButtonVisibility,
 	GivenStoreRating,
 	TaskBarOverlayStatus,
@@ -313,7 +313,8 @@ public enum LocalSave
 	AutoBackupPinEnabled,
 	AutoBackupProtectedPin,
 	AutoBackupFrequency,
-	AutoBackupMaxCount
+	AutoBackupMaxCount,
+	NotificationMonitor
 }
 
 public enum SystemTrayIconStyle
