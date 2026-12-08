@@ -51,28 +51,57 @@ public class LibraryScanner
 		string message = "";
 		List<string> failedFiles = [];
 
+		var scanHandle = await GlobalNotification.ShowProgressAsync(
+			"Scanning music libraries...",
+			subTitle: "Library Scan",
+			key: "library-scan",
+			progressType: GrowlCardProgressType.Bar,
+			progress: 0);
+
 		_scanTask = Task.Run(async () =>
 		{
-			(type, message, failedFiles) = await ScanLibraries();
+			(type, message, failedFiles) = await ScanLibraries(scanHandle);
 		});
 
 		await _scanTask;
 
-		foreach (var failed in failedFiles)
-			GlobalNotification.Error($"Failed to read metadata for:\n{failed}");
+		if (failedFiles.Count > 0)
+		{
+			var preview = string.Join("\n", failedFiles.Take(3).Select(Path.GetFileName));
+			string failSummary = failedFiles.Count == 1
+				? $"Failed to read metadata for:\n{failedFiles[0]}"
+				: $"Failed to read metadata for {failedFiles.Count} files:\n{preview}" + (failedFiles.Count > 3 ? $"\n...and {failedFiles.Count - 3} more." : string.Empty);
+
+			NotificationAction[]? copyAction = failedFiles.Count > 1
+				? [new NotificationAction("Copy Paths", () =>
+				{
+					var pkg = new Windows.ApplicationModel.DataTransfer.DataPackage();
+					pkg.SetText(string.Join(Environment.NewLine, failedFiles));
+					Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
+				})]
+				: null;
+
+			GlobalNotification.Error(
+				failSummary,
+				subTitle: "Metadata Read Failed",
+				duration: TimeSpan.FromSeconds(15),
+				key: "scan-failed-files",
+				actions: copyAction);
+		}
 
 		switch (type)
 		{
 			case "Success":
-				GlobalNotification.Success(message);
+				GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Success, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(8), key: "library-scan");
 				break;
 			case "Warning":
-				GlobalNotification.Warning(message);
+				GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Warning, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(10), key: "library-scan");
 				break;
 			case "Error":
-				GlobalNotification.Error(message);
+				GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Error, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(15), key: "library-scan");
 				break;
 			default:
+				scanHandle?.Close();
 				break;
 		}
 
@@ -91,7 +120,7 @@ public class LibraryScanner
 	/// <returns>
 	/// A <see cref="Task"/> that represents the asynchronous operation of scanning the music libraries.
 	/// </returns>
-	private async Task<(string, string, List<string>)> ScanLibraries()
+	private async Task<(string, string, List<string>)> ScanLibraries(GrowlHandle? scanHandle = null)
 	{
 		TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.Normal);
 		ScanProgress = 0;
@@ -183,6 +212,7 @@ public class LibraryScanner
 					{
 						ScanProgress = Math.Round(2 + ((double)(current * 97) / totalFiles), 2);
 						TaskbarHelper.SetProgressValue(App.Hwnd, ScanProgress, 100);
+						scanHandle?.Update(progress: ScanProgress, message: $"Scanning tracks... ({current}/{totalFiles})");
 					}
 				}
 			);
@@ -386,7 +416,18 @@ public class LibraryScanner
 		{
 			if (!Directory.Exists(folder))
 			{
-				GlobalNotification.Error("Library folder not found: " + folder + "\n Folder might be removed/renamed from system.");
+				GlobalNotification.Error(
+					"Library folder not found: " + folder + "\nFolder might be removed/renamed from system.",
+					subTitle: "Missing Library Folder",
+					duration: TimeSpan.FromSeconds(15),
+					actions:
+					[
+						new NotificationAction("Open Settings", () =>
+						{
+							MainWindow._instance?.RestoreFromTrayOrTaskbar();
+							App.Current.NavService.NavigateTo(typeof(SettingsPage));
+						})
+					]);
 			}
 			else
 			{

@@ -336,7 +336,7 @@ public static class GlobalNotification
 		string? key = null,
 		NotificationAction[]? actions = null)
 	{
-		TimeSpan effectiveDuration = duration ?? ResolveDuration(severity, message, NotificationDuration.Auto, actions is { Count: > 0 })!.Value;
+		TimeSpan effectiveDuration = duration ?? ResolveDuration(severity, message, NotificationDuration.Auto, actions is { Length: > 0 })!.Value;
 
 		if (handle is not null && !handle.IsClosed)
 		{
@@ -351,7 +351,7 @@ public static class GlobalNotification
 				card.ShowProgress = false;
 				card.IsProgressIndeterminate = false;
 				card.IsProgressError = false;
-				card.ActionContent = actions is { Count: > 0 } ? BuildActionContent(actions, handleRef) : null;
+				card.ActionContent = actions is { Length: > 0 } ? BuildActionContent(actions, handleRef) : null;
 				card.AutoClose = GrowlCardAutoClose.All;
 				card.AutoCloseDuration = effectiveDuration;
 				card.ShowCountdown = true;
@@ -420,14 +420,14 @@ public static class GlobalNotification
 				GrowlGlobal.DispatcherQueue ??= App.MainWindow?.DispatcherQueue;
 
 				TimeSpan? resolvedDuration = explicitDuration
-					?? ResolveDuration(severity, message, durationPreset, actions is { Count: > 0 });
+					?? ResolveDuration(severity, message, durationPreset, actions is { Length: > 0 });
 
 				GrowlCardAutoClose autoClose = resolvedDuration.HasValue
 					? GrowlCardAutoClose.All
 					: GrowlCardAutoClose.None;
 
 				GrowlHandle?[] handleRef = [null];
-				object? actionContent = actions is { Count: > 0 }
+				object? actionContent = actions is { Length: > 0 }
 					? BuildActionContent(actions, handleRef)
 					: null;
 
@@ -514,7 +514,7 @@ public static class GlobalNotification
 			return btn;
 		}
 
-		if (actions.Count == 1)
+		if (actions.Length == 1)
 			return CreateButton(actions[0]);
 
 		var panel = new StackPanel
