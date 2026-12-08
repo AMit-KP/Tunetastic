@@ -153,13 +153,15 @@ public sealed partial class MainWindow : WindowEx
 		DispatcherQueue.TryEnqueue(ExitApp);
 	}
 
+	private GrowlHandle? _trayMinimizedNotificationHandle;
+
 	/// <summary>
 	/// Hides the main application window to the system tray and displays a notification.
 	/// </summary>
-	public void MinimizeToTray()
+	public async void MinimizeToTray()
 	{
 		this.Hide();
-		GlobalNotification.Info(
+		var handle = await GlobalNotification.InfoAsync(
 			"Minimized to system tray.",
 			subTitle: "System Tray",
 			duration: TimeSpan.FromSeconds(10),
@@ -171,6 +173,16 @@ public sealed partial class MainWindow : WindowEx
 			],
 			invoked: RestoreFromTrayOrTaskbar,
 			closeOnInvoke: true);
+
+		if (this.Visible)
+		{
+			handle?.Close();
+			_trayMinimizedNotificationHandle = null;
+		}
+		else
+		{
+			_trayMinimizedNotificationHandle = handle;
+		}
 	}
 
 	/// <summary>
@@ -181,6 +193,8 @@ public sealed partial class MainWindow : WindowEx
 	/// </remarks>
 	public void RestoreFromTrayOrTaskbar()
 	{
+		_trayMinimizedNotificationHandle?.Close();
+		_trayMinimizedNotificationHandle = null;
 		this.Show();
 		this.Activate();
 		this.BringToFront();
