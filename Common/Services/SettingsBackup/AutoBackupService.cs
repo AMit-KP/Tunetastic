@@ -301,7 +301,14 @@ public static class AutoBackupService
 			EnforceRetentionPolicy(folder, maxBackups);
 
 			if (showNotification)
-				NotifyOnUiThread(isError: false, $"Auto-backup saved ({FormatSize(summary.FileSizeBytes)})\nLocation: {outputPath}");
+			{
+				GlobalNotification.Success(
+					$"Auto-backup saved ({FormatSize(summary.FileSizeBytes)})\nLocation: {outputPath}",
+					subTitle: "Auto-Backup",
+					duration: TimeSpan.FromSeconds(8),
+					key: "auto-backup",
+					actions: [new NotificationAction("Open Folder", () => TrackFileHelper.OpenFolderSelectingFile(outputPath))]);
+			}
 		}
 		catch (OperationCanceledException)
 		{
@@ -310,7 +317,13 @@ public static class AutoBackupService
 		catch (Exception ex)
 		{
 			if (showNotification)
-				NotifyOnUiThread(isError: true, $"Auto-backup failed: {ex.Message}");
+			{
+				GlobalNotification.Error(
+					$"Auto-backup failed: {ex.Message}",
+					subTitle: "Auto-Backup",
+					duration: TimeSpan.FromSeconds(15),
+					key: "auto-backup");
+			}
 		}
 		finally
 		{
@@ -356,21 +369,6 @@ public static class AutoBackupService
 				// Best-effort cleanup; ignore locked files
 			}
 		}
-	}
-
-	private static void NotifyOnUiThread(bool isError, string message)
-	{
-		var dq = App.MainWindow?.DispatcherQueue;
-		if (dq is null)
-			return;
-
-		dq.TryEnqueue(() =>
-		{
-			if (isError)
-				GlobalNotification.Error(message);
-			else
-				GlobalNotification.Success(message);
-		});
 	}
 
 	private static string FormatSize(long bytes) => bytes switch
