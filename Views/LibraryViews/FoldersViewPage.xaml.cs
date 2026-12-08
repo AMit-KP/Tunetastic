@@ -564,7 +564,7 @@ public sealed partial class FoldersViewPage : TileListPageBase
 			if (songs.Count > 0)
 			{
 				await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songs.Select(s => s.Path).ToList());
-				GlobalNotification.Info($"Added {songs.Count} songs from '{folder.Name}' to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
+				GlobalNotification.Success($"Added {songs.Count} songs from '{folder.Name}' to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 			}
 		}
 	}
@@ -619,7 +619,7 @@ public sealed partial class FoldersViewPage : TileListPageBase
 		if (allPaths.Count > 0)
 		{
 			await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(allPaths);
-			GlobalNotification.Info($"Added {allPaths.Count} songs from {selectedFolders.Count} folders to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
+			GlobalNotification.Success($"Added {allPaths.Count} songs from {selectedFolders.Count} folders to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 		}
 	}
 
@@ -699,7 +699,7 @@ public sealed partial class FoldersViewPage : TileListPageBase
 		if (allPaths.Count > 0)
 		{
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, allPaths);
-			GlobalNotification.Info($"Added {allPaths.Count} songs to playlist '{playlist}'.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+			GlobalNotification.Success($"Added {allPaths.Count} songs to playlist '{playlist}'.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -735,7 +735,7 @@ public sealed partial class FoldersViewPage : TileListPageBase
 			if (allPaths.Count > 0)
 			{
 				await DatabaseHelper.Instance.AddSongsToPlaylist(playlistName, allPaths);
-				GlobalNotification.Info($"Added {allPaths.Count} songs to '{playlistName}' playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+				GlobalNotification.Success($"Added {allPaths.Count} songs to '{playlistName}' playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 			}
 		}
 	}

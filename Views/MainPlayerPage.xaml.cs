@@ -488,7 +488,7 @@ public sealed partial class MainPlayerPage : Page
 		if (track != null)
 		{
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, track.Path);
-			GlobalNotification.Info($"{track.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+			GlobalNotification.Success($"{track.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -922,7 +922,7 @@ public sealed partial class MainPlayerPage : Page
 		if (!string.IsNullOrEmpty(lyricsText))
 		{
 			System.Windows.Clipboard.SetText(lyricsText);
-			GlobalNotification.Info("Lyrics copied to clipboard.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(2.5), key: "lyrics-action");
+			GlobalNotification.Success("Lyrics copied to clipboard.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(2.5), key: "lyrics-action");
 		}
 	}
 	private async void EditAppBarButton_Click(object sender, RoutedEventArgs e)

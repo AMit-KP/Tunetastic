@@ -761,13 +761,13 @@ public class MusicPlayer
 				// Take the song off the queue before trying it, so a song that fails isn't picked again.
 				await DatabaseHelper.Instance.ClearFromQueue();
 				bool loaded = await TryLoadSong(queuedPath, play, fadeType);
-				if (!SongQueue) GlobalNotification.Info("Queue started.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
+				if (!SongQueue) GlobalNotification.Success("Queue started.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
 				SongQueue = true;
 				return new AdvanceResult(loaded, queuedPath);
 			}
 			else
 			{
-				if (SongQueue) GlobalNotification.Info("Queue ended.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
+				if (SongQueue) GlobalNotification.Success("Queue ended.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
 				SongQueue = false;
 			}
 

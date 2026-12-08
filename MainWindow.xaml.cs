@@ -141,7 +141,7 @@ public sealed partial class MainWindow : WindowEx
 		GlobalNotification.Info(
 			"Minimized to system tray.",
 			subTitle: "System Tray",
-			duration: TimeSpan.FromSeconds(5),
+			duration: TimeSpan.FromSeconds(10),
 			key: "tray-minimized",
 			actions:
 			[

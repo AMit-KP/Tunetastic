@@ -240,14 +240,14 @@ public sealed partial class FolderDetailPage : SongListPageBase
 			if (songs.Count > 0)
 			{
 				await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songs.Select(s => s.Path).ToList());
-				GlobalNotification.Info($"Added {songs.Count} songs from '{songData.Title}' to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
+				GlobalNotification.Success($"Added {songs.Count} songs from '{songData.Title}' to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 			}
 		}
 		else
 		{
 			List<string> songPaths = new() { songData.Path };
 			await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
-			GlobalNotification.Info($"{songData.Title} added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
+			GlobalNotification.Success($"{songData.Title} added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 		}
 	}
 
@@ -1132,7 +1132,7 @@ public sealed partial class FolderDetailPage : SongListPageBase
 		if (songPaths.Count > 0)
 		{
 			await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
-			GlobalNotification.Info($"{songPaths.Count} songs added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
+			GlobalNotification.Success($"{songPaths.Count} songs added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 		}
 	}
 
@@ -1185,7 +1185,7 @@ public sealed partial class FolderDetailPage : SongListPageBase
 			if (songs.Count > 0)
 			{
 				await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songs.Select(s => s.Path).ToList());
-				GlobalNotification.Info($"{songs.Count} songs added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+				GlobalNotification.Success($"{songs.Count} songs added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 			}
 		}
 		else
@@ -1193,7 +1193,7 @@ public sealed partial class FolderDetailPage : SongListPageBase
 			if ((sender as MenuFlyoutItem)?.DataContext is Song song && !song.IsFolder)
 			{
 				await DatabaseHelper.Instance.AddSongToPlaylist(playlist, song.Path);
-				GlobalNotification.Info($"{song.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+				GlobalNotification.Success($"{song.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 			}
 		}
 	}
@@ -1212,7 +1212,7 @@ public sealed partial class FolderDetailPage : SongListPageBase
 				if (songs.Count > 0)
 				{
 					await DatabaseHelper.Instance.AddSongsToPlaylist(playlistName, songs.Select(s => s.Path).ToList());
-					GlobalNotification.Info($"{songs.Count} songs added to {playlistName} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+					GlobalNotification.Success($"{songs.Count} songs added to {playlistName} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 				}
 			}
 			else
@@ -1220,7 +1220,7 @@ public sealed partial class FolderDetailPage : SongListPageBase
 				if ((sender as MenuFlyoutItem)?.DataContext is Song song && !song.IsFolder)
 				{
 					await DatabaseHelper.Instance.AddSongToPlaylist(playlistName, song.Path);
-					GlobalNotification.Info($"{song.Title} added to {playlistName} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+					GlobalNotification.Success($"{song.Title} added to {playlistName} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 				}
 			}
 		}

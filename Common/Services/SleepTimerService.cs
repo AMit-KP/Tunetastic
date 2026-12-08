@@ -146,7 +146,7 @@ public sealed partial class SleepTimerService : ObservableObject
 		UpdateCountdownDisplay();
 		_timer?.Start();
 
-		GlobalNotification.Info(
+		GlobalNotification.Success(
 			$"Sleep timer set for {FormatTitleBarText(duration)} (ends at {TargetEndTime:t}).",
 			subTitle: "Sleep Timer",
 			duration: TimeSpan.FromSeconds(3),
@@ -189,7 +189,7 @@ public sealed partial class SleepTimerService : ObservableObject
 		}
 		UpdateCountdownDisplay();
 
-		GlobalNotification.Info(
+		GlobalNotification.Success(
 			$"Sleep timer extended ({FormatTitleBarText(RemainingTime)} remaining).",
 			subTitle: "Sleep Timer",
 			duration: TimeSpan.FromSeconds(3),
@@ -211,7 +211,7 @@ public sealed partial class SleepTimerService : ObservableObject
 		TargetEndTime = _endTimeUtc.Value.ToLocalTime();
 		UpdateCountdownDisplay();
 
-		GlobalNotification.Info(
+		GlobalNotification.Success(
 			$"Sleep timer reduced ({FormatTitleBarText(RemainingTime)} remaining).",
 			subTitle: "Sleep Timer",
 			duration: TimeSpan.FromSeconds(3),

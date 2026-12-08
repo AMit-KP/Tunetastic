@@ -518,7 +518,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 		if (playlist != null && song != null)
 		{
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, song.Path);
-			GlobalNotification.Info($"{song.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+			GlobalNotification.Success($"{song.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -531,7 +531,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 		if (playlist != null)
 		{
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songPaths);
-			GlobalNotification.Info($"{songs.Count} songs added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+			GlobalNotification.Success($"{songs.Count} songs added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -568,7 +568,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 		List<string> songPaths = new List<string> { songData?.Path ?? "" };
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"{songData?.Title} added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
+		GlobalNotification.Success($"{songData?.Title} added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -763,7 +763,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"{songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} added to the queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
+		GlobalNotification.Success($"{songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} added to the queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -954,7 +954,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 			MusicPlayer.Instance.LoadPlaylist(songPaths, MusicPlayer.Instance.CurrentSong, MusicPlayer.Instance.IsPlaying, dontReloadCurrent: true);
 		}
 
-		GlobalNotification.Info($"Playlist {PlaylistHeader.Text} sorted.", subTitle: "Playlists", duration: TimeSpan.FromSeconds(3), key: "playlist-sort");
+		GlobalNotification.Success($"Playlist {PlaylistHeader.Text} sorted.", subTitle: "Playlists", duration: TimeSpan.FromSeconds(3), key: "playlist-sort");
 	}
 
 	/// <summary>
@@ -972,7 +972,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 			MusicPlayer.Instance.LoadPlaylist(orderedPaths, MusicPlayer.Instance.CurrentSong, MusicPlayer.Instance.IsPlaying, dontReloadCurrent: true);
 		}
 
-		GlobalNotification.Info("Playlist order saved.", subTitle: PlaylistHeader.Text, duration: TimeSpan.FromSeconds(2.5), key: "playlist-reorder");
+		GlobalNotification.Success("Playlist order saved.", subTitle: PlaylistHeader.Text, duration: TimeSpan.FromSeconds(2.5), key: "playlist-reorder");
 	}
 
 	/// <summary>

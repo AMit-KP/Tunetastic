@@ -512,7 +512,7 @@ public sealed partial class MainPage : Page
 		if (CreateNewPlaylist(name))
 		{
 			await DatabaseHelper.Instance.CreatePlaylist(name);
-			GlobalNotification.Info($"{name} Playlist created.");
+			GlobalNotification.Success($"{name} Playlist created.", subTitle: "Playlists", duration: TimeSpan.FromSeconds(4));
 			outcome = AddPlaylistResult.Created;
 		}
 
