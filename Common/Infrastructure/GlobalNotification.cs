@@ -92,7 +92,7 @@ public static class GlobalNotification
 		GrowlGlobal.LayoutMode = GrowlHostLayoutMode.List;
 		GrowlGlobal.MaxVisiblePerPosition = 5;
 		GrowlGlobal.DefaultShowAnimation = GrowlShowAnimation.Slide;
-		GrowlGlobal.DefaultCloseAnimation = GrowlCloseAnimation.Snap;
+		GrowlGlobal.DefaultCloseAnimation = GrowlCloseAnimation.Slide;
 		GrowlGlobal.DefaultColorStyle = GrowlCardColorStyle.Gradient;
 		GrowlGlobal.DefaultSound = GrowlSound.None;
 	}
@@ -460,7 +460,7 @@ public static class GlobalNotification
 						? GrowlCardSentTimeVisibility.OnHover
 						: GrowlCardSentTimeVisibility.Hidden,
 					ShowAnimation = GrowlShowAnimation.Slide,
-					CloseAnimation = GrowlCloseAnimation.Snap,
+					CloseAnimation = GrowlCloseAnimation.Slide,
 					ShowProgress = showProgress,
 					ProgressType = progressType,
 					Progress = progress,
