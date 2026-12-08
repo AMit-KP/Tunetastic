@@ -49,7 +49,7 @@ public class LibraryScanner
 		_isScanning = true;
 		string type = "";
 		string message = "";
-		List<string> failedFiles = new List<string>();
+		List<string> failedFiles = [];
 
 		_scanTask = Task.Run(async () =>
 		{
@@ -228,7 +228,7 @@ public class LibraryScanner
 			await DatabaseHelper.Instance.WipeFileScanMeta();
 			await RefreshAutoScanResultMessage(0, "No libraries found");
 			TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.Error);
-			return ("Warning", "No libraries found. Please add atleast one library.", new List<string>());
+			return ("Warning", "No libraries found. Please add atleast one library.", []);
 		}
 	}
 

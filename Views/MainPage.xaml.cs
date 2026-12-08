@@ -29,6 +29,14 @@ namespace Tunetastic.Views;
 /// </summary>
 public sealed partial class MainPage : Page
 {
+	[GeneratedRegex(@"^Tunetastic\.Views\.PlaylistViews\.\S+CustomPlaylist$")]
+	private static partial Regex CustomPlaylistTagRegex();
+
+	[GeneratedRegex(@"\s+")]
+	private static partial Regex WhitespaceRegex();
+
+	[GeneratedRegex(@"\\b|\\s\+")]
+	private static partial Regex EscapedWordOrSpaceRegex();
 	public static MainPage? _instance;
 	private bool _isUpdatingSlider = false;
 	private bool _pausedByMute = false;
@@ -397,7 +405,7 @@ public sealed partial class MainPage : Page
 		}
 		if (args.SelectedItemContainer is NavigationViewItem navigationViewItem &&
 			navigationViewItem.Tag?.ToString() is string tag &&
-			Regex.IsMatch(tag, @"^Tunetastic\.Views\.PlaylistViews\.\S+CustomPlaylist$"))
+			CustomPlaylistTagRegex().IsMatch(tag))
 		{
 			if (navigationViewItem.DataContext is DataGroup dataGroup)
 			{
@@ -617,7 +625,7 @@ public sealed partial class MainPage : Page
 	private bool CreateNewPlaylist(string playlistName)
 	{
 		var playlistsGroup = App.Current.NavService?.MenuItems?[2] as NavigationViewItem;
-		var tag = "Tunetastic.Views.PlaylistViews." + Regex.Replace(playlistName, @"\s+", "_") + "CustomPlaylist";
+		var tag = "Tunetastic.Views.PlaylistViews." + WhitespaceRegex().Replace(playlistName, "_") + "CustomPlaylist";
 		if (playlistsGroup != null)
 		{
 			DataGroup dataGroup = new();
@@ -678,7 +686,7 @@ public sealed partial class MainPage : Page
 
 				foreach (var playlistName in playLists)
 				{
-					var tag = "Tunetastic.Views.PlaylistViews." + Regex.Replace(playlistName, @"\s+", "_") + "CustomPlaylist";
+					var tag = "Tunetastic.Views.PlaylistViews." + WhitespaceRegex().Replace(playlistName, "_") + "CustomPlaylist";
 					DataGroup dataGroup = new();
 					dataGroup.UniqueId = tag;
 					dataGroup.Title = playlistName;
@@ -779,7 +787,7 @@ public sealed partial class MainPage : Page
 		{
 			var librariesGroup = App.Current.NavService?.MenuItems?[1] as NavigationViewItem;
 			var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == $"Tunetastic.Views.LibraryViews.{libraryName}ViewPage");
-			if (libraryNavigationItem != null) libraryNavigationItem.Visibility = Visibility.Collapsed;
+			libraryNavigationItem?.Visibility = Visibility.Collapsed;
 			RemovePageFromHistory(libraryName);
 		}
 		catch (Exception)
@@ -804,7 +812,7 @@ public sealed partial class MainPage : Page
 		{
 			var playlistsGroup = App.Current.NavService?.MenuItems?[2] as NavigationViewItem;
 			var playListNavigationItem = playlistsGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == $"Tunetastic.Views.PlaylistViews.{playlistName.Replace(" ", "")}");
-			if (playListNavigationItem != null) playListNavigationItem.Visibility = Visibility.Collapsed;
+			playListNavigationItem?.Visibility = Visibility.Collapsed;
 			RemovePageFromHistory(playlistName);
 		}
 		catch (Exception)
@@ -1691,14 +1699,8 @@ ShowEditSongInfo:
 		if (sender.SelectedItem?.Tag is string tag && Enum.TryParse<SleepTimerInputMode>(tag, out var mode))
 		{
 			_sleepTimerInputMode = mode;
-			if (SleepTimerTimerPanel != null)
-			{
-				SleepTimerTimerPanel.Visibility = mode == SleepTimerInputMode.Timer ? Visibility.Visible : Visibility.Collapsed;
-			}
-			if (SleepTimerClockPanel != null)
-			{
-				SleepTimerClockPanel.Visibility = mode == SleepTimerInputMode.ClockTime ? Visibility.Visible : Visibility.Collapsed;
-			}
+			SleepTimerTimerPanel?.Visibility = mode == SleepTimerInputMode.Timer ? Visibility.Visible : Visibility.Collapsed;
+			SleepTimerClockPanel?.Visibility = mode == SleepTimerInputMode.ClockTime ? Visibility.Visible : Visibility.Collapsed;
 		}
 	}
 
@@ -2317,7 +2319,7 @@ ShowEditSongInfo:
 	private string ToReadable(string regexPattern)
 	{
 		// \bfeat\.?\s+ → "feat."  |  \band\b → "and"  |  \bx\b → "x"
-		var result = Regex.Replace(regexPattern, @"\\b|\\s\+", "").Trim();
+		var result = EscapedWordOrSpaceRegex().Replace(regexPattern, "").Trim();
 		result = result.Replace(@"\.", ".");   // keep the actual dot
 		result = result.Replace(@"?", "");     // remove regex quantifier ?
 		return result;

@@ -747,10 +747,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 		for (int i = 0; i < itemCount; i++)
 		{
 			var container = YearTileView.ContainerFromItem(YearTileView.Items[i]) as ListViewItem;
-			if (container != null)
-			{
-				container.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
-			}
+			container?.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
 		}
 
 		grid.ItemWidth = adjustedItemWidth;

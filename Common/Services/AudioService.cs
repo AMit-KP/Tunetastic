@@ -14,7 +14,7 @@ public class AudioService : IDisposable
 	private volatile MMDevice? _currentDevice;
 	private readonly List<SessionEventHandler> _sessionHandlers = new();
 	private CancellationTokenSource? _sessionWaitCts;
-	private readonly object _sessionsLock = new();
+	private readonly Lock _sessionsLock = new();
 	private volatile bool _suppressAppVolumeEvent = false;
 	private bool _disposed;
 
@@ -397,7 +397,7 @@ public class AudioService : IDisposable
 		catch { /* the device can be gone while it is being torn down */ }
 		finally
 		{
-			DisposeDevices(new List<MMDevice> { device });
+			DisposeDevices([device]);
 		}
 
 		return result;

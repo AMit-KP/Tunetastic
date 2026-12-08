@@ -88,20 +88,18 @@ public class MusicFormatCategoryModel : INotifyPropertyChanged
 	/// <summary>Gets or sets the individual music formats belonging to this category.</summary>
 	public ObservableCollection<MusicFormatModel>? Items { get; set; }
 
-	private bool _categoryEnabled;
-
 	/// <summary>
 	/// Gets or sets the category's master toggle state shown in the header. It is initialized from whether
 	/// every format in <see cref="Items"/> is enabled and updated when the user flips the header switch.
 	/// </summary>
 	public bool CategoryEnabled
 	{
-		get => _categoryEnabled;
+		get;
 		set
 		{
-			if (_categoryEnabled != value)
+			if (field != value)
 			{
-				_categoryEnabled = value;
+				field = value;
 				OnPropertyChanged();
 			}
 		}

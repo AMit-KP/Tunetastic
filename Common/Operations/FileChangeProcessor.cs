@@ -49,7 +49,7 @@ public static class FileChangeProcessor
 
 			case FileChangeType.Deleted:
 				await DatabaseHelper.Instance.DeleteSongFromDB(path);
-				await DatabaseHelper.Instance.DeleteFileScanMeta(new List<string> { path });
+				await DatabaseHelper.Instance.DeleteFileScanMeta([path]);
 				break;
 
 			case FileChangeType.Renamed:
@@ -67,7 +67,7 @@ public static class FileChangeProcessor
 				await DatabaseHelper.Instance.RenameSongPath(path, newPath);
 
 				var updatedMeta = LibraryScanner.BuildFileScanMeta(newPath);
-				await DatabaseHelper.Instance.UpdateFileScanMeta(new List<FileScanMeta> { updatedMeta });
+				await DatabaseHelper.Instance.UpdateFileScanMeta([updatedMeta]);
 				break;
 		}
 	}
@@ -97,8 +97,8 @@ public static class FileChangeProcessor
 		if (ignoreDuplicates && await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album))
 			return;
 
-		await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { song });
-		await DatabaseHelper.Instance.UpdateFileScanMeta(new List<FileScanMeta> { LibraryScanner.BuildFileScanMeta(path) });
+		await DatabaseHelper.Instance.InsertMultipleSongs([song]);
+		await DatabaseHelper.Instance.UpdateFileScanMeta([LibraryScanner.BuildFileScanMeta(path)]);
 	}
 
 	/// <summary>
@@ -139,7 +139,7 @@ public static class FileChangeProcessor
 		song.PlayCount = existingSong?.PlayCount ?? 0;
 		song.DateLastPlayed = existingSong?.DateLastPlayed;
 
-		await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { song });
-		await DatabaseHelper.Instance.UpdateFileScanMeta(new List<FileScanMeta> { LibraryScanner.BuildFileScanMeta(path) });
+		await DatabaseHelper.Instance.InsertMultipleSongs([song]);
+		await DatabaseHelper.Instance.UpdateFileScanMeta([LibraryScanner.BuildFileScanMeta(path)]);
 	}
 }

@@ -200,7 +200,7 @@ public static class ImportExportPlaylist
 		catch (Exception)
 		{
 			GlobalNotification.Error("Failed to import playlist.");
-			return ("", 0, new List<string>());
+			return ("", 0, []);
 		}
 	}
 
@@ -219,7 +219,7 @@ public static class ImportExportPlaylist
 			".pls" => ParsePLS(filePath),
 			".wpl" => ParseWPL(filePath),
 			".zpl" => ParseZPL(filePath),
-			_ => new List<string>()
+			_ => []
 		};
 	}
 

@@ -98,7 +98,8 @@ public static class BackupContainer
 		ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 		ArgumentNullException.ThrowIfNull(payload);
 
-		byte[] msgpackBytes = MessagePackSerializer.Serialize(payload, cancellationToken: cancellationToken);
+		cancellationToken.ThrowIfCancellationRequested();
+		byte[] msgpackBytes = MessagePackSerializer.Serialize(payload);
 		byte[] compressedBytes;
 		using (var compressor = new Compressor(ZstdCompressionLevel))
 		{
@@ -270,7 +271,8 @@ public static class BackupContainer
 
 		try
 		{
-			var payload = MessagePackSerializer.Deserialize<BackupPayload>(msgpackBytes, cancellationToken: cancellationToken);
+			cancellationToken.ThrowIfCancellationRequested();
+			var payload = MessagePackSerializer.Deserialize<BackupPayload>(msgpackBytes);
 			return (header, payload);
 		}
 		catch (Exception ex) when (ex is not OperationCanceledException)

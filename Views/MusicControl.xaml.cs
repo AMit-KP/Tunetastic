@@ -19,8 +19,7 @@ public sealed partial class MusicControl : Page
 
 		_instance = this;
 
-		if (MainPage._instance != null)
-			MainPage._instance.MainPlayerPageOpened += FloatingPlayer;
+		MainPage._instance?.MainPlayerPageOpened += FloatingPlayer;
 		VinylEffectStoryBoard();
 	}
 

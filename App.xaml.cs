@@ -135,7 +135,7 @@ public partial class App : Application
 												  g: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorG)]?.ToString() ?? "0"),
 												  b: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorB)]?.ToString() ?? "0"));
 
-			App.Current.ThemeService.GetMicaSystemBackdrop().TintColor = color;
+			App.Current.ThemeService.GetMicaSystemBackdrop()?.TintColor = color;
 		}
 
 		bool scanAtStartup = bool.Parse(localSettings.Values[nameof(LocalSave.ScanAtStartup)]?.ToString() ?? "false");

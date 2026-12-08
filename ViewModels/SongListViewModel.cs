@@ -10,13 +10,11 @@ namespace Tunetastic.ViewModels;
 public partial class SongListViewModel : ObservableObject
 {
 	/// <summary>The songs the page currently displays, in display order.</summary>
-	public ObservableCollection<Song> Songs { get; } = new();
+	public ObservableCollection<Song> Songs { get; } = [];
 
-#pragma warning disable MVVMTK0045 // Using [ObservableProperty] on fields is not AOT compatible for WinRT
 	/// <summary>Currently selected song in single-select mode.</summary>
 	[ObservableProperty]
-	public Song? selectedSong;
-#pragma warning restore MVVMTK0045 // Using [ObservableProperty] on fields is not AOT compatible for WinRT
+	public partial Song? SelectedSong { get; set; }
 
 	/// <summary>
 	/// Disables shuffle, stores <paramref name="playlistKey"/> as the current playing list and loads

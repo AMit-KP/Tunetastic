@@ -13,10 +13,12 @@ public sealed record WhatsNewNote(string Text, int IndentLevel = 0);
 /// Automatically triggers once after an update and seals fresh installs.
 /// Supports markdown links [text](url), nested bullet indentation, and collapsible previous releases.
 /// </summary>
-public static class WhatsNewService
+public static partial class WhatsNewService
 {
 	private static readonly SemaphoreSlim _dialogLock = new(1, 1);
-	private static readonly Regex MarkdownLinkRegex = new(@"\[(?<text>[^\]]+)\]\((?<url>https?://[^\)]+)\)", RegexOptions.Compiled);
+
+	[GeneratedRegex(@"\[(?<text>[^\]]+)\]\((?<url>https?://[^\)]+)\)")]
+	private static partial Regex MarkdownLinkRegex();
 
 	/// <summary>
 	/// Checks if the app was updated to a newer version and displays the What's New dialog once.
@@ -369,7 +371,7 @@ public static class WhatsNewService
 			Style = (Style)Application.Current.Resources["BodyTextBlockStyle"]
 		};
 
-		var matches = MarkdownLinkRegex.Matches(rawText);
+		var matches = MarkdownLinkRegex().Matches(rawText);
 		if (matches.Count == 0)
 		{
 			textBlock.Text = rawText;

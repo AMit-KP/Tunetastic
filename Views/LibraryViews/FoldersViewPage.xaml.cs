@@ -438,10 +438,7 @@ public sealed partial class FoldersViewPage : TileListPageBase
 		for (int i = 0; i < itemCount; i++)
 		{
 			var container = FolderTileView.ContainerFromItem(FolderTileView.Items[i]) as ListViewItem;
-			if (container != null)
-			{
-				container.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
-			}
+			container?.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
 		}
 
 		grid.ItemWidth = adjustedItemWidth;

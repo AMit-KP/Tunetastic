@@ -30,82 +30,71 @@ public sealed partial class SleepTimerService : ObservableObject
 	/// </summary>
 	public event EventHandler? ExitRequested;
 
-	private SleepTimerService()
-	{
-		_waitForSongEnd = ReadBoolSetting(LocalSave.SleepTimerWaitForSongEnd, false);
-		_closeAppOnEnd = ReadBoolSetting(LocalSave.SleepTimerCloseAppOnEnd, false);
-	}
+	private SleepTimerService() { }
 
-	private bool _isActive;
 	/// <summary>
 	/// Gets whether a sleep timer countdown or end-of-song wait is currently active.
 	/// </summary>
 	public bool IsActive
 	{
-		get => _isActive;
-		private set => SetProperty(ref _isActive, value);
+		get;
+		private set => SetProperty(ref field, value);
 	}
 
-	private bool _isWaitingForSongEnd;
 	/// <summary>
 	/// Gets whether the countdown has finished and the timer is waiting for the current song to end.
 	/// </summary>
 	public bool IsWaitingForSongEnd
 	{
-		get => _isWaitingForSongEnd;
-		private set => SetProperty(ref _isWaitingForSongEnd, value);
+		get;
+		private set => SetProperty(ref field, value);
 	}
 
-	private TimeSpan _remainingTime;
 	/// <summary>
 	/// Gets the remaining time until the sleep timer triggers.
 	/// </summary>
 	public TimeSpan RemainingTime
 	{
-		get => _remainingTime;
-		private set => SetProperty(ref _remainingTime, value);
+		get;
+		private set => SetProperty(ref field, value);
 	}
 
-	private DateTimeOffset? _targetEndTime;
 	/// <summary>
 	/// Gets the local target date and time when the countdown is scheduled to finish, if active.
 	/// </summary>
 	public DateTimeOffset? TargetEndTime
 	{
-		get => _targetEndTime;
-		private set => SetProperty(ref _targetEndTime, value);
+		get;
+		private set => SetProperty(ref field, value);
 	}
 
-	private string _titleBarText = string.Empty;
 	/// <summary>
 	/// Gets the compact unit-based countdown or status text shown on the title bar button (e.g., "5 hours", "10 mins", "10 secs").
 	/// </summary>
 	public string TitleBarText
 	{
-		get => _titleBarText;
-		private set => SetProperty(ref _titleBarText, value);
-	}
+		get;
+		private set => SetProperty(ref field, value);
+	} = string.Empty;
 
-	private string _countdownText = string.Empty;
 	/// <summary>
 	/// Gets the full countdown or status text shown inside the sleep timer flyout (e.g., "5:00:00", "10:00", "00:10").
 	/// </summary>
 	public string CountdownText
 	{
-		get => _countdownText;
-		private set => SetProperty(ref _countdownText, value);
-	}
+		get;
+		private set => SetProperty(ref field, value);
+	} = string.Empty;
 
-	private bool _waitForSongEnd;
 	/// <summary>
 	/// Gets or sets whether the sleep timer waits for the currently playing song to finish after the countdown ends.
 	/// </summary>
 	public bool WaitForSongEnd
 	{
-		get => _waitForSongEnd;
+		get;
 		set
 		{
-			if (SetProperty(ref _waitForSongEnd, value))
+			if (SetProperty(ref field, value))
 			{
 				ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.SleepTimerWaitForSongEnd)] = value;
 				if (!value && IsWaitingForSongEnd)
@@ -115,23 +104,22 @@ public sealed partial class SleepTimerService : ObservableObject
 				}
 			}
 		}
-	}
+	} = ReadBoolSetting(LocalSave.SleepTimerWaitForSongEnd, false);
 
-	private bool _closeAppOnEnd;
 	/// <summary>
 	/// Gets or sets whether the sleep timer completely closes the application instead of pausing playback.
 	/// </summary>
 	public bool CloseAppOnEnd
 	{
-		get => _closeAppOnEnd;
+		get;
 		set
 		{
-			if (SetProperty(ref _closeAppOnEnd, value))
+			if (SetProperty(ref field, value))
 			{
 				ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.SleepTimerCloseAppOnEnd)] = value;
 			}
 		}
-	}
+	} = ReadBoolSetting(LocalSave.SleepTimerCloseAppOnEnd, false);
 
 	/// <summary>
 	/// Starts a countdown sleep timer for the specified duration.

@@ -67,14 +67,14 @@ public class MusicPlayer
 	public long CurTimeTicks
 	{
 		get => _activeBackend?.CurTimeTicks ?? 0;
-		set { if (_activeBackend != null) _activeBackend.CurTimeTicks = value; }
+		set => _activeBackend?.CurTimeTicks = value;
 	}
 
 	/// <summary>Playback volume 0–100.</summary>
 	public int Volume
 	{
 		get => _activeBackend?.Volume ?? 0;
-		set { if (_activeBackend != null) _activeBackend.Volume = value; }
+		set => _activeBackend?.Volume = value;
 	}
 
 	// ── events replacing MediaPlayer.PropertyChanged ─────────
@@ -95,39 +95,37 @@ public class MusicPlayer
 	/// <summary>Fires when the shuffle status changes.</summary>
 	public event EventHandler<ShuffleMode>? ShuffleStatusChanged;
 
-	private string _currentSong = string.Empty;
 	/// <summary>
 	/// Gets or sets the path of the currently playing song.
 	/// </summary>
 	public string CurrentSong
 	{
-		get => _currentSong;
+		get;
 		set
 		{
-			if (_currentSong != value)
+			if (field != value)
 			{
-				_currentSong = value;
-				CurrentSongChanged?.Invoke(this, _currentSong);
+				field = value;
+				CurrentSongChanged?.Invoke(this, field);
 			}
 		}
-	}
+	} = string.Empty;
 
-	private ShuffleMode _shuffleStatus = ShuffleMode.Off;
 	/// <summary>
 	/// Gets or sets the current shuffle mode.
 	/// </summary>
 	public ShuffleMode ShuffleStatus
 	{
-		get => _shuffleStatus;
+		get;
 		set
 		{
-			if (_shuffleStatus != value)
+			if (field != value)
 			{
-				_shuffleStatus = value;
-				ShuffleStatusChanged?.Invoke(this, _shuffleStatus);
+				field = value;
+				ShuffleStatusChanged?.Invoke(this, field);
 			}
 		}
-	}
+	} = ShuffleMode.Off;
 
 	/// <summary>
 	/// Gets or sets the current repeat mode.
@@ -167,13 +165,13 @@ public class MusicPlayer
 		}
 
 		var config = new FlyleafLib.Config();
-		config.Video.Enabled = false;
-		config.Audio.Enabled = true;
-		config.Player.AutoPlay = false;
-		config.Player.ThreadPriority = System.Threading.ThreadPriority.AboveNormal;
-		config.Player.MinBufferDuration = TimeSpan.FromSeconds(6).Ticks;
+		config.Playback.AutoPlay = false;
+		config.Playback.ThreadPriority = System.Threading.ThreadPriority.AboveNormal;
+		config.Playback.MinBufferDuration = TimeSpan.FromSeconds(6).Ticks;
 		config.Demuxer.BufferDuration = TimeSpan.FromSeconds(10).Ticks;
 		FlyleafPlayer = new Player(config);
+		FlyleafPlayer.Video.Enabled = false;
+		FlyleafPlayer.Audio.Enabled = true;
 
 		SMTCSetup();
 
@@ -603,8 +601,7 @@ public class MusicPlayer
 		_activeBackend.Pause();
 		ResetEndedTrackPosition();
 
-		if (SMTC != null)
-			SMTC.PlaybackStatus = Windows.Media.MediaPlaybackStatus.Paused;
+		SMTC?.PlaybackStatus = Windows.Media.MediaPlaybackStatus.Paused;
 
 		PlaybackStateChanged?.Invoke(this, new PlaybackStateChangedArgs(PlaybackState.Paused));
 	}
@@ -838,7 +835,7 @@ public class MusicPlayer
 	}
 
 	private const int MaxSongsToSkip = 10;
-	private readonly object _skipLock = new();
+	private readonly Lock _skipLock = new();
 	private CancellationTokenSource? _skipCts;
 	private volatile int _loadGeneration;
 
