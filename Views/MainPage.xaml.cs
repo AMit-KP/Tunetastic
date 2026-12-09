@@ -733,6 +733,12 @@ public sealed partial class MainPage : Page
 		InitializeCommunityTranslationNavItem();
 		await Task.Delay(1000);
 		NavView.IsPaneOpen = false;
+
+		if (App.PendingExternalActivation is { } pending)
+		{
+			App.PendingExternalActivation = null;
+			await HandleExternalActivationAsync(pending.Action, pending.Paths);
+		}
 	}
 
 	/// <summary>
@@ -2368,5 +2374,211 @@ ShowEditSongInfo:
 	private static async Task LaunchStoreFallbackAsync()
 	{
 		await Windows.System.Launcher.LaunchUriAsync(new Uri("https://apps.microsoft.com/detail/9PCCNQZTD6PX?mode=full"));
+	}
+
+	/// <summary>
+	/// Handles external activations forwarded from File Explorer context menu actions.
+	/// </summary>
+	public async Task HandleExternalActivationAsync(string action, string[] paths)
+	{
+		if (paths.Length == 0 && action != "OPEN")
+			return;
+
+		switch (action)
+		{
+			case "PLAY":
+			{
+				var files = await ResolveAudioFilesAsync(paths);
+				if (files.Count == 0)
+				{
+					GlobalNotification.Warning("No supported audio files found in selection.", subTitle: "Play with Tunetastic");
+					return;
+				}
+				await EnsureSongsImportedAsync(files);
+				MusicPlayer.Instance.LoadPlaylist(files, files[0], play: true);
+				break;
+			}
+			case "QUEUE":
+			{
+				var files = await ResolveAudioFilesAsync(paths);
+				if (files.Count == 0)
+				{
+					GlobalNotification.Warning("No supported audio files found in selection.", subTitle: "Add to Queue");
+					return;
+				}
+				await EnsureSongsImportedAsync(files);
+				await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(files);
+				GlobalNotification.Info($"Added {files.Count} track(s) to queue.", subTitle: "Queue");
+				break;
+			}
+			case "PLAYLIST_PICK":
+			{
+				var files = await ResolveAudioFilesAsync(paths);
+				if (files.Count == 0)
+				{
+					GlobalNotification.Warning("No supported audio files found in selection.", subTitle: "Add to Playlist");
+					return;
+				}
+				await ShowPlaylistPickerAndAddAsync(paths, files);
+				break;
+			}
+			case "ADD_LIBRARY":
+			{
+				await AddFoldersToLibraryAsync(paths);
+				break;
+			}
+		}
+	}
+
+	private static async Task<List<string>> ResolveAudioFilesAsync(string[] paths)
+	{
+		var enabledExtensions = (await LibraryScanner.GetEnabledExtensions())
+			.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+		var result = new List<string>();
+		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+		foreach (var raw in paths)
+		{
+			if (string.IsNullOrWhiteSpace(raw))
+				continue;
+
+			if (File.Exists(raw))
+			{
+				if (enabledExtensions.Contains(Path.GetExtension(raw)) && seen.Add(raw))
+					result.Add(raw);
+			}
+			else if (Directory.Exists(raw))
+			{
+				foreach (var file in Directory.EnumerateFiles(raw, "*.*", SearchOption.AllDirectories))
+				{
+					if (enabledExtensions.Contains(Path.GetExtension(file)) && seen.Add(file))
+						result.Add(file);
+				}
+			}
+		}
+
+		return result;
+	}
+
+	private static async Task EnsureSongsImportedAsync(List<string> filePaths)
+	{
+		var existing = (await DatabaseHelper.Instance.FilterExistingSongs(filePaths))
+			.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+		var toImport = new List<Song>();
+		foreach (var path in filePaths)
+		{
+			if (existing.Contains(path))
+				continue;
+
+			try
+			{
+				var import = await CliMetadataReader.ReadAsync(path);
+				toImport.Add(import.Song);
+			}
+			catch
+			{
+				// Skip unreadable files.
+			}
+		}
+
+		if (toImport.Count > 0)
+			await DatabaseHelper.Instance.InsertMultipleSongs(toImport);
+	}
+
+	private async Task ShowPlaylistPickerAndAddAsync(string[] rawPaths, List<string> resolvedFiles)
+	{
+		var playlists = await DatabaseHelper.Instance.GetAllPlaylistNames();
+
+		var combo = new ComboBox
+		{
+			HorizontalAlignment = HorizontalAlignment.Stretch,
+			PlaceholderText = "Select an existing playlist",
+			ItemsSource = playlists,
+			SelectedIndex = playlists.Count > 0 ? 0 : -1,
+			IsEnabled = playlists.Count > 0
+		};
+
+		var newPlaylistBox = new TextBox
+		{
+			PlaceholderText = "Or enter a new playlist name...",
+			HorizontalAlignment = HorizontalAlignment.Stretch
+		};
+
+		var panel = new StackPanel { Spacing = 12 };
+		panel.Children.Add(new TextBlock
+		{
+			Text = $"Add {resolvedFiles.Count} track(s) to playlist:",
+			TextWrapping = TextWrapping.Wrap
+		});
+		if (playlists.Count > 0)
+			panel.Children.Add(combo);
+		panel.Children.Add(newPlaylistBox);
+
+		var dialog = new ContentDialog
+		{
+			Title = "Add to Playlist",
+			Content = panel,
+			PrimaryButtonText = "Add",
+			CloseButtonText = "Cancel",
+			DefaultButton = ContentDialogButton.Primary,
+			XamlRoot = this.XamlRoot
+		};
+
+		if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+			return;
+
+		string? targetPlaylist = !string.IsNullOrWhiteSpace(newPlaylistBox.Text)
+			? newPlaylistBox.Text.Trim()
+			: combo.SelectedItem as string;
+
+		if (string.IsNullOrWhiteSpace(targetPlaylist))
+		{
+			GlobalNotification.Warning("Please select or enter a playlist name.", subTitle: "Add to Playlist");
+			return;
+		}
+
+		try
+		{
+			var report = await CliPlaylistAdd.AddAsync(
+				targetPlaylist,
+				rawPaths,
+				new CliPlaylistAddOptions { AddExternal = true, CreateIfMissing = true });
+
+			AddPlayLists();
+			GlobalNotification.Success(
+				$"Added {report.AddedCount} track(s) to \"{report.Playlist}\".",
+				subTitle: "Add to Playlist");
+		}
+		catch (Exception ex)
+		{
+			GlobalNotification.Error(ex.Message, subTitle: "Add to Playlist");
+		}
+	}
+
+	private static async Task AddFoldersToLibraryAsync(string[] paths)
+	{
+		var existing = await DatabaseHelper.Instance.GetAllLibraries();
+		int added = 0;
+
+		foreach (var raw in paths)
+		{
+			if (!Directory.Exists(raw))
+				continue;
+
+			string normalized = Path.GetFullPath(raw);
+			bool exists = existing.Any(l => string.Equals(Path.GetFullPath(l.Path), normalized, StringComparison.OrdinalIgnoreCase));
+			if (!exists)
+			{
+				await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Path = normalized });
+				added++;
+			}
+		}
+
+		if (added > 0)
+			await new LibraryScanner().UpdateMetaData();
+		else
+			GlobalNotification.Info("Folder is already in your Tunetastic library.", subTitle: "Library");
 	}
 }

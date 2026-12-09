@@ -226,6 +226,7 @@ public sealed partial class MainWindow : WindowEx
 
 		App.Current.AudioService.Dispose();
 		TaskbarOverlayManager.Shutdown();
+		await Task.WhenAny(ContextMenuManager.SetQueueMenuEnabledAsync(false), Task.Delay(500));
 		this.Close();
 
 		// NOTE: Hard-terminate to avoid a random shutdown crash

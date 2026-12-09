@@ -110,6 +110,12 @@ public static class CliRunner
 			return true;
 		}
 
+		if (string.Equals(args[0], "--add-library", StringComparison.OrdinalIgnoreCase))
+		{
+			Environment.ExitCode = RunAddLibraryHeadless(args.Skip(1).FirstOrDefault());
+			return true;
+		}
+
 		if (!string.Equals(args[0], "playlist", StringComparison.OrdinalIgnoreCase))
 			return false;
 
@@ -247,6 +253,30 @@ public static class CliRunner
 		}
 
 		return report.Failures.Count > 0 ? 1 : 0;
+	}
+
+	private static int RunAddLibraryHeadless(string? folderPath)
+	{
+		if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+			return 2;
+
+		try
+		{
+			string normalized = Path.GetFullPath(folderPath.Trim('"'));
+			DatabaseHelper.Instance.InitializeDatabase().GetAwaiter().GetResult();
+
+			var existing = DatabaseHelper.Instance.GetAllLibraries().GetAwaiter().GetResult();
+			bool alreadyAdded = existing.Any(l => string.Equals(Path.GetFullPath(l.Path), normalized, StringComparison.OrdinalIgnoreCase));
+			if (!alreadyAdded)
+				DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Path = normalized }).GetAwaiter().GetResult();
+
+			new LibraryScanner().UpdateMetaData().GetAwaiter().GetResult();
+			return 0;
+		}
+		catch
+		{
+			return 1;
+		}
 	}
 
 	private static int UsageError(string message)

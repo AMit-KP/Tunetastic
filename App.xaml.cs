@@ -47,6 +47,11 @@ public partial class App : Application
 	public static SystemTrayIcon? TrayIcon { get; set; }
 
 	/// <summary>
+	/// Gets or sets a pending external activation (from File Explorer context menu) on cold start.
+	/// </summary>
+	public static (string Action, string[] Paths)? PendingExternalActivation { get; set; }
+
+	/// <summary>
 	/// Gets the audio service for media playback control.
 	/// </summary>
 	public AudioService AudioService { get; private set; } = null!;
@@ -192,11 +197,22 @@ public partial class App : Application
 					using var reader = new StreamReader(server);
 					var message = await reader.ReadLineAsync().ConfigureAwait(false);
 
-					if (message == "PING" && MainWindow is not null)
+					if (!string.IsNullOrWhiteSpace(message) && MainWindow is not null)
 					{
+						var parts = message.Split('|', StringSplitOptions.RemoveEmptyEntries);
+						string action = parts.Length > 0 ? parts[0] : "PING";
+						string[] paths = parts.Length > 1 ? parts.Skip(1).ToArray() : [];
+
 						MainWindow.DispatcherQueue.TryEnqueue(() =>
 						{
 							MainWindow.Restore();
+							if (action != "PING" && action != "OPEN")
+							{
+								if (Views.MainPage._instance is not null)
+									_ = Views.MainPage._instance.HandleExternalActivationAsync(action, paths);
+								else
+									PendingExternalActivation = (action, paths);
+							}
 						});
 					}
 				}
@@ -215,22 +231,7 @@ public partial class App : Application
 	/// </summary>
 	private async void InitializeApp()
 	{
-		ContextMenuItem menu = new ContextMenuItem
-		{
-			Title = "Open Tunetastic Here",
-			Param = @"""{path}""",
-			AcceptFileFlag = (int)FileMatchFlagEnum.All,
-			AcceptDirectoryFlag = (int)(DirectoryMatchFlagEnum.Directory | DirectoryMatchFlagEnum.Background | DirectoryMatchFlagEnum.Desktop),
-			AcceptMultipleFilesFlag = (int)FilesMatchFlagEnum.Each,
-			Index = 0,
-			Enabled = true,
-			Icon = ProcessInfoHelper.GetFileVersionInfo().FileName,
-			Exe = "Tunetastic.exe"
-		};
-
-		var menuFolder = await ContextMenuService.CreateDefualtMenusFolderAsync();
-		ContextMenuService menuService = new ContextMenuService(menuFolder);
-		await menuService.SaveAsync(menu);
+		await ContextMenuManager.InitializeAsync();
 		_ = Task.Run(CoverArtHelper.CleanOrphanedThumbnailFolders);
 	}
 }
