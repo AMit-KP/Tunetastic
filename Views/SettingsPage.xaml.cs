@@ -1090,6 +1090,7 @@ public sealed partial class SettingsPage : Page
 		{
 			var style = selectedItem.Tag?.ToString() ?? "FullColor";
 			TrayIconService.SetStyle(style);
+			ContextMenuManager.UpdateParentIcon();
 		}
 	}
 

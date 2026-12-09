@@ -22,23 +22,20 @@ public static class ContextMenuManager
 		{
 			var menuFolder = await ContextMenuService.CreateDefualtMenusFolderAsync();
 			var menuService = new ContextMenuService(menuFolder);
+			menuService.ClearCache();
+			Windows.Storage.ApplicationData.Current.LocalSettings.DeleteContainer("menus");
 			menuService.SetCustomMenuName(SubmenuTitle);
+			UpdateParentIcon();
 
-			string lightAppIcon = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon_Light.ico");
-			string darkAppIcon = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon_Dark.ico");
-			if (!File.Exists(lightAppIcon))
-				lightAppIcon = ProcessInfoHelper.GetFileVersionInfo().FileName ?? string.Empty;
-			if (!File.Exists(darkAppIcon))
-				darkAppIcon = lightAppIcon;
+			// Keep custom_commands strictly for *.json files; remove any leftover icons subfolder inside it.
+			string legacyIconsDir = Path.Combine(menuFolder.Path, "icons");
+			if (Directory.Exists(legacyIconsDir))
+				Directory.Delete(legacyIconsDir, recursive: true);
 
-			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-			localSettings.Values["Custom_Menu_Light_Icon"] = lightAppIcon;
-			localSettings.Values["Custom_Menu_Dark_Icon"] = darkAppIcon;
+			foreach (var file in Directory.GetFiles(menuFolder.Path, "*.json*"))
+				File.Delete(file);
 
-			foreach (var jsonFile in Directory.GetFiles(menuFolder.Path, "*.json"))
-				File.Delete(jsonFile);
-
-			string iconsDir = Path.Combine(menuFolder.Path, "icons");
+			string iconsDir = Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "ContextMenuIcons");
 			Directory.CreateDirectory(iconsDir);
 
 			var (openLight, openDark) = EnsureGlyphIcons(iconsDir, "open", "\uE8A7");
@@ -133,13 +130,50 @@ public static class ContextMenuManager
 			{
 				await menuService.SaveAsync(item);
 			}
-
-			await menuService.BuildToCacheAsync();
 		}
 		catch
 		{
 			// Non-fatal: context menu registration should never block app startup.
 		}
+	}
+
+	/// <summary>
+	/// Updates the parent "Tunetastic" Explorer submenu icon from <see cref="LocalSave.SystemTrayIconStyle"/>.
+	/// </summary>
+	public static void UpdateParentIcon()
+	{
+		try
+		{
+			var (lightThemeIcon, darkThemeIcon) = GetContextMenuIcons();
+			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+			localSettings.Values["Custom_Menu_Light_Icon"] = lightThemeIcon;
+			localSettings.Values["Custom_Menu_Dark_Icon"] = darkThemeIcon;
+		}
+		catch
+		{
+			// Non-fatal.
+		}
+	}
+
+	private static (string LightThemeIcon, string DarkThemeIcon) GetContextMenuIcons()
+	{
+		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		var style = localSettings.Values[nameof(LocalSave.SystemTrayIconStyle)]?.ToString() ?? "MonochromeAuto";
+
+		var fullColorIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon_Full.ico");
+		var defaultIconPath = File.Exists(fullColorIconPath)
+			? fullColorIconPath
+			: Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+		var lightIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon_Light.ico");
+		var darkIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon_Dark.ico");
+
+		return style switch
+		{
+			"Dark" => (File.Exists(darkIconPath) ? darkIconPath : defaultIconPath, File.Exists(darkIconPath) ? darkIconPath : defaultIconPath),
+			"Light" => (File.Exists(lightIconPath) ? lightIconPath : defaultIconPath, File.Exists(lightIconPath) ? lightIconPath : defaultIconPath),
+			"MonochromeAuto" => (File.Exists(darkIconPath) ? darkIconPath : defaultIconPath, File.Exists(lightIconPath) ? lightIconPath : defaultIconPath),
+			_ => (defaultIconPath, defaultIconPath)
+		};
 	}
 
 	/// <summary>
@@ -155,9 +189,7 @@ public static class ContextMenuManager
 			var queueItem = menus?.FirstOrDefault(m => string.Equals(m.Title, QueueMenuTitle, StringComparison.Ordinal));
 			if (queueItem is not null && queueItem.Enabled != enabled)
 			{
-				queueItem.Enabled = enabled;
-				await menuService.SaveAsync(queueItem);
-				await menuService.BuildToCacheAsync();
+				await menuService.EnableAsync(queueItem, enabled);
 			}
 		}
 		catch

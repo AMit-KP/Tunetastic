@@ -518,8 +518,8 @@
 				              Toggled="MinimizeToTray_OnToggled" />
 			</dev:SettingsCard>
 
-			<dev:SettingsCard Description="Choose the style of the system tray icon."
-			                  Header="System tray icon style">
+			<dev:SettingsCard Description="Choose the icon style used for the system tray and File Explorer context menu."
+			                  Header="Tray &amp; context menu icon style">
 				<ComboBox x:Name="SystemTrayIconStyle">
 					<ComboBoxItem Content="Full color"
 					              Tag="FullColor" />
