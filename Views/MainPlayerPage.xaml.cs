@@ -426,6 +426,7 @@ public sealed partial class MainPlayerPage : Page
 		if (!alreadyAdded)
 		{
 			await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Path = normalized });
+			Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = true;
 			GlobalNotification.Attention(
 				"Folder added to library. Run a Full Scan to include its tracks.",
 				subTitle: "Library Scan Required",

@@ -737,7 +737,6 @@ public sealed partial class MainPage : Page
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		if (localSettings.Values.TryGetValue("PendingNewLibraryScanPrompt", out var pendingPrompt) && pendingPrompt is true)
 		{
-			localSettings.Values.Remove("PendingNewLibraryScanPrompt");
 			ShowNewLibraryScanNotification();
 		}
 
@@ -2517,6 +2516,7 @@ ShowEditSongInfo:
 
 		if (added > 0)
 		{
+			Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = true;
 			ShowNewLibraryScanNotification(added == 1
 				? "New library folder added. Run a Full Scan to include its tracks."
 				: $"{added} new library folders added. Run a Full Scan to include their tracks.");
