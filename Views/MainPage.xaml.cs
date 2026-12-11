@@ -2411,17 +2411,6 @@ ShowEditSongInfo:
 				GlobalNotification.Info($"Added {files.Count} track(s) to queue.", subTitle: "Queue");
 				break;
 			}
-			case "PLAYLIST_PICK":
-			{
-				var files = await ResolveAudioFilesAsync(paths);
-				if (files.Count == 0)
-				{
-					GlobalNotification.Warning("No supported audio files found in selection.", subTitle: "Add to Playlist");
-					return;
-				}
-				await ShowPlaylistPickerAndAddAsync(paths, files);
-				break;
-			}
 			case "ADD_LIBRARY":
 			{
 				await AddFoldersToLibraryAsync(paths);
@@ -2485,76 +2474,6 @@ ShowEditSongInfo:
 
 		if (toImport.Count > 0)
 			await DatabaseHelper.Instance.InsertMultipleSongs(toImport);
-	}
-
-	private async Task ShowPlaylistPickerAndAddAsync(string[] rawPaths, List<string> resolvedFiles)
-	{
-		var playlists = await DatabaseHelper.Instance.GetAllPlaylistNames();
-
-		var combo = new ComboBox
-		{
-			HorizontalAlignment = HorizontalAlignment.Stretch,
-			PlaceholderText = "Select an existing playlist",
-			ItemsSource = playlists,
-			SelectedIndex = playlists.Count > 0 ? 0 : -1,
-			IsEnabled = playlists.Count > 0
-		};
-
-		var newPlaylistBox = new TextBox
-		{
-			PlaceholderText = "Or enter a new playlist name...",
-			HorizontalAlignment = HorizontalAlignment.Stretch
-		};
-
-		var panel = new StackPanel { Spacing = 12 };
-		panel.Children.Add(new TextBlock
-		{
-			Text = $"Add {resolvedFiles.Count} track(s) to playlist:",
-			TextWrapping = TextWrapping.Wrap
-		});
-		if (playlists.Count > 0)
-			panel.Children.Add(combo);
-		panel.Children.Add(newPlaylistBox);
-
-		var dialog = new ContentDialog
-		{
-			Title = "Add to Playlist",
-			Content = panel,
-			PrimaryButtonText = "Add",
-			CloseButtonText = "Cancel",
-			DefaultButton = ContentDialogButton.Primary,
-			XamlRoot = this.XamlRoot
-		};
-
-		if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-			return;
-
-		string? targetPlaylist = !string.IsNullOrWhiteSpace(newPlaylistBox.Text)
-			? newPlaylistBox.Text.Trim()
-			: combo.SelectedItem as string;
-
-		if (string.IsNullOrWhiteSpace(targetPlaylist))
-		{
-			GlobalNotification.Warning("Please select or enter a playlist name.", subTitle: "Add to Playlist");
-			return;
-		}
-
-		try
-		{
-			var report = await CliPlaylistAdd.AddAsync(
-				targetPlaylist,
-				rawPaths,
-				new CliPlaylistAddOptions { AddExternal = true, CreateIfMissing = true });
-
-			AddPlayLists();
-			GlobalNotification.Success(
-				$"Added {report.AddedCount} track(s) to \"{report.Playlist}\".",
-				subTitle: "Add to Playlist");
-		}
-		catch (Exception ex)
-		{
-			GlobalNotification.Error(ex.Message, subTitle: "Add to Playlist");
-		}
 	}
 
 	private static async Task AddFoldersToLibraryAsync(string[] paths)

@@ -25,6 +25,12 @@ public static class Startup
 	{
 		bool isContextMenuAddLibrary = args.Length >= 2 && string.Equals(args[0], "--add-library", StringComparison.OrdinalIgnoreCase);
 
+		if (TryParseContextMenuArgs(args, out string preCheckAction, out string[] preCheckPaths) && preCheckAction == "PLAYLIST_PICK")
+		{
+			PlaylistPickerPopup.Run(preCheckPaths);
+			return;
+		}
+
 		if (!isContextMenuAddLibrary && CliRunner.TryRun(args))
 			return;
 

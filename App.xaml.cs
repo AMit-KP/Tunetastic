@@ -205,6 +205,12 @@ public partial class App : Application
 
 						MainWindow.DispatcherQueue.TryEnqueue(() =>
 						{
+							if (action == "REFRESH_PLAYLISTS")
+							{
+								Views.MainPage._instance?.AddPlayLists();
+								return;
+							}
+
 							MainWindow.Restore();
 							if (action != "PING" && action != "OPEN")
 							{
