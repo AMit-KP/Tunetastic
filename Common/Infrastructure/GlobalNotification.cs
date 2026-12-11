@@ -36,6 +36,7 @@ public sealed record NotificationAction(
 public static class GlobalNotification
 {
 	private static DispatcherQueue? _dispatcherQueue;
+	private static readonly Dictionary<string, GrowlHandle> _activeHandlesByKey = new(StringComparer.Ordinal);
 	private static readonly string VersionSuffix = ResolveThreePartVersion();
 
 	private static string ResolveThreePartVersion()
@@ -479,6 +480,8 @@ public static class GlobalNotification
 
 				var handle = Growl.Show(options);
 				handleRef[0] = handle;
+				if (!string.IsNullOrEmpty(key) && handle is not null)
+					_activeHandlesByKey[key] = handle;
 
 				await Task.Delay(20);
 				MainWindow._instance?.BringToFront();
@@ -529,6 +532,23 @@ public static class GlobalNotification
 		foreach (var action in actions)
 			panel.Children.Add(CreateButton(action));
 		return panel;
+	}
+
+	/// <summary>
+	/// Closes an active notification previously shown with <paramref name="key"/>, if still open.
+	/// </summary>
+	public static void Dismiss(string key)
+	{
+		if (string.IsNullOrEmpty(key)) return;
+		RunOnUIThread(() =>
+		{
+			if (_activeHandlesByKey.TryGetValue(key, out var handle))
+			{
+				_activeHandlesByKey.Remove(key);
+				if (!handle.IsClosed)
+					handle.Close();
+			}
+		});
 	}
 
 	private static void RunOnUIThread(Action action)

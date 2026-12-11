@@ -52,6 +52,7 @@ public class LibraryScanner
 		if (IsScanning) return;
 
 		_isScanning = true;
+		GlobalNotification.Dismiss("full-scan-needed");
 		string type = "";
 		string message = "";
 		List<string> failedFiles = [];
