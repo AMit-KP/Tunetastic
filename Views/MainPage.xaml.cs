@@ -2401,7 +2401,7 @@ ShowEditSongInfo:
 					GlobalNotification.Warning("No supported audio files found in selection.", subTitle: "Play with Tunetastic");
 					return;
 				}
-				await EnsureSongsImportedAsync(files);
+				await EnsureExternalSongsSavedAsync(files, forPlaySession: true);
 				Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = "ExternalSelection";
 				MusicPlayer.Instance.LoadPlaylist(files, files[0], play: true);
 				break;
@@ -2414,8 +2414,17 @@ ShowEditSongInfo:
 					GlobalNotification.Warning("No supported audio files found in selection.", subTitle: "Add to Queue");
 					return;
 				}
-				await EnsureSongsImportedAsync(files);
-				await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(files);
+				var existingInDb = (await DatabaseHelper.Instance.FilterExistingSongs(files))
+					.ToHashSet(StringComparer.OrdinalIgnoreCase);
+				var externalFiles = files.Where(f => !existingInDb.Contains(f)).ToList();
+				var internalFiles = files.Where(f => existingInDb.Contains(f)).ToList();
+
+				await EnsureExternalSongsSavedAsync(externalFiles, forPlaySession: false);
+				if (internalFiles.Count > 0)
+					await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(internalFiles, isExternal: false);
+				if (externalFiles.Count > 0)
+					await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(externalFiles, isExternal: true);
+
 				GlobalNotification.Info($"Added {files.Count} track(s) to queue.", subTitle: "Queue");
 				break;
 			}
@@ -2458,8 +2467,11 @@ ShowEditSongInfo:
 		return result;
 	}
 
-	private static async Task EnsureSongsImportedAsync(List<string> filePaths)
+	private static async Task EnsureExternalSongsSavedAsync(List<string> filePaths, bool forPlaySession)
 	{
+		if (filePaths.Count == 0)
+			return;
+
 		var existing = (await DatabaseHelper.Instance.FilterExistingSongs(filePaths))
 			.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -2481,7 +2493,7 @@ ShowEditSongInfo:
 		}
 
 		if (toImport.Count > 0)
-			DatabaseHelper.Instance.RegisterExternalSongs(toImport);
+			await DatabaseHelper.Instance.UpsertExternalSongsAsync(toImport, forPlaySession);
 	}
 
 	private static async Task AddFoldersToLibraryAsync(string[] paths)

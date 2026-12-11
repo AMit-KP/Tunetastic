@@ -1,5 +1,4 @@
-﻿using System.Collections.Concurrent;
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using SQLite;
 using Tunetastic.Common.Services.SettingsBackup;
 
@@ -28,7 +27,6 @@ public partial class DatabaseHelper
 	private static partial Regex FourDigitYearRegex();
 	private static DatabaseHelper _instance = null!;
 	private SQLiteAsyncConnection _database = null!;
-	private readonly ConcurrentDictionary<string, Song> _externalSongs = new(StringComparer.OrdinalIgnoreCase);
 
 	private DatabaseHelper() { }
 
@@ -282,10 +280,55 @@ public partial class DatabaseHelper
 									   Id INTEGER PRIMARY KEY AUTOINCREMENT,
 									   Path TEXT NOT NULL,
 									   Position INTEGER,
-									   FOREIGN KEY (Path) REFERENCES Songs(Path) ON DELETE CASCADE)");
+									   IsExternal INTEGER NOT NULL DEFAULT 0)");
+
+		var queueTableSql = await _database.ExecuteScalarAsync<string>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'QueuedPlayingList'");
+		if (!string.IsNullOrEmpty(queueTableSql) && queueTableSql.Contains("FOREIGN KEY", StringComparison.OrdinalIgnoreCase))
+		{
+			await _database.ExecuteAsync("PRAGMA foreign_keys = OFF");
+			await _database.ExecuteAsync(@"CREATE TABLE QueuedPlayingList_new (
+										   Id INTEGER PRIMARY KEY AUTOINCREMENT,
+										   Path TEXT NOT NULL,
+										   Position INTEGER,
+										   IsExternal INTEGER NOT NULL DEFAULT 0)");
+			await _database.ExecuteAsync(@"INSERT INTO QueuedPlayingList_new (Id, Path, Position, IsExternal)
+										   SELECT Id, Path, Position, 0 FROM QueuedPlayingList");
+			await _database.ExecuteAsync("DROP TABLE QueuedPlayingList");
+			await _database.ExecuteAsync("ALTER TABLE QueuedPlayingList_new RENAME TO QueuedPlayingList");
+			await _database.ExecuteAsync("PRAGMA foreign_keys = ON");
+		}
+		else
+		{
+			await AddColumnIfMissing("QueuedPlayingList", "IsExternal", "INTEGER NOT NULL DEFAULT 0");
+		}
 
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_QueuedPlayingList_Path_Position ON QueuedPlayingList(Path, Position)");
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_QueuedPlayingList_Position ON QueuedPlayingList(Position)");
+
+		await _database.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS ExternalSongs (
+									   Id INTEGER PRIMARY KEY AUTOINCREMENT,
+									   Path TEXT UNIQUE,
+									   Title TEXT,
+									   Artists TEXT,
+									   Album TEXT,
+									   Genre TEXT,
+									   Year TEXT,
+									   PlayCount INTEGER,
+									   Cover TEXT,
+									   Duration REAL,
+									   DateAdded DATETIME,
+									   DateLastPlayed DATETIME DEFAULT NULL,
+									   Extension TEXT,
+									   AudioBitrate TEXT DEFAULT NULL,
+									   AudioChannels TEXT DEFAULT NULL,
+									   AudioSampleRate TEXT DEFAULT NULL,
+									   AudioCodecDescription TEXT DEFAULT NULL,
+									   FileSize TEXT,
+									   Lyrics TEXT DEFAULT NULL,
+									   PlayerType TEXT NOT NULL DEFAULT 'Flyleaf',
+									   Track INTEGER,
+									   InPlaySession INTEGER NOT NULL DEFAULT 0,
+									   PlayOrder INTEGER NOT NULL DEFAULT 0)");
 
 		await _database.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS Artists (
 									   Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -869,32 +912,121 @@ public partial class DatabaseHelper
 	/// <see cref="Song"/> object if found, or null if no match is found or an error occurs.
 	/// </returns>
 	/// <summary>
-	/// Registers unindexed external tracks in memory so they can be played or queued without
-	/// appearing in library views.
+	/// Persists unindexed external tracks into the <c>ExternalSongs</c> table so they can be
+	/// played, repeated, or queued across restarts without appearing in library views.
 	/// </summary>
-	public void RegisterExternalSongs(IEnumerable<Song> songs)
+	public async Task UpsertExternalSongsAsync(IEnumerable<Song> songs, bool forPlaySession)
 	{
-		foreach (var song in songs)
+		var songList = songs.Where(s => !string.IsNullOrEmpty(s.Path)).ToList();
+		if (songList.Count == 0)
+			return;
+
+		await _database.RunInTransactionAsync(conn =>
 		{
-			if (!string.IsNullOrEmpty(song.Path))
-				_externalSongs[song.Path] = song;
+			if (forPlaySession)
+			{
+				conn.Execute("UPDATE ExternalSongs SET InPlaySession = 0");
+				conn.Execute("DELETE FROM ExternalSongs WHERE Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
+			}
+
+			int order = 0;
+			foreach (var song in songList)
+			{
+				int inSession = forPlaySession ? 1 : 0;
+				int playOrder = forPlaySession ? order++ : 0;
+				conn.Execute(@"INSERT INTO ExternalSongs
+							   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioSampleRate, AudioCodecDescription, FileSize, Lyrics, PlayerType, Track, InPlaySession, PlayOrder)
+							   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+							   ON CONFLICT(Path) DO UPDATE SET
+							   Title = excluded.Title,
+							   Artists = excluded.Artists,
+							   Album = excluded.Album,
+							   Genre = excluded.Genre,
+							   Year = excluded.Year,
+							   Cover = excluded.Cover,
+							   Duration = excluded.Duration,
+							   Extension = excluded.Extension,
+							   AudioBitrate = excluded.AudioBitrate,
+							   AudioChannels = excluded.AudioChannels,
+							   AudioSampleRate = excluded.AudioSampleRate,
+							   AudioCodecDescription = excluded.AudioCodecDescription,
+							   FileSize = excluded.FileSize,
+							   Lyrics = excluded.Lyrics,
+							   PlayerType = excluded.PlayerType,
+							   Track = excluded.Track,
+							   InPlaySession = CASE WHEN excluded.InPlaySession = 1 THEN 1 ELSE ExternalSongs.InPlaySession END,
+							   PlayOrder = CASE WHEN excluded.InPlaySession = 1 THEN excluded.PlayOrder ELSE ExternalSongs.PlayOrder END;",
+							   song.Path, song.Title, song.Artists, song.Album, song.Genre, song.Year,
+							   0, song.Cover, song.Duration, song.DateAdded, song.DateLastPlayed,
+							   song.Extension, song.AudioBitrate, song.AudioChannels, song.AudioSampleRate, song.AudioCodecDescription,
+							   song.FileSize, song.Lyrics, song.PlayerType, song.Track, inSession, playOrder);
+			}
+		});
+	}
+
+	/// <summary>
+	/// Returns true when <paramref name="path"/> exists in <c>ExternalSongs</c> and not in <c>Songs</c>.
+	/// </summary>
+	public async Task<bool> IsExternalSongAsync(string? path)
+	{
+		if (string.IsNullOrEmpty(path))
+			return false;
+		try
+		{
+			var inSongs = await _database.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Songs WHERE Path = ?", path);
+			if (inSongs > 0)
+				return false;
+			var inExternal = await _database.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM ExternalSongs WHERE Path = ?", path);
+			return inExternal > 0;
+		}
+		catch
+		{
+			return false;
 		}
 	}
 
 	/// <summary>
-	/// Returns true when <paramref name="path"/> is currently tracked only as an in-memory external song.
+	/// Returns external tracks from the active Explorer play session in play order.
 	/// </summary>
-	public bool IsExternalSong(string? path)
-		=> !string.IsNullOrEmpty(path) && _externalSongs.ContainsKey(path);
+	public async Task<List<Song>> GetExternalPlaySessionSongs()
+	{
+		try
+		{
+			return await _database.QueryAsync<Song>("SELECT * FROM ExternalSongs WHERE InPlaySession = 1 ORDER BY PlayOrder ASC");
+		}
+		catch
+		{
+			return new List<Song>();
+		}
+	}
 
 	/// <summary>
-	/// Persists an external song into the <c>Songs</c> table (used when adding it to a playlist)
-	/// and removes its external-only marker.
+	/// Clears external play-session tracks when switching to a library/playlist or running a full scan,
+	/// preserving any external tracks still waiting in <c>QueuedPlayingList</c> until played once.
+	/// </summary>
+	public async Task ClearExternalSongsAsync(bool includePlaySession = true)
+	{
+		try
+		{
+			if (includePlaySession)
+				await _database.ExecuteAsync("UPDATE ExternalSongs SET InPlaySession = 0");
+			await _database.ExecuteAsync("DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
+		}
+		catch
+		{
+			// Ignore if table not yet created.
+		}
+	}
+
+	/// <summary>
+	/// Promotes an external song into <c>Songs</c> (used when adding it to a playlist)
+	/// and clears its <c>ExternalSongs</c> / external queue markers.
 	/// </summary>
 	public async Task PromoteExternalSongToDatabaseAsync(Song song)
 	{
 		await InsertMultipleSongs(new List<Song> { song });
-		_externalSongs.TryRemove(song.Path, out _);
+		await _database.ExecuteAsync("DELETE FROM ExternalSongs WHERE Path = ?", song.Path);
+		await _database.ExecuteAsync("UPDATE QueuedPlayingList SET IsExternal = 0 WHERE Path = ?", song.Path);
 	}
 
 	public async Task<Song?> GetSongByPath(string path)
@@ -904,11 +1036,12 @@ public partial class DatabaseHelper
 			var result = await _database.QueryAsync<Song>("SELECT * FROM Songs WHERE Path = ?", path);
 			if (result.Count > 0)
 				return result[0];
-			return _externalSongs.TryGetValue(path, out var external) ? external : null;
+			var external = await _database.QueryAsync<Song>("SELECT * FROM ExternalSongs WHERE Path = ?", path);
+			return external.Count > 0 ? external[0] : null;
 		}
 		catch (Exception)
 		{
-			return _externalSongs.TryGetValue(path, out var external) ? external : null;
+			return null;
 		}
 	}
 
@@ -944,7 +1077,8 @@ public partial class DatabaseHelper
 				var result = await _database.QueryAsync<Song>("SELECT * FROM Songs WHERE Path = ? COLLATE NOCASE", path);
 				if (result.Count > 0)
 					return result[0];
-				return _externalSongs.TryGetValue(path, out var external) ? external : null;
+				var external = await _database.QueryAsync<Song>("SELECT * FROM ExternalSongs WHERE Path = ? COLLATE NOCASE", path);
+				return external.Count > 0 ? external[0] : null;
 			}
 			catch (SQLiteException ex) when (ex.Result == SQLite3.Result.Busy || ex.Result == SQLite3.Result.Locked)
 			{
@@ -980,11 +1114,12 @@ public partial class DatabaseHelper
 				"SELECT PlayerType FROM Songs WHERE Path = ?", path);
 			if (!string.IsNullOrEmpty(playerType))
 				return playerType;
-			return _externalSongs.TryGetValue(path, out var external) ? external.PlayerType : null;
+			return await _database.ExecuteScalarAsync<string>(
+				"SELECT PlayerType FROM ExternalSongs WHERE Path = ?", path);
 		}
 		catch (Exception)
 		{
-			return _externalSongs.TryGetValue(path, out var external) ? external.PlayerType : null;
+			return null;
 		}
 	}
 
@@ -1369,9 +1504,10 @@ public partial class DatabaseHelper
 	/// <returns>
 	/// A task that represents the asynchronous operation of adding the provided songs to the queue.
 	/// </returns>
-	public async Task AddSongsToQueuedPlayingList(List<string> songPaths)
+	public async Task AddSongsToQueuedPlayingList(List<string> songPaths, bool isExternal = false)
 	{
 		int basePosition = await GetNextQueuePosition();
+		int externalFlag = isExternal ? 1 : 0;
 
 		await _database.RunInTransactionAsync(conn =>
 		{
@@ -1386,7 +1522,7 @@ public partial class DatabaseHelper
 					if (exists > 0) continue;
 				}
 
-				conn.Execute(@"INSERT INTO QueuedPlayingList (Path, Position) VALUES (?, ?)", songPath, position++);
+				conn.Execute(@"INSERT INTO QueuedPlayingList (Path, Position, IsExternal) VALUES (?, ?, ?)", songPath, position++, externalFlag);
 			}
 		});
 		MusicControl._instance?.ViewModel.CurrentSongInfoForUpdateOverlay();
@@ -1407,23 +1543,34 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task<List<Song>> GetQueuedPlayingList()
 	{
-		var queuedPaths = await _database.QueryScalarsAsync<string>("SELECT Path FROM QueuedPlayingList ORDER BY Position ASC");
-		if (queuedPaths.Count == 0)
+		var queuedRows = await _database.QueryAsync<(string Path, int IsExternal)>("SELECT Path, IsExternal FROM QueuedPlayingList ORDER BY Position ASC");
+		if (queuedRows.Count == 0)
 			return new List<Song>();
 
 		var dbSongs = await _database.QueryAsync<Song>(@"SELECT S.* FROM Songs S
 												  JOIN QueuedPlayingList Q ON S.Path = Q.Path");
-		var byPath = new Dictionary<string, Song>(StringComparer.OrdinalIgnoreCase);
-		foreach (var song in dbSongs)
-			byPath[song.Path] = song;
+		var extSongs = await _database.QueryAsync<Song>(@"SELECT E.* FROM ExternalSongs E
+												   JOIN QueuedPlayingList Q ON E.Path = Q.Path");
 
-		var result = new List<Song>(queuedPaths.Count);
-		foreach (var path in queuedPaths)
+		var dbByPath = new Dictionary<string, Song>(StringComparer.OrdinalIgnoreCase);
+		foreach (var song in dbSongs)
+			dbByPath[song.Path] = song;
+
+		var extByPath = new Dictionary<string, Song>(StringComparer.OrdinalIgnoreCase);
+		foreach (var song in extSongs)
+			extByPath[song.Path] = song;
+
+		var result = new List<Song>(queuedRows.Count);
+		foreach (var (path, isExternal) in queuedRows)
 		{
-			if (byPath.TryGetValue(path, out var dbSong))
+			if (isExternal == 0 && dbByPath.TryGetValue(path, out var dbSong))
 				result.Add(dbSong);
-			else if (_externalSongs.TryGetValue(path, out var external))
-				result.Add(external);
+			else if (isExternal != 0 && extByPath.TryGetValue(path, out var extSong))
+				result.Add(extSong);
+			else if (dbByPath.TryGetValue(path, out var fallbackDb))
+				result.Add(fallbackDb);
+			else if (extByPath.TryGetValue(path, out var fallbackExt))
+				result.Add(fallbackExt);
 		}
 		return result;
 	}
@@ -1592,6 +1739,8 @@ public partial class DatabaseHelper
 			if (firstId.HasValue)
 				await _database.ExecuteAsync("DELETE FROM QueuedPlayingList WHERE Id = ?", firstId.Value);
 		}
+
+		await ClearExternalSongsAsync(includePlaySession: false);
 	}
 
 	/// <summary>

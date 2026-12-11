@@ -104,7 +104,7 @@ public sealed partial class MainPlayerPage : Page
 
 		try
 		{
-			if (await DatabaseHelper.Instance.GetSongsCount() != 0 || DatabaseHelper.Instance.IsExternalSong(_musicPlayer.CurrentSong))
+			if (await DatabaseHelper.Instance.GetSongsCount() != 0 || await DatabaseHelper.Instance.IsExternalSongAsync(_musicPlayer.CurrentSong))
 			{
 				var songPath = _musicPlayer.CurrentSong;
 				if (!string.IsNullOrEmpty(songPath))
@@ -345,7 +345,7 @@ public sealed partial class MainPlayerPage : Page
 		try
 		{
 			var currentSong = _musicPlayer.CurrentSong;
-			if (DatabaseHelper.Instance.IsExternalSong(currentSong))
+			if (await DatabaseHelper.Instance.IsExternalSongAsync(currentSong))
 			{
 				await PromptAddExternalFolderToLibraryAsync(currentSong);
 				return;
@@ -535,7 +535,7 @@ public sealed partial class MainPlayerPage : Page
 		var track = await DatabaseHelper.Instance.GetSongByPath(songPath);
 		if (track != null)
 		{
-			bool isExternal = DatabaseHelper.Instance.IsExternalSong(track.Path);
+			bool isExternal = await DatabaseHelper.Instance.IsExternalSongAsync(track.Path);
 			if (isExternal)
 				await DatabaseHelper.Instance.PromoteExternalSongToDatabaseAsync(track);
 
