@@ -103,14 +103,18 @@ public static class PlaylistPickerPopup
 
 		try
 		{
-			CliPlaylistAdd.AddAsync(
+			var report = CliPlaylistAdd.AddAsync(
 				selectedPlaylist,
 				paths,
 				new CliPlaylistAddOptions { AddExternal = true, CreateIfMissing = true })
 				.GetAwaiter()
 				.GetResult();
 
-			NotifyRunningInstanceRefreshPlaylists();
+			bool hasExternal = report.Tracks.Any(t =>
+				t.Status == TrackStatus.Added &&
+				t.Warnings.Any(w => w.Contains("outside your configured libraries", StringComparison.OrdinalIgnoreCase)));
+
+			NotifyRunningInstanceRefreshPlaylists(selectedPlaylist, report.AddedCount, hasExternal);
 		}
 		catch
 		{
@@ -118,14 +122,14 @@ public static class PlaylistPickerPopup
 		}
 	}
 
-	private static void NotifyRunningInstanceRefreshPlaylists()
+	private static void NotifyRunningInstanceRefreshPlaylists(string playlistName, int addedCount, bool hasExternal)
 	{
 		try
 		{
 			using var client = new NamedPipeClientStream(".", "Tunetastic.InstancePing", PipeDirection.Out);
 			client.Connect(150);
 			using var writer = new StreamWriter(client) { AutoFlush = true };
-			writer.WriteLine("REFRESH_PLAYLISTS");
+			writer.WriteLine($"REFRESH_PLAYLISTS|{playlistName}|{addedCount}|{(hasExternal ? "EXTERNAL" : "LOCAL")}");
 		}
 		catch
 		{

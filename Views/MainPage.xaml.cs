@@ -2395,6 +2395,7 @@ ShowEditSongInfo:
 					return;
 				}
 				await EnsureSongsImportedAsync(files);
+				Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = "ExternalSelection";
 				MusicPlayer.Instance.LoadPlaylist(files, files[0], play: true);
 				break;
 			}
@@ -2473,7 +2474,7 @@ ShowEditSongInfo:
 		}
 
 		if (toImport.Count > 0)
-			await DatabaseHelper.Instance.InsertMultipleSongs(toImport);
+			DatabaseHelper.Instance.RegisterExternalSongs(toImport);
 	}
 
 	private static async Task AddFoldersToLibraryAsync(string[] paths)

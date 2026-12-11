@@ -104,7 +104,7 @@ public sealed partial class MainPlayerPage : Page
 
 		try
 		{
-			if (await DatabaseHelper.Instance.GetSongsCount() != 0)
+			if (await DatabaseHelper.Instance.GetSongsCount() != 0 || DatabaseHelper.Instance.IsExternalSong(_musicPlayer.CurrentSong))
 			{
 				var songPath = _musicPlayer.CurrentSong;
 				if (!string.IsNullOrEmpty(songPath))
@@ -340,10 +340,17 @@ public sealed partial class MainPlayerPage : Page
 	/// </summary>
 	/// <param name="sender">The source of the event, typically the UI element.</param>
 	/// <param name="e">The event data containing details about the tap interaction.</param>
-	private void MusicDetails_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+	private async void MusicDetails_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
 	{
 		try
 		{
+			var currentSong = _musicPlayer.CurrentSong;
+			if (DatabaseHelper.Instance.IsExternalSong(currentSong))
+			{
+				await PromptAddExternalFolderToLibraryAsync(currentSong);
+				return;
+			}
+
 			switch (Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)]?.ToString())
 			{
 				case "MostPlayed":
@@ -391,6 +398,47 @@ public sealed partial class MainPlayerPage : Page
 		catch (Exception)
 		{
 			App.Current.NavService.EnsureNavigationSelection("Tunetastic.Views.LibraryViews.AllSongsViewPage");
+		}
+	}
+
+	private async Task PromptAddExternalFolderToLibraryAsync(string songPath)
+	{
+		var folderPath = Path.GetDirectoryName(songPath);
+		if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+			return;
+
+		var dialog = new ContentDialog
+		{
+			Title = "Add folder to library?",
+			Content = $"This song is outside your Tunetastic library.\n\nDo you want to add this folder to your library?\n{folderPath}",
+			PrimaryButtonText = "Add Folder",
+			CloseButtonText = "Cancel",
+			DefaultButton = ContentDialogButton.Primary,
+			XamlRoot = this.XamlRoot
+		};
+
+		if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+			return;
+
+		var existing = await DatabaseHelper.Instance.GetAllLibraries();
+		string normalized = Path.GetFullPath(folderPath);
+		bool alreadyAdded = existing.Any(l => string.Equals(Path.GetFullPath(l.Path), normalized, StringComparison.OrdinalIgnoreCase));
+		if (!alreadyAdded)
+		{
+			await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Path = normalized });
+			GlobalNotification.Attention(
+				"Folder added to library. Run a Full Scan to include its tracks.",
+				subTitle: "Library Scan Required",
+				duration: TimeSpan.FromMinutes(1),
+				key: "full-scan-needed",
+				actions:
+				[
+					new NotificationAction("Scan Now", () => _ = new LibraryScanner().UpdateMetaData(), IsAccent: true)
+				]);
+		}
+		else
+		{
+			GlobalNotification.Info("This folder is already in your Tunetastic library.", subTitle: "Library");
 		}
 	}
 
@@ -487,8 +535,23 @@ public sealed partial class MainPlayerPage : Page
 		var track = await DatabaseHelper.Instance.GetSongByPath(songPath);
 		if (track != null)
 		{
+			bool isExternal = DatabaseHelper.Instance.IsExternalSong(track.Path);
+			if (isExternal)
+				await DatabaseHelper.Instance.PromoteExternalSongToDatabaseAsync(track);
+
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, track.Path);
-			GlobalNotification.Success($"{track.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+			if (isExternal)
+			{
+				GlobalNotification.Warning(
+					$"\"{track.Title}\" was added to \"{playlist}\" and library views, but lives outside your configured libraries and will be removed on the next full scan unless its folder is added.",
+					subTitle: "External Track Added",
+					duration: TimeSpan.FromSeconds(12),
+					key: "playlist-add");
+			}
+			else
+			{
+				GlobalNotification.Success($"{track.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+			}
 		}
 	}
 

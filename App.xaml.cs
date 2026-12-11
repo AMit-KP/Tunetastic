@@ -208,6 +208,14 @@ public partial class App : Application
 							if (action == "REFRESH_PLAYLISTS")
 							{
 								Views.MainPage._instance?.AddPlayLists();
+								if (paths.Length >= 3 && paths[2] == "EXTERNAL" && int.TryParse(paths[1], out int addedCount) && addedCount > 0)
+								{
+									GlobalNotification.Warning(
+										$"Added {addedCount} external track(s) to \"{paths[0]}\" and library views. They live outside your configured libraries and will be removed on the next full scan unless their folder is added.",
+										subTitle: "External Track Added",
+										duration: TimeSpan.FromSeconds(12),
+										key: "playlist-add");
+								}
 								return;
 							}
 

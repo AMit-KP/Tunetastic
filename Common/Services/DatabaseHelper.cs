@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using SQLite;
 using Tunetastic.Common.Services.SettingsBackup;
 
@@ -27,6 +28,7 @@ public partial class DatabaseHelper
 	private static partial Regex FourDigitYearRegex();
 	private static DatabaseHelper _instance = null!;
 	private SQLiteAsyncConnection _database = null!;
+	private readonly ConcurrentDictionary<string, Song> _externalSongs = new(StringComparer.OrdinalIgnoreCase);
 
 	private DatabaseHelper() { }
 
@@ -866,16 +868,47 @@ public partial class DatabaseHelper
 	/// A task that represents the asynchronous operation. The task result contains the matching
 	/// <see cref="Song"/> object if found, or null if no match is found or an error occurs.
 	/// </returns>
+	/// <summary>
+	/// Registers unindexed external tracks in memory so they can be played or queued without
+	/// appearing in library views.
+	/// </summary>
+	public void RegisterExternalSongs(IEnumerable<Song> songs)
+	{
+		foreach (var song in songs)
+		{
+			if (!string.IsNullOrEmpty(song.Path))
+				_externalSongs[song.Path] = song;
+		}
+	}
+
+	/// <summary>
+	/// Returns true when <paramref name="path"/> is currently tracked only as an in-memory external song.
+	/// </summary>
+	public bool IsExternalSong(string? path)
+		=> !string.IsNullOrEmpty(path) && _externalSongs.ContainsKey(path);
+
+	/// <summary>
+	/// Persists an external song into the <c>Songs</c> table (used when adding it to a playlist)
+	/// and removes its external-only marker.
+	/// </summary>
+	public async Task PromoteExternalSongToDatabaseAsync(Song song)
+	{
+		await InsertMultipleSongs(new List<Song> { song });
+		_externalSongs.TryRemove(song.Path, out _);
+	}
+
 	public async Task<Song?> GetSongByPath(string path)
 	{
 		try
 		{
 			var result = await _database.QueryAsync<Song>("SELECT * FROM Songs WHERE Path = ?", path);
-			return result.Count() > 0 ? result.FirstOrDefault() : null;
+			if (result.Count > 0)
+				return result[0];
+			return _externalSongs.TryGetValue(path, out var external) ? external : null;
 		}
 		catch (Exception)
 		{
-			return null;
+			return _externalSongs.TryGetValue(path, out var external) ? external : null;
 		}
 	}
 
@@ -909,7 +942,9 @@ public partial class DatabaseHelper
 			try
 			{
 				var result = await _database.QueryAsync<Song>("SELECT * FROM Songs WHERE Path = ? COLLATE NOCASE", path);
-				return result.Count > 0 ? result[0] : null;
+				if (result.Count > 0)
+					return result[0];
+				return _externalSongs.TryGetValue(path, out var external) ? external : null;
 			}
 			catch (SQLiteException ex) when (ex.Result == SQLite3.Result.Busy || ex.Result == SQLite3.Result.Locked)
 			{
@@ -941,12 +976,15 @@ public partial class DatabaseHelper
 	{
 		try
 		{
-			return await _database.ExecuteScalarAsync<string>(
+			var playerType = await _database.ExecuteScalarAsync<string>(
 				"SELECT PlayerType FROM Songs WHERE Path = ?", path);
+			if (!string.IsNullOrEmpty(playerType))
+				return playerType;
+			return _externalSongs.TryGetValue(path, out var external) ? external.PlayerType : null;
 		}
 		catch (Exception)
 		{
-			return null;
+			return _externalSongs.TryGetValue(path, out var external) ? external.PlayerType : null;
 		}
 	}
 
@@ -1369,9 +1407,25 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task<List<Song>> GetQueuedPlayingList()
 	{
-		return await _database.QueryAsync<Song>(@"SELECT S.* FROM Songs S
-												  JOIN QueuedPlayingList Q ON S.Path = Q.Path
-												  ORDER BY Q.Position ASC");
+		var queuedPaths = await _database.QueryScalarsAsync<string>("SELECT Path FROM QueuedPlayingList ORDER BY Position ASC");
+		if (queuedPaths.Count == 0)
+			return new List<Song>();
+
+		var dbSongs = await _database.QueryAsync<Song>(@"SELECT S.* FROM Songs S
+												  JOIN QueuedPlayingList Q ON S.Path = Q.Path");
+		var byPath = new Dictionary<string, Song>(StringComparer.OrdinalIgnoreCase);
+		foreach (var song in dbSongs)
+			byPath[song.Path] = song;
+
+		var result = new List<Song>(queuedPaths.Count);
+		foreach (var path in queuedPaths)
+		{
+			if (byPath.TryGetValue(path, out var dbSong))
+				result.Add(dbSong);
+			else if (_externalSongs.TryGetValue(path, out var external))
+				result.Add(external);
+		}
+		return result;
 	}
 
 	/// <summary>
