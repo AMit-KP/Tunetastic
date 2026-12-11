@@ -738,15 +738,7 @@ public sealed partial class MainPage : Page
 		if (localSettings.Values.TryGetValue("PendingNewLibraryScanPrompt", out var pendingPrompt) && pendingPrompt is true)
 		{
 			localSettings.Values.Remove("PendingNewLibraryScanPrompt");
-			GlobalNotification.Attention(
-				"New library folder added. Run a Full Scan to include its tracks.",
-				subTitle: "Library Scan Required",
-				duration: TimeSpan.FromMinutes(1),
-				key: "full-scan-needed",
-				actions:
-				[
-					new NotificationAction("Scan Now", () => _ = new LibraryScanner().UpdateMetaData(), IsAccent: true)
-				]);
+			ShowNewLibraryScanNotification();
 		}
 
 		if (App.PendingExternalActivation is { } pending)
@@ -2512,8 +2504,27 @@ ShowEditSongInfo:
 		}
 
 		if (added > 0)
-			await new LibraryScanner().UpdateMetaData();
+		{
+			ShowNewLibraryScanNotification(added == 1
+				? "New library folder added. Run a Full Scan to include its tracks."
+				: $"{added} new library folders added. Run a Full Scan to include their tracks.");
+		}
 		else
+		{
 			GlobalNotification.Info("Folder is already in your Tunetastic library.", subTitle: "Library");
+		}
+	}
+
+	private static void ShowNewLibraryScanNotification(string message = "New library folder added. Run a Full Scan to include its tracks.")
+	{
+		GlobalNotification.Attention(
+			message,
+			subTitle: "Library Scan Required",
+			duration: TimeSpan.FromMinutes(1),
+			key: "full-scan-needed",
+			actions:
+			[
+				new NotificationAction("Scan Now", () => _ = new LibraryScanner().UpdateMetaData(), IsAccent: true)
+			]);
 	}
 }
