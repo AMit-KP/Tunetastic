@@ -101,7 +101,7 @@ public sealed partial class SettingsPage : Page
 				Libraries?.AddRange(await DatabaseHelper.Instance.GetAllLibraries());
 
 				LibraryFolders.IsExpanded = true;
-				NotifyFullScanNeeded("Folder added. Run a Full Scan to include its tracks.", TimeSpan.FromSeconds(10));
+				NotifyFullScanNeeded("Folder added. Run a Full Scan to include its tracks.", TimeSpan.FromMinutes(1));
 
 				await Task.Delay(300);
 				FullScanButton.Highlight(pulses: 3, pulseDurationMs: 1000);
