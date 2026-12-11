@@ -268,9 +268,11 @@ public static class CliRunner
 			var existing = DatabaseHelper.Instance.GetAllLibraries().GetAwaiter().GetResult();
 			bool alreadyAdded = existing.Any(l => string.Equals(Path.GetFullPath(l.Path), normalized, StringComparison.OrdinalIgnoreCase));
 			if (!alreadyAdded)
+			{
 				DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Path = normalized }).GetAwaiter().GetResult();
+				Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = true;
+			}
 
-			new LibraryScanner().UpdateMetaData().GetAwaiter().GetResult();
 			return 0;
 		}
 		catch

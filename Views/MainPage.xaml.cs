@@ -734,6 +734,21 @@ public sealed partial class MainPage : Page
 		await Task.Delay(1000);
 		NavView.IsPaneOpen = false;
 
+		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		if (localSettings.Values.TryGetValue("PendingNewLibraryScanPrompt", out var pendingPrompt) && pendingPrompt is true)
+		{
+			localSettings.Values.Remove("PendingNewLibraryScanPrompt");
+			GlobalNotification.Attention(
+				"New library folder added. Run a Full Scan to include its tracks.",
+				subTitle: "Library Scan Required",
+				duration: TimeSpan.FromMinutes(1),
+				key: "full-scan-needed",
+				actions:
+				[
+					new NotificationAction("Scan Now", () => _ = new LibraryScanner().UpdateMetaData(), IsAccent: true)
+				]);
+		}
+
 		if (App.PendingExternalActivation is { } pending)
 		{
 			App.PendingExternalActivation = null;
