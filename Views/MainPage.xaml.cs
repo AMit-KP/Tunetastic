@@ -1270,7 +1270,9 @@ public sealed partial class MainPage : Page
 			else
 				SongLastPlayed.Text = "Never";
 
-			ClearButton.IsEnabled = SongPlayCount.Text != "0" && SongLastPlayed.Text != "Never";
+			ClearButton.Visibility = (SongPlayCount.Text != "0" && SongLastPlayed.Text != "Never")
+				? Visibility.Visible
+				: Visibility.Collapsed;
 
 			MainWindow._instance.WindowResizePermission(false);
 			var result = await SongInfo.ShowAsync();
@@ -1582,7 +1584,8 @@ ShowEditSongInfo:
 		await DatabaseHelper.Instance.ResetDateLastPlayed(SongPath.Text);
 		SongPlayCount.Text = "0";
 		SongLastPlayed.Text = "Never";
-		ClearButton.IsEnabled = false;
+		ClearButton.Flyout?.Hide();
+		ClearButton.Visibility = Visibility.Collapsed;
 		GlobalNotification.Success("Playback history cleared for this track.", subTitle: "Song Info", duration: TimeSpan.FromSeconds(3), key: "song-history-clear");
 	}
 
