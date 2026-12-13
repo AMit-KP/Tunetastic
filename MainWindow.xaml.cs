@@ -12,6 +12,7 @@ public sealed partial class MainWindow : WindowEx
 	private OverlappedPresenter overlappedPresenter;
 	public AppWindow CurrentAppWindow { get; }
 	public static MainWindow _instance = null!;
+	public ModernSystemMenu modernSystemMenu;
 
 	/// <summary>
 	/// Represents the primary window of the application and initializes its components and settings.
@@ -27,6 +28,7 @@ public sealed partial class MainWindow : WindowEx
 
 		CurrentAppWindow = this.AppWindow;
 		ExtendsContentIntoTitleBar = true;
+		modernSystemMenu = new ModernSystemMenu(this, TitlebarMenuFlyout);
 		overlappedPresenter = ((OverlappedPresenter)AppWindow.Presenter);
 
 		Activated += MainWindow_Activated;
@@ -137,8 +139,29 @@ public sealed partial class MainWindow : WindowEx
 	private void MinimizeToTray(object sender, WindowEventArgs args)
 	{
 		args.Handled = true;
+		MinimizeToTray();
+	}
+
+	private void MenuMinimizeToTray_Click(object sender, RoutedEventArgs e)
+	{
+		MinimizeToTray();
+	}
+
+	private void MenuClose_Click(object sender, RoutedEventArgs e)
+	{
+		TitlebarMenuFlyout.Hide();
+		DispatcherQueue.TryEnqueue(ExitApp);
+	}
+
+	private GrowlHandle? _trayMinimizedNotificationHandle;
+
+	/// <summary>
+	/// Hides the main application window to the system tray and displays a notification.
+	/// </summary>
+	public async void MinimizeToTray()
+	{
 		this.Hide();
-		GlobalNotification.Info(
+		var handle = await GlobalNotification.InfoAsync(
 			"Minimized to system tray.",
 			subTitle: "System Tray",
 			duration: TimeSpan.FromSeconds(10),
@@ -150,6 +173,16 @@ public sealed partial class MainWindow : WindowEx
 			],
 			invoked: RestoreFromTrayOrTaskbar,
 			closeOnInvoke: true);
+
+		if (this.Visible)
+		{
+			handle?.Close();
+			_trayMinimizedNotificationHandle = null;
+		}
+		else
+		{
+			_trayMinimizedNotificationHandle = handle;
+		}
 	}
 
 	/// <summary>
@@ -160,6 +193,8 @@ public sealed partial class MainWindow : WindowEx
 	/// </remarks>
 	public void RestoreFromTrayOrTaskbar()
 	{
+		_trayMinimizedNotificationHandle?.Close();
+		_trayMinimizedNotificationHandle = null;
 		this.Show();
 		this.Activate();
 		this.BringToFront();
@@ -191,6 +226,7 @@ public sealed partial class MainWindow : WindowEx
 
 		App.Current.AudioService.Dispose();
 		TaskbarOverlayManager.Shutdown();
+		await Task.WhenAny(ContextMenuManager.SetQueueMenuEnabledAsync(false), Task.Delay(500));
 		this.Close();
 
 		// NOTE: Hard-terminate to avoid a random shutdown crash

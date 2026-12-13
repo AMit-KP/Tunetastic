@@ -101,7 +101,7 @@ public sealed partial class SettingsPage : Page
 				Libraries?.AddRange(await DatabaseHelper.Instance.GetAllLibraries());
 
 				LibraryFolders.IsExpanded = true;
-				NotifyFullScanNeeded("Folder added. Run a Full Scan to include its tracks.", TimeSpan.FromSeconds(10));
+				NotifyFullScanNeeded($"Folder \"{libraryModel.Name}\" added. Run a Full Scan to include its tracks.", TimeSpan.FromMinutes(1));
 
 				await Task.Delay(300);
 				FullScanButton.Highlight(pulses: 3, pulseDurationMs: 1000);
@@ -136,7 +136,8 @@ public sealed partial class SettingsPage : Page
 			}
 			else
 			{
-				NotifyFullScanNeeded("Folder removed. Run a Full Scan to update your library.", TimeSpan.FromSeconds(10));
+				string folderName = string.IsNullOrWhiteSpace(library.Name) ? DatabaseHelper.GetFolderDisplayName(library.Path) : library.Name;
+				NotifyFullScanNeeded($"Folder \"{folderName}\" removed. Run a Full Scan to update your library.", TimeSpan.FromMinutes(1));
 				await Task.Delay(300);
 				FullScanButton.Highlight(pulses: 3, pulseDurationMs: 1000);
 			}
@@ -1090,6 +1091,7 @@ public sealed partial class SettingsPage : Page
 		{
 			var style = selectedItem.Tag?.ToString() ?? "FullColor";
 			TrayIconService.SetStyle(style);
+			ContextMenuManager.UpdateParentIcon();
 		}
 	}
 

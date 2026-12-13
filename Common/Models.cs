@@ -52,6 +52,7 @@ public class LibraryModel
 	public string Name { get; set; } = string.Empty;
 	[PrimaryKey]
 	public string Path { get; set; } = string.Empty;
+	public bool Scanned { get; set; } = false;
 }
 
 /// <summary>

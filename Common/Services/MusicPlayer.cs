@@ -286,6 +286,9 @@ public class MusicPlayer
 	/// </param>
 	public async void LoadPlaylist(List<string> songPaths, string? startingSong = null, bool play = true, bool dontReloadCurrent = false)
 	{
+		if (Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)]?.ToString() != "ExternalSelection")
+			_ = DatabaseHelper.Instance.ClearExternalSongsAsync();
+
 		CancelSkipUnplayableSongs();
 		var firstSong = startingSong ?? songPaths[0];
 		bool loaded = await TryLoadSong(firstSong, play, dontReloadCurrent: dontReloadCurrent);
@@ -312,10 +315,17 @@ public class MusicPlayer
 		bool loaded = await TryLoadSong(startingSong, play, dontReloadCurrent: dontReloadCurrent, startup: startup);
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		var currentList = localSettings.Values[nameof(LocalSave.CurrentPlayinglist)]?.ToString();
+		if (!startup && currentList != "ExternalSelection")
+			await DatabaseHelper.Instance.ClearExternalSongsAsync();
+
 		List<string> list = new();
 
-		switch (localSettings.Values[nameof(LocalSave.CurrentPlayinglist)]?.ToString())
+		switch (currentList)
 		{
+			case "ExternalSelection":
+				list = (await DatabaseHelper.Instance.GetExternalPlaySessionSongs()).Select(s => s.Path).ToList();
+				break;
 			case "AllSongsViewPage":
 				list = (await DatabaseHelper.Instance.LoadSongsFromDB(
 					orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AllSongViewSortBy)]?.ToString() ?? "Title"),

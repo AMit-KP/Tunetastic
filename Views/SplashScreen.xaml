@@ -16,24 +16,33 @@
 		       RenderTransformOrigin="0.5,0.5" />
 
 		<ProgressRing IsActive="True" />
-		<Grid x:Name="CustomProgressBar"
-		      Width="400"
-		      Height="50"
-		      Background="{ThemeResource AccentAAFillColorDisabled}"
-		      BorderBrush="{ThemeResource AccentAAFillColorDefaultBrush}"
-		      BorderThickness="2"
-		      CornerRadius="5"
-		      Visibility="Collapsed">
-			<Rectangle x:Name="ProgressFill"
-			           Height="50"
-			           HorizontalAlignment="Left"
-			           Fill="{ThemeResource AccentAAFillColorDefaultBrush}" />
-			<Grid>
-				<TextBlock x:Name="ProgressFillText"
-				           HorizontalAlignment="Center"
-				           VerticalAlignment="Center"
-				           Style="{ThemeResource BodyStrongTextBlockStyle}" />
+		<StackPanel x:Name="ScanProgressPanel"
+		            HorizontalAlignment="Center"
+		            Spacing="8"
+		            Visibility="Collapsed">
+			<TextBlock x:Name="ScanStatusText"
+			           HorizontalAlignment="Center"
+			           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+			           Style="{ThemeResource BodyTextBlockStyle}"
+			           Text="Scanning music library..." />
+			<Grid x:Name="CustomProgressBar"
+			      Width="400"
+			      Height="50"
+			      Background="{ThemeResource AccentAAFillColorDisabled}"
+			      BorderBrush="{ThemeResource AccentAAFillColorDefaultBrush}"
+			      BorderThickness="2"
+			      CornerRadius="5">
+				<Rectangle x:Name="ProgressFill"
+				           Height="50"
+				           HorizontalAlignment="Left"
+				           Fill="{ThemeResource AccentAAFillColorDefaultBrush}" />
+				<Grid>
+					<TextBlock x:Name="ProgressFillText"
+					           HorizontalAlignment="Center"
+					           VerticalAlignment="Center"
+					           Style="{ThemeResource BodyStrongTextBlockStyle}" />
+				</Grid>
 			</Grid>
-		</Grid>
+		</StackPanel>
 	</StackPanel>
 </Page>

@@ -733,6 +733,25 @@ public sealed partial class MainPage : Page
 		InitializeCommunityTranslationNavItem();
 		await Task.Delay(1000);
 		NavView.IsPaneOpen = false;
+
+		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		localSettings.Values.Remove("PendingNewLibraryScanPrompt");
+		localSettings.Values.Remove("PendingNewLibraryScanFolder");
+
+		var unscannedLibraries = await DatabaseHelper.Instance.GetUnscannedLibraries();
+		if (unscannedLibraries.Count > 0)
+		{
+			string msg = unscannedLibraries.Count == 1
+				? $"Folder \"{unscannedLibraries[0].Name}\" added. Run a Full Scan to include its tracks."
+				: $"Folders ({string.Join(", ", unscannedLibraries.Select(l => l.Name))}) added. Run a Full Scan to include their tracks.";
+			ShowNewLibraryScanNotification(msg);
+		}
+
+		if (App.PendingExternalActivation is { } pending)
+		{
+			App.PendingExternalActivation = null;
+			await HandleExternalActivationAsync(pending.Action, pending.Paths);
+		}
 	}
 
 	/// <summary>
@@ -1251,7 +1270,9 @@ public sealed partial class MainPage : Page
 			else
 				SongLastPlayed.Text = "Never";
 
-			ClearButton.IsEnabled = SongPlayCount.Text != "0" && SongLastPlayed.Text != "Never";
+			ClearButton.Visibility = (SongPlayCount.Text != "0" && SongLastPlayed.Text != "Never")
+				? Visibility.Visible
+				: Visibility.Collapsed;
 
 			MainWindow._instance.WindowResizePermission(false);
 			var result = await SongInfo.ShowAsync();
@@ -1563,7 +1584,8 @@ ShowEditSongInfo:
 		await DatabaseHelper.Instance.ResetDateLastPlayed(SongPath.Text);
 		SongPlayCount.Text = "0";
 		SongLastPlayed.Text = "Never";
-		ClearButton.IsEnabled = false;
+		ClearButton.Flyout?.Hide();
+		ClearButton.Visibility = Visibility.Collapsed;
 		GlobalNotification.Success("Playback history cleared for this track.", subTitle: "Song Info", duration: TimeSpan.FromSeconds(3), key: "song-history-clear");
 	}
 
@@ -2368,5 +2390,190 @@ ShowEditSongInfo:
 	private static async Task LaunchStoreFallbackAsync()
 	{
 		await Windows.System.Launcher.LaunchUriAsync(new Uri("https://apps.microsoft.com/detail/9PCCNQZTD6PX?mode=full"));
+	}
+
+	/// <summary>
+	/// Handles external activations forwarded from File Explorer context menu actions.
+	/// </summary>
+	public async Task HandleExternalActivationAsync(string action, string[] paths)
+	{
+		if (paths.Length == 0 && action != "OPEN")
+			return;
+
+		switch (action)
+		{
+			case "PLAY":
+			{
+				var files = await ResolveAudioFilesAsync(paths);
+				if (files.Count == 0)
+				{
+					GlobalNotification.Warning("No supported audio files found in selection.", subTitle: "Play with Tunetastic");
+					return;
+				}
+				await EnsureExternalSongsSavedAsync(files, forPlaySession: true);
+				Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = "ExternalSelection";
+				MusicPlayer.Instance.LoadPlaylist(files, files[0], play: true);
+				break;
+			}
+			case "QUEUE":
+			{
+				var files = await ResolveAudioFilesAsync(paths);
+				if (files.Count == 0)
+				{
+					GlobalNotification.Warning("No supported audio files found in selection.", subTitle: "Add to Queue");
+					return;
+				}
+				var existingInDb = (await DatabaseHelper.Instance.FilterExistingSongs(files))
+					.ToHashSet(StringComparer.OrdinalIgnoreCase);
+				var externalFiles = files.Where(f => !existingInDb.Contains(f)).ToList();
+				var internalFiles = files.Where(f => existingInDb.Contains(f)).ToList();
+
+				await EnsureExternalSongsSavedAsync(externalFiles, forPlaySession: false);
+				if (internalFiles.Count > 0)
+					await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(internalFiles, isExternal: false);
+				if (externalFiles.Count > 0)
+					await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(externalFiles, isExternal: true);
+
+				GlobalNotification.Info($"Added {files.Count} track(s) to queue.", subTitle: "Queue");
+				break;
+			}
+			case "ADD_LIBRARY":
+			{
+				await AddFoldersToLibraryAsync(paths);
+				break;
+			}
+		}
+	}
+
+	private static async Task<List<string>> ResolveAudioFilesAsync(string[] paths)
+	{
+		var enabledExtensions = (await LibraryScanner.GetEnabledExtensions())
+			.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+		var result = new List<string>();
+		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+		foreach (var raw in paths)
+		{
+			if (string.IsNullOrWhiteSpace(raw))
+				continue;
+
+			if (File.Exists(raw))
+			{
+				if (enabledExtensions.Contains(Path.GetExtension(raw)) && seen.Add(raw))
+					result.Add(raw);
+			}
+			else if (Directory.Exists(raw))
+			{
+				foreach (var file in Directory.EnumerateFiles(raw, "*.*", SearchOption.AllDirectories))
+				{
+					if (enabledExtensions.Contains(Path.GetExtension(file)) && seen.Add(file))
+						result.Add(file);
+				}
+			}
+		}
+
+		return result;
+	}
+
+	private static async Task EnsureExternalSongsSavedAsync(List<string> filePaths, bool forPlaySession)
+	{
+		if (filePaths.Count == 0)
+			return;
+
+		var existing = (await DatabaseHelper.Instance.FilterExistingSongs(filePaths))
+			.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+		var toImport = new List<Song>();
+		foreach (var path in filePaths)
+		{
+			if (existing.Contains(path))
+				continue;
+
+			try
+			{
+				var import = await CliMetadataReader.ReadAsync(path);
+				toImport.Add(import.Song);
+			}
+			catch
+			{
+				// Skip unreadable files.
+			}
+		}
+
+		if (toImport.Count > 0)
+			await DatabaseHelper.Instance.UpsertExternalSongsAsync(toImport, forPlaySession);
+	}
+
+	public static async Task AddFoldersToLibraryAsync(string[] paths)
+	{
+		var existing = await DatabaseHelper.Instance.GetAllLibraries();
+		var addedNames = new List<string>();
+
+		foreach (var raw in paths)
+		{
+			if (!Directory.Exists(raw))
+				continue;
+
+			string normalized = Path.GetFullPath(raw);
+			bool exists = existing.Any(l => string.Equals(Path.GetFullPath(l.Path), normalized, StringComparison.OrdinalIgnoreCase));
+			if (!exists)
+			{
+				string folderName = DatabaseHelper.GetFolderDisplayName(normalized);
+				await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Name = folderName, Path = normalized });
+				addedNames.Add(folderName);
+			}
+		}
+
+		if (addedNames.Count > 0)
+		{
+			string message = addedNames.Count == 1
+				? $"Folder \"{addedNames[0]}\" added. Run a Full Scan to include its tracks."
+				: $"Folders ({string.Join(", ", addedNames)}) added. Run a Full Scan to include their tracks.";
+			ShowNewLibraryScanNotification(message);
+		}
+		else
+		{
+			GlobalNotification.Info("Folder is already in your Tunetastic library.", subTitle: "Library");
+		}
+	}
+
+	/// <summary>
+	/// Shows a warning notification when external track(s) are added to a playlist,
+	/// offering buttons to add their folder(s) to the library or ignore.
+	/// </summary>
+	public static void ShowExternalPlaylistAddedWarning(string message, string[] folderPaths)
+	{
+		var validFolders = folderPaths
+			.Where(f => !string.IsNullOrWhiteSpace(f) && Directory.Exists(f))
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.ToArray();
+
+		NotificationAction[]? actions = validFolders.Length > 0
+			? [
+				new NotificationAction("Add Library Folder", () => _ = AddFoldersToLibraryAsync(validFolders), IsAccent: true),
+				new NotificationAction("Ignore", () => { })
+			]
+			: [new NotificationAction("Ignore", () => { })];
+
+		GlobalNotification.Warning(
+			message,
+			subTitle: "External Track Added",
+			duration: TimeSpan.FromSeconds(15),
+			key: "playlist-add",
+			actions: actions);
+	}
+
+	public static void ShowNewLibraryScanNotification(string message = "New library folder added. Run a Full Scan to include its tracks.")
+	{
+		GlobalNotification.Attention(
+			message,
+			subTitle: "Library Scan Required",
+			duration: TimeSpan.FromMinutes(1),
+			key: "full-scan-needed",
+			actions:
+			[
+				new NotificationAction("Scan Now", () => _ = new LibraryScanner().UpdateMetaData(), IsAccent: true)
+			]);
 	}
 }
