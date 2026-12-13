@@ -689,17 +689,47 @@ public partial class MusicControlViewModel : ObservableRecipient
 	/// <remarks>This method clears the song information, resets the cover image to the default application icon,
 	/// and stops any active vinyl effect. It also updates the floating player UI to prompt the user to select a song. This
 	/// method is asynchronous but returns void, so exceptions may not be observed by callers.</remarks>
-	public async void ResetCurrentSongFloatingWindow()
+	public void ResetCurrentSongFloatingWindow()
 	{
-		Title = "Please select a song";
-		Artist = string.Empty;
-		ProgressBarValue = 0;
-		Cover = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png");
-		await Task.Delay(50);
-		_vinylEffect?.Stop();
-		await Task.Delay(50);
-		DurationOfSong = 0;
-		MusicControl._instance?.FloatingPlayer(null, MainPage._instance?.IsMainPlayerPageOpened ?? false);
+		_dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, async () =>
+		{
+			Title = "Please select a song";
+			Artist = string.Empty;
+			Cover = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png");
+			DurationOfSong = 0;
+
+			isUpdatingProgressBar = true;
+			ProgressBarValue = 0;
+			isUpdatingProgressBar = false;
+			ProgressBar?.NotifyPaused();
+			ProgressBar?.NotifyTrackChanged(0);
+			ProgressBar?.SetInitialPosition(0);
+
+			_midpointTimer?.Stop();
+			_playbackTracker.Reset();
+
+			FontIconPlayPause = "\uE768";
+			ToolTipTextPlayPause = "Play";
+			Play_Pause_Button?.Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "Fluent", $"play_{(App.Current.ThemeService.IsDark ? "light" : "dark")}.ico"));
+
+			MainPage._instance?.AnimateTitle(startAnimation: false);
+			App.TrayIcon?.Tooltip = "Tunetastic";
+			TaskbarHelper.SetProgressValue(App.Hwnd, 0, 100);
+			TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.NoProgress);
+
+			if (_isRainbowActive)
+			{
+				StopRainbow();
+				_isRainbowActive = false;
+			}
+
+			SetupTaskbarOverlay();
+
+			await Task.Delay(50);
+			_vinylEffect?.Stop();
+			await Task.Delay(50);
+			MusicControl._instance?.FloatingPlayer(null, MainPage._instance?.IsMainPlayerPageOpened ?? false);
+		});
 	}
 
 	private void SetupTaskbarThumbnailToolBar()

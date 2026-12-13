@@ -250,6 +250,7 @@ public sealed partial class MainPlayerPage : Page
 		MusicInfoButton.Visibility = Visibility.Collapsed;
 		AddToPlaylistButton.Visibility = Visibility.Collapsed;
 		ShowLyricsButton.Visibility = Visibility.Collapsed;
+		LyricsPanel.Children.Clear();
 		lyricsText = null;
 		_externalLrcPath = null;
 		App.TrayIcon?.Tooltip = "Tunetastic";
