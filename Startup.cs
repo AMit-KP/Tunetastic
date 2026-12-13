@@ -27,7 +27,9 @@ public static class Startup
 
 		if (TryParseContextMenuArgs(args, out string preCheckAction, out string[] preCheckPaths) && preCheckAction == "PLAYLIST_PICK")
 		{
-			PlaylistPickerPopup.Run(preCheckPaths);
+			PlaylistPickerPopup.CaptureCursorPos();
+			App.PendingPlaylistPickerPaths = preCheckPaths;
+			Application.Start(p => new App());
 			return;
 		}
 

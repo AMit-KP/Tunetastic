@@ -52,6 +52,11 @@ public partial class App : Application
 	public static (string Action, string[] Paths)? PendingExternalActivation { get; set; }
 
 	/// <summary>
+	/// Gets or sets selected paths when launched solely to show the cursor playlist picker.
+	/// </summary>
+	public static string[]? PendingPlaylistPickerPaths { get; set; }
+
+	/// <summary>
 	/// Gets the audio service for media playback control.
 	/// </summary>
 	public AudioService AudioService { get; private set; } = null!;
@@ -113,6 +118,13 @@ public partial class App : Application
 	/// <param name="args">Contains event data related to the application's launch event.</param>
 	protected override async void OnLaunched(LaunchActivatedEventArgs args)
 	{
+		if (PendingPlaylistPickerPaths is { Length: > 0 } pickPaths)
+		{
+			PendingPlaylistPickerPaths = null;
+			await PlaylistPickerPopup.ShowAsync(pickPaths);
+			return;
+		}
+
 		AudioService = new AudioService();
 
 		var mainWindow = new MainWindow();

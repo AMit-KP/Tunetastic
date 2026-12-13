@@ -1,132 +1,268 @@
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.Win32;
-using Drawing = System.Drawing;
-using WinForms = System.Windows.Forms;
+using Windows.Graphics;
+using DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue;
+using DispatcherQueuePriority = Microsoft.UI.Dispatching.DispatcherQueuePriority;
 
 namespace Tunetastic.Common.Cli;
 
 /// <summary>
-/// Displays a lightweight, theme-aware cursor popup menu to add Explorer-selected audio files
-/// or folders to an existing playlist headlessly without launching the main Tunetastic GUI.
+/// Displays a native WinUI 3 <see cref="MenuFlyout"/> at the mouse cursor to add Explorer-selected
+/// audio files or folders to an existing playlist without launching <c>MainWindow</c>.
 /// </summary>
 public static class PlaylistPickerPopup
 {
+	private const int GwlExStyle = -20;
+	private const int WsExToolWindow = 0x00000080;
+	private const int WsExLayered = 0x00080000;
+	private const uint LwaAlpha = 0x00000002;
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct NativePoint
+	{
+		public int X;
+		public int Y;
+	}
+
+	[DllImport("user32.dll")]
+	private static extern bool GetCursorPos(out NativePoint lpPoint);
+
+	[DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+	private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+	[DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+	private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+	[DllImport("user32.dll")]
+	private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+	[DllImport("user32.dll")]
+	private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+	public static (int X, int Y)? InitialCursorPos { get; set; }
+
 	/// <summary>
-	/// Shows the playlist picker at the current cursor position, adds the selected inputs via
-	/// <see cref="CliPlaylistAdd"/>, notifies a running Tunetastic instance if present, and returns.
+	/// Captures the current cursor coordinates immediately at process startup.
 	/// </summary>
-	public static void Run(string[] paths)
+	public static void CaptureCursorPos()
+	{
+		if (GetCursorPos(out var pt))
+			InitialCursorPos = (pt.X, pt.Y);
+	}
+
+	/// <summary>
+	/// Shows a native WinUI 3 <see cref="MenuFlyout"/> at the cursor, imports selected tracks into
+	/// the chosen playlist via <see cref="CliPlaylistAdd"/>, notifies a running instance if open, and exits.
+	/// </summary>
+	public static async Task ShowAsync(string[] paths)
 	{
 		if (paths.Length == 0)
+		{
+			Environment.Exit(0);
 			return;
+		}
+
+		// Capture UI DispatcherQueue before any await, because SQLite awaits resume on a ThreadPool thread.
+		var uiQueue = DispatcherQueue.GetForCurrentThread();
+		if (uiQueue is null)
+		{
+			Environment.Exit(0);
+			return;
+		}
 
 		List<string> playlists;
 		try
 		{
-			DatabaseHelper.Instance.InitializeDatabase().GetAwaiter().GetResult();
-			playlists = DatabaseHelper.Instance.GetAllPlaylistNames().GetAwaiter().GetResult();
+			playlists = await Task.Run(async () =>
+			{
+				await DatabaseHelper.Instance.InitializeDatabase();
+				return await DatabaseHelper.Instance.GetAllPlaylistNames();
+			});
 		}
 		catch
 		{
+			Environment.Exit(0);
 			return;
 		}
 
-		WinForms.Application.EnableVisualStyles();
-		WinForms.Application.SetCompatibleTextRenderingDefault(false);
+		string? selectedPlaylist = await ShowPopupOnUiThreadAsync(uiQueue, playlists);
 
-		bool isLight = IsWindowsLightTheme();
-		string? selectedPlaylist = null;
-
-		using var ownerForm = new WinForms.Form
+		if (!string.IsNullOrWhiteSpace(selectedPlaylist))
 		{
-			ShowInTaskbar = false,
-			FormBorderStyle = WinForms.FormBorderStyle.None,
-			StartPosition = WinForms.FormStartPosition.Manual,
-			Size = new Drawing.Size(1, 1),
-			Location = WinForms.Cursor.Position,
-			Opacity = 0,
-			TopMost = true
-		};
-
-		using var menu = new WinForms.ContextMenuStrip
-		{
-			ShowImageMargin = false,
-			DropShadowEnabled = true,
-			Font = CreateMenuFont(),
-			Renderer = new ModernMenuRenderer(isLight)
-		};
-
-		var header = new WinForms.ToolStripMenuItem("Add to Playlist")
-		{
-			Enabled = false
-		};
-		menu.Items.Add(header);
-		menu.Items.Add(new WinForms.ToolStripSeparator());
-
-		if (playlists.Count == 0)
-		{
-			menu.Items.Add(new WinForms.ToolStripMenuItem("(No playlists found)") { Enabled = false });
-		}
-		else
-		{
-			foreach (var playlist in playlists)
+			try
 			{
-				var item = new WinForms.ToolStripMenuItem(playlist)
+				await Task.Run(async () =>
 				{
-					Padding = new WinForms.Padding(8, 5, 16, 5)
-				};
-				item.Click += (_, _) =>
-				{
-					selectedPlaylist = playlist;
-					ownerForm.Close();
-				};
-				menu.Items.Add(item);
+					var report = await CliPlaylistAdd.AddAsync(
+						selectedPlaylist,
+						paths,
+						new CliPlaylistAddOptions { AddExternal = true, CreateIfMissing = true });
+
+					var externalTracks = report.Tracks.Where(t =>
+						t.Status == TrackStatus.Added &&
+						t.Warnings.Any(w => w.Contains("outside your configured libraries", StringComparison.OrdinalIgnoreCase)))
+						.ToList();
+
+					var externalFolders = externalTracks
+						.Select(t => Path.GetDirectoryName(t.Path))
+						.Where(d => !string.IsNullOrWhiteSpace(d))
+						.Distinct(StringComparer.OrdinalIgnoreCase)
+						.ToArray();
+
+					NotifyRunningInstanceRefreshPlaylists(selectedPlaylist, report.AddedCount, externalTracks.Count > 0, externalFolders!);
+				});
+			}
+			catch
+			{
+				// Non-fatal in headless shell invocation.
 			}
 		}
 
-		menu.Closed += (_, _) =>
+		Environment.Exit(0);
+	}
+
+	private static Task<string?> ShowPopupOnUiThreadAsync(DispatcherQueue uiQueue, List<string> playlists)
+	{
+		var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		uiQueue.TryEnqueue(() =>
 		{
-			if (!ownerForm.IsDisposed && ownerForm.Visible)
-				ownerForm.BeginInvoke(ownerForm.Close);
-		};
+			try
+			{
+				int cursorX;
+				int cursorY;
+				if (InitialCursorPos is { } initial)
+				{
+					cursorX = initial.X;
+					cursorY = initial.Y;
+				}
+				else
+				{
+					GetCursorPos(out var liveCursor);
+					cursorX = liveCursor.X;
+					cursorY = liveCursor.Y;
+				}
 
-		ownerForm.Shown += (_, _) =>
-		{
-			ownerForm.Activate();
-			menu.Show(WinForms.Cursor.Position);
-		};
+				bool isLight = IsWindowsLightTheme();
 
-		WinForms.Application.Run(ownerForm);
+				var rootGrid = new Grid
+				{
+					Width = 1,
+					Height = 1,
+					HorizontalAlignment = HorizontalAlignment.Left,
+					VerticalAlignment = VerticalAlignment.Top,
+					RequestedTheme = isLight ? ElementTheme.Light : ElementTheme.Dark
+				};
 
-		if (string.IsNullOrWhiteSpace(selectedPlaylist))
-			return;
+				var hostWindow = new Window
+				{
+					Content = rootGrid
+				};
 
-		try
-		{
-			var report = CliPlaylistAdd.AddAsync(
-				selectedPlaylist,
-				paths,
-				new CliPlaylistAddOptions { AddExternal = true, CreateIfMissing = true })
-				.GetAwaiter()
-				.GetResult();
+				var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(hostWindow);
+				var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
+				var appWindow = AppWindow.GetFromWindowId(windowId);
 
-			var externalTracks = report.Tracks.Where(t =>
-				t.Status == TrackStatus.Added &&
-				t.Warnings.Any(w => w.Contains("outside your configured libraries", StringComparison.OrdinalIgnoreCase)))
-				.ToList();
+				appWindow.IsShownInSwitchers = false;
+				if (appWindow.Presenter is OverlappedPresenter presenter)
+				{
+					presenter.SetBorderAndTitleBar(false, false);
+					presenter.IsResizable = false;
+					presenter.IsMaximizable = false;
+					presenter.IsMinimizable = false;
+					presenter.IsAlwaysOnTop = true;
+				}
 
-			var externalFolders = externalTracks
-				.Select(t => Path.GetDirectoryName(t.Path))
-				.Where(d => !string.IsNullOrWhiteSpace(d))
-				.Distinct(StringComparer.OrdinalIgnoreCase)
-				.ToArray();
+				var exStyle = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
+				SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(exStyle | WsExToolWindow | WsExLayered));
+				SetLayeredWindowAttributes(hwnd, 0, 1, LwaAlpha);
 
-			NotifyRunningInstanceRefreshPlaylists(selectedPlaylist, report.AddedCount, externalTracks.Count > 0, externalFolders!);
-		}
-		catch
-		{
-			// Non-fatal in headless shell invocation.
-		}
+				var displayArea = DisplayArea.GetFromPoint(new PointInt32(cursorX, cursorY), DisplayAreaFallback.Nearest);
+				var work = displayArea.WorkArea;
+				int anchorW = 180;
+				int anchorH = 48;
+				int posX = Math.Clamp(cursorX, work.X + 8, work.X + work.Width - anchorW - 8);
+				int posY = Math.Clamp(cursorY, work.Y + 8, work.Y + work.Height - anchorH - 8);
+				appWindow.MoveAndResize(new RectInt32(posX, posY, anchorW, anchorH));
+
+				string? selectedPlaylist = null;
+				bool completed = false;
+
+				void ClosePopup()
+				{
+					if (completed)
+						return;
+					completed = true;
+					try { hostWindow.Close(); } catch { }
+					tcs.TrySetResult(selectedPlaylist);
+				}
+
+				var flyout = new MenuFlyout
+				{
+					Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+					ShouldConstrainToRootBounds = false
+				};
+
+				flyout.Items.Add(new MenuFlyoutItem
+				{
+					Text = "Add to Playlist",
+					IsEnabled = false
+				});
+				flyout.Items.Add(new MenuFlyoutSeparator());
+
+				if (playlists.Count == 0)
+				{
+					flyout.Items.Add(new MenuFlyoutItem
+					{
+						Text = "No playlists found",
+						IsEnabled = false
+					});
+				}
+				else
+				{
+					foreach (var playlist in playlists)
+					{
+						var item = new MenuFlyoutItem { Text = playlist };
+						item.Click += (_, _) =>
+						{
+							selectedPlaylist = playlist;
+							ClosePopup();
+						};
+						flyout.Items.Add(item);
+					}
+				}
+
+				flyout.Closed += (_, _) => ClosePopup();
+
+				rootGrid.Loaded += async (_, _) =>
+				{
+					await Task.Delay(30);
+					uiQueue.TryEnqueue(DispatcherQueuePriority.Normal, () =>
+					{
+						appWindow.Move(new PointInt32(posX, posY));
+						SetForegroundWindow(hwnd);
+						flyout.ShowAt(rootGrid, new FlyoutShowOptions
+						{
+							Position = new Windows.Foundation.Point(0, 0),
+							Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft
+						});
+					});
+				};
+
+				hostWindow.Activate();
+				SetForegroundWindow(hwnd);
+			}
+			catch
+			{
+				tcs.TrySetResult(null);
+			}
+		});
+
+		return tcs.Task;
 	}
 
 	private static void NotifyRunningInstanceRefreshPlaylists(string playlistName, int addedCount, bool hasExternal, string[] externalFolders)
@@ -145,18 +281,6 @@ public static class PlaylistPickerPopup
 		}
 	}
 
-	private static Drawing.Font CreateMenuFont()
-	{
-		try
-		{
-			return new Drawing.Font("Segoe UI Variable Text", 9.5f, Drawing.FontStyle.Regular);
-		}
-		catch
-		{
-			return new Drawing.Font("Segoe UI", 9.5f, Drawing.FontStyle.Regular);
-		}
-	}
-
 	private static bool IsWindowsLightTheme()
 	{
 		try
@@ -169,31 +293,4 @@ public static class PlaylistPickerPopup
 			return false;
 		}
 	}
-
-	private sealed class ModernMenuRenderer(bool isLight) : WinForms.ToolStripProfessionalRenderer(new ModernColorTable(isLight))
-	{
-		private readonly Drawing.Color _textColor = isLight ? Drawing.Color.FromArgb(26, 26, 26) : Drawing.Color.FromArgb(243, 243, 243);
-		private readonly Drawing.Color _disabledColor = isLight ? Drawing.Color.FromArgb(120, 120, 120) : Drawing.Color.FromArgb(150, 150, 150);
-
-		protected override void OnRenderItemText(WinForms.ToolStripItemTextRenderEventArgs e)
-		{
-			e.TextColor = e.Item.Enabled ? _textColor : _disabledColor;
-			base.OnRenderItemText(e);
-		}
-	}
-
-	private sealed class ModernColorTable(bool isLight) : WinForms.ProfessionalColorTable
-	{
-		private readonly Drawing.Color _bg = isLight ? Drawing.Color.FromArgb(249, 249, 249) : Drawing.Color.FromArgb(44, 44, 44);
-		private readonly Drawing.Color _hover = isLight ? Drawing.Color.FromArgb(234, 234, 234) : Drawing.Color.FromArgb(62, 62, 62);
-		private readonly Drawing.Color _border = isLight ? Drawing.Color.FromArgb(215, 215, 215) : Drawing.Color.FromArgb(68, 68, 68);
-
-		public override Drawing.Color ToolStripDropDownBackground => _bg;
-		public override Drawing.Color MenuBorder => _border;
-		public override Drawing.Color MenuItemBorder => Drawing.Color.Transparent;
-		public override Drawing.Color MenuItemSelected => _hover;
-		public override Drawing.Color SeparatorDark => _border;
-		public override Drawing.Color SeparatorLight => _border;
-	}
 }
-
