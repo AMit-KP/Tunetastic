@@ -693,6 +693,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 	{
 		Title = "Please select a song";
 		Artist = string.Empty;
+		ProgressBarValue = 0;
 		Cover = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png");
 		await Task.Delay(50);
 		_vinylEffect?.Stop();

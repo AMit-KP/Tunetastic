@@ -99,10 +99,12 @@ public class LibraryScanner
 		{
 			case "Success":
 				Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = false;
+				Windows.Storage.ApplicationData.Current.LocalSettings.Values.Remove("PendingNewLibraryScanFolder");
 				GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Success, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(8), key: "library-scan");
 				break;
 			case "Warning":
 				Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = false;
+				Windows.Storage.ApplicationData.Current.LocalSettings.Values.Remove("PendingNewLibraryScanFolder");
 				GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Warning, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(10), key: "library-scan");
 				break;
 			case "Error":

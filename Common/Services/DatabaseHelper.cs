@@ -445,9 +445,23 @@ public partial class DatabaseHelper
 	/// <returns>
 	/// A task that represents the asynchronous operation of adding or updating library in the database.
 	/// </returns>
+	/// <summary>
+	/// Returns a friendly display name for a library folder path.
+	/// </summary>
+	public static string GetFolderDisplayName(string path)
+	{
+		var trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+		var name = Path.GetFileName(trimmed);
+		return string.IsNullOrWhiteSpace(name) ? trimmed : name;
+	}
+
 	public async Task AddOrUpdateLibrary(LibraryModel library)
 	{
 		if (library == null) return;
+
+		string name = string.IsNullOrWhiteSpace(library.Name) && !string.IsNullOrWhiteSpace(library.Path)
+			? GetFolderDisplayName(library.Path)
+			: library.Name;
 
 		const string sql = @"INSERT INTO Library (Name, Path)
 							 VALUES (?, ?)
@@ -456,7 +470,7 @@ public partial class DatabaseHelper
 
 		await _database.RunInTransactionAsync(conn =>
 		{
-			conn.Execute(sql, library.Name, library.Path);
+			conn.Execute(sql, name, library.Path);
 		});
 	}
 

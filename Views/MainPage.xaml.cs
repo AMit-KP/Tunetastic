@@ -737,7 +737,11 @@ public sealed partial class MainPage : Page
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		if (localSettings.Values.TryGetValue("PendingNewLibraryScanPrompt", out var pendingPrompt) && pendingPrompt is true)
 		{
-			ShowNewLibraryScanNotification();
+			string? pendingFolder = localSettings.Values["PendingNewLibraryScanFolder"]?.ToString();
+			string msg = string.IsNullOrWhiteSpace(pendingFolder)
+				? "New library folder added. Run a Full Scan to include its tracks."
+				: $"Folder \"{pendingFolder}\" added. Run a Full Scan to include its tracks.";
+			ShowNewLibraryScanNotification(msg);
 		}
 
 		if (App.PendingExternalActivation is { } pending)
@@ -2495,10 +2499,10 @@ ShowEditSongInfo:
 			await DatabaseHelper.Instance.UpsertExternalSongsAsync(toImport, forPlaySession);
 	}
 
-	private static async Task AddFoldersToLibraryAsync(string[] paths)
+	public static async Task AddFoldersToLibraryAsync(string[] paths)
 	{
 		var existing = await DatabaseHelper.Instance.GetAllLibraries();
-		int added = 0;
+		var addedNames = new List<string>();
 
 		foreach (var raw in paths)
 		{
@@ -2509,22 +2513,51 @@ ShowEditSongInfo:
 			bool exists = existing.Any(l => string.Equals(Path.GetFullPath(l.Path), normalized, StringComparison.OrdinalIgnoreCase));
 			if (!exists)
 			{
-				await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Path = normalized });
-				added++;
+				string folderName = DatabaseHelper.GetFolderDisplayName(normalized);
+				await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Name = folderName, Path = normalized });
+				addedNames.Add(folderName);
 			}
 		}
 
-		if (added > 0)
+		if (addedNames.Count > 0)
 		{
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = true;
-			ShowNewLibraryScanNotification(added == 1
-				? "New library folder added. Run a Full Scan to include its tracks."
-				: $"{added} new library folders added. Run a Full Scan to include their tracks.");
+			Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanFolder"] = string.Join(", ", addedNames);
+			string message = addedNames.Count == 1
+				? $"Folder \"{addedNames[0]}\" added. Run a Full Scan to include its tracks."
+				: $"Folders ({string.Join(", ", addedNames)}) added. Run a Full Scan to include their tracks.";
+			ShowNewLibraryScanNotification(message);
 		}
 		else
 		{
 			GlobalNotification.Info("Folder is already in your Tunetastic library.", subTitle: "Library");
 		}
+	}
+
+	/// <summary>
+	/// Shows a warning notification when external track(s) are added to a playlist,
+	/// offering buttons to add their folder(s) to the library or ignore.
+	/// </summary>
+	public static void ShowExternalPlaylistAddedWarning(string message, string[] folderPaths)
+	{
+		var validFolders = folderPaths
+			.Where(f => !string.IsNullOrWhiteSpace(f) && Directory.Exists(f))
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.ToArray();
+
+		NotificationAction[]? actions = validFolders.Length > 0
+			? [
+				new NotificationAction("Add Library Folder", () => _ = AddFoldersToLibraryAsync(validFolders), IsAccent: true),
+				new NotificationAction("Ignore", () => { })
+			]
+			: [new NotificationAction("Ignore", () => { })];
+
+		GlobalNotification.Warning(
+			message,
+			subTitle: "External Track Added",
+			duration: TimeSpan.FromSeconds(15),
+			key: "playlist-add",
+			actions: actions);
 	}
 
 	private static void ShowNewLibraryScanNotification(string message = "New library folder added. Run a Full Scan to include its tracks.")

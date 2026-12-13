@@ -269,8 +269,10 @@ public static class CliRunner
 			bool alreadyAdded = existing.Any(l => string.Equals(Path.GetFullPath(l.Path), normalized, StringComparison.OrdinalIgnoreCase));
 			if (!alreadyAdded)
 			{
-				DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Path = normalized }).GetAwaiter().GetResult();
+				string folderName = DatabaseHelper.GetFolderDisplayName(normalized);
+				DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Name = folderName, Path = normalized }).GetAwaiter().GetResult();
 				Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = true;
+				Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanFolder"] = folderName;
 			}
 
 			return 0;

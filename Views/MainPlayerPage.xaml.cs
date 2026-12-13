@@ -235,17 +235,24 @@ public sealed partial class MainPlayerPage : Page
 		if (MusicPlayer.Instance.SMTC != null)
 			MusicPlayer.Instance.SMTC.DisplayUpdater.ClearAll();
 		BGbitmapImage = new BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png"));
-		if (!backNavigation)
-			BackgroundImage.Source = BGbitmapImage;
+		BackgroundImage.Source = BGbitmapImage;
 		coverArtAspectRatio = 1.0;
 		coverArtImagePixelWidth = 500;
 		coverArtImagePixelHeight = 500;
 		UpdateCoverArtSize();
 		CoverArtImage.Source = BGbitmapImage;
 		Title.Text = "Please select a song";
+		ToolTipService.SetToolTip(Title, null);
+		Artist.Text = string.Empty;
+		ToolTipService.SetToolTip(Artist, null);
+		Album.Text = string.Empty;
+		ToolTipService.SetToolTip(Album, null);
 		MusicInfoButton.Visibility = Visibility.Collapsed;
 		AddToPlaylistButton.Visibility = Visibility.Collapsed;
+		ShowLyricsButton.Visibility = Visibility.Collapsed;
+		lyricsText = null;
 		_externalLrcPath = null;
+		App.TrayIcon?.Tooltip = "Tunetastic";
 		return Task.CompletedTask;
 	}
 
@@ -425,10 +432,12 @@ public sealed partial class MainPlayerPage : Page
 		bool alreadyAdded = existing.Any(l => string.Equals(Path.GetFullPath(l.Path), normalized, StringComparison.OrdinalIgnoreCase));
 		if (!alreadyAdded)
 		{
-			await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Path = normalized });
+			string folderName = DatabaseHelper.GetFolderDisplayName(normalized);
+			await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Name = folderName, Path = normalized });
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = true;
+			Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanFolder"] = folderName;
 			GlobalNotification.Attention(
-				"Folder added to library. Run a Full Scan to include its tracks.",
+				$"Folder \"{folderName}\" added to library. Run a Full Scan to include its tracks.",
 				subTitle: "Library Scan Required",
 				duration: TimeSpan.FromMinutes(1),
 				key: "full-scan-needed",
@@ -543,11 +552,10 @@ public sealed partial class MainPlayerPage : Page
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, track.Path);
 			if (isExternal)
 			{
-				GlobalNotification.Warning(
+				var folderPath = Path.GetDirectoryName(track.Path);
+				MainPage.ShowExternalPlaylistAddedWarning(
 					$"\"{track.Title}\" was added to \"{playlist}\" and library views, but lives outside your configured libraries and will be removed on the next full scan unless its folder is added.",
-					subTitle: "External Track Added",
-					duration: TimeSpan.FromSeconds(12),
-					key: "playlist-add");
+					folderPath is not null ? [folderPath] : []);
 			}
 			else
 			{

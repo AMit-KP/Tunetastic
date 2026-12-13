@@ -110,11 +110,18 @@ public static class PlaylistPickerPopup
 				.GetAwaiter()
 				.GetResult();
 
-			bool hasExternal = report.Tracks.Any(t =>
+			var externalTracks = report.Tracks.Where(t =>
 				t.Status == TrackStatus.Added &&
-				t.Warnings.Any(w => w.Contains("outside your configured libraries", StringComparison.OrdinalIgnoreCase)));
+				t.Warnings.Any(w => w.Contains("outside your configured libraries", StringComparison.OrdinalIgnoreCase)))
+				.ToList();
 
-			NotifyRunningInstanceRefreshPlaylists(selectedPlaylist, report.AddedCount, hasExternal);
+			var externalFolders = externalTracks
+				.Select(t => Path.GetDirectoryName(t.Path))
+				.Where(d => !string.IsNullOrWhiteSpace(d))
+				.Distinct(StringComparer.OrdinalIgnoreCase)
+				.ToArray();
+
+			NotifyRunningInstanceRefreshPlaylists(selectedPlaylist, report.AddedCount, externalTracks.Count > 0, externalFolders!);
 		}
 		catch
 		{
@@ -122,14 +129,15 @@ public static class PlaylistPickerPopup
 		}
 	}
 
-	private static void NotifyRunningInstanceRefreshPlaylists(string playlistName, int addedCount, bool hasExternal)
+	private static void NotifyRunningInstanceRefreshPlaylists(string playlistName, int addedCount, bool hasExternal, string[] externalFolders)
 	{
 		try
 		{
 			using var client = new NamedPipeClientStream(".", "Tunetastic.InstancePing", PipeDirection.Out);
 			client.Connect(150);
 			using var writer = new StreamWriter(client) { AutoFlush = true };
-			writer.WriteLine($"REFRESH_PLAYLISTS|{playlistName}|{addedCount}|{(hasExternal ? "EXTERNAL" : "LOCAL")}");
+			string foldersPayload = string.Join(';', externalFolders);
+			writer.WriteLine($"REFRESH_PLAYLISTS|{playlistName}|{addedCount}|{(hasExternal ? "EXTERNAL" : "LOCAL")}|{foldersPayload}");
 		}
 		catch
 		{
