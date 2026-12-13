@@ -41,6 +41,9 @@ public static class PlaylistPickerPopup
 	private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
 	[DllImport("user32.dll")]
+	private static extern uint GetDpiForWindow(IntPtr hWnd);
+
+	[DllImport("user32.dll")]
 	private static extern bool SetForegroundWindow(IntPtr hWnd);
 
 	public static (int X, int Y)? InitialCursorPos { get; set; }
@@ -151,10 +154,8 @@ public static class PlaylistPickerPopup
 
 				var rootGrid = new Grid
 				{
-					Width = 1,
-					Height = 1,
-					HorizontalAlignment = HorizontalAlignment.Left,
-					VerticalAlignment = VerticalAlignment.Top,
+					HorizontalAlignment = HorizontalAlignment.Stretch,
+					VerticalAlignment = VerticalAlignment.Stretch,
 					RequestedTheme = isLight ? ElementTheme.Light : ElementTheme.Dark
 				};
 
@@ -183,11 +184,7 @@ public static class PlaylistPickerPopup
 
 				var displayArea = DisplayArea.GetFromPoint(new PointInt32(cursorX, cursorY), DisplayAreaFallback.Nearest);
 				var work = displayArea.WorkArea;
-				int anchorW = 180;
-				int anchorH = 48;
-				int posX = Math.Clamp(cursorX, work.X + 8, work.X + work.Width - anchorW - 8);
-				int posY = Math.Clamp(cursorY, work.Y + 8, work.Y + work.Height - anchorH - 8);
-				appWindow.MoveAndResize(new RectInt32(posX, posY, anchorW, anchorH));
+				appWindow.MoveAndResize(new RectInt32(work.X, work.Y, work.Width, work.Height));
 
 				string? selectedPlaylist = null;
 				bool completed = false;
@@ -203,8 +200,8 @@ public static class PlaylistPickerPopup
 
 				var flyout = new MenuFlyout
 				{
-					Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
-					ShouldConstrainToRootBounds = false
+					Placement = FlyoutPlacementMode.Bottom,
+					ShouldConstrainToRootBounds = true
 				};
 
 				flyout.Items.Add(new MenuFlyoutItem
@@ -243,12 +240,16 @@ public static class PlaylistPickerPopup
 					await Task.Delay(30);
 					uiQueue.TryEnqueue(DispatcherQueuePriority.Normal, () =>
 					{
-						appWindow.Move(new PointInt32(posX, posY));
+						double scale = Math.Max(1.0, GetDpiForWindow(hwnd) / 96.0);
+						double centerX = (work.Width / 2.0) / scale;
+						double estimatedMenuHalfHeight = Math.Min(playlists.Count + 2, 10) * 18.0;
+						double centerY = Math.Max(40.0, ((work.Height / 2.0) / scale) - estimatedMenuHalfHeight);
+
 						SetForegroundWindow(hwnd);
 						flyout.ShowAt(rootGrid, new FlyoutShowOptions
 						{
-							Position = new Windows.Foundation.Point(0, 0),
-							Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft
+							Position = new Windows.Foundation.Point(centerX, centerY),
+							Placement = FlyoutPlacementMode.Bottom
 						});
 					});
 				};
