@@ -433,18 +433,8 @@ public sealed partial class MainPlayerPage : Page
 		if (!alreadyAdded)
 		{
 			string folderName = DatabaseHelper.GetFolderDisplayName(normalized);
-			await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Name = folderName, Path = normalized });
-			Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = true;
-			Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanFolder"] = folderName;
-			GlobalNotification.Attention(
-				$"Folder \"{folderName}\" added to library. Run a Full Scan to include its tracks.",
-				subTitle: "Library Scan Required",
-				duration: TimeSpan.FromMinutes(1),
-				key: "full-scan-needed",
-				actions:
-				[
-					new NotificationAction("Scan Now", () => _ = new LibraryScanner().UpdateMetaData(), IsAccent: true)
-				]);
+			await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Name = folderName, Path = normalized, Scanned = false });
+			MainPage.ShowNewLibraryScanNotification($"Folder \"{folderName}\" added to library. Run a Full Scan to include its tracks.");
 		}
 		else
 		{

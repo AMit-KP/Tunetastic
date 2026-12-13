@@ -96,7 +96,6 @@ public sealed partial class SettingsPage : Page
 				};
 
 				await DatabaseHelper.Instance.AddOrUpdateLibrary(libraryModel);
-				Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = true;
 
 				Libraries?.Clear();
 				Libraries?.AddRange(await DatabaseHelper.Instance.GetAllLibraries());

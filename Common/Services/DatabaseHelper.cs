@@ -213,13 +213,25 @@ public partial class DatabaseHelper
 			Directory.CreateDirectory(directory);
 		_database = new SQLiteAsyncConnection(dbPath);
 
+		async Task AddColumnIfMissing(string table, string column, string typeDef)
+		{
+			var columns = await _database.QueryAsync<PragmaTableInfo>($"PRAGMA table_info({table})");
+			if (!columns.Any(c => string.Equals(c.Name, column, StringComparison.OrdinalIgnoreCase)))
+			{
+				await _database.ExecuteAsync($"ALTER TABLE {table} ADD COLUMN {column} {typeDef}");
+			}
+		}
+
 		await _database.ExecuteAsync("PRAGMA foreign_keys = ON");
 		await _database.ExecuteAsync("ANALYZE");
 		await _database.ExecuteAsync("PRAGMA optimize");
 
 		await _database.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS Library (
 									   Name TEXT NOT NULL,
-									   Path TEXT NOT NULL COLLATE NOCASE UNIQUE)");
+									   Path TEXT NOT NULL COLLATE NOCASE UNIQUE,
+									   Scanned INTEGER NOT NULL DEFAULT 0)");
+
+		await AddColumnIfMissing("Library", "Scanned", "INTEGER NOT NULL DEFAULT 1");
 
 		await _database.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS MusicFormats (
 									   Extension TEXT PRIMARY KEY COLLATE NOCASE,
@@ -403,15 +415,6 @@ public partial class DatabaseHelper
 		await ReloadArtistSplitRules();
 
 		await EnsureArtistLinksPopulated();
-
-		async Task AddColumnIfMissing(string table, string column, string typeDef)
-		{
-			var columns = await _database.QueryAsync<PragmaTableInfo>($"PRAGMA table_info({table})");
-			if (!columns.Any(c => string.Equals(c.Name, column, StringComparison.OrdinalIgnoreCase)))
-			{
-				await _database.ExecuteAsync($"ALTER TABLE {table} ADD COLUMN {column} {typeDef}");
-			}
-		}
 	}
 
 	/// <summary>
@@ -428,12 +431,35 @@ public partial class DatabaseHelper
 	{
 		try
 		{
-			return await _database.QueryAsync<LibraryModel>("SELECT Name, Path FROM Library ORDER BY rowid ASC");
+			return await _database.QueryAsync<LibraryModel>("SELECT Name, Path, Scanned FROM Library ORDER BY rowid ASC");
 		}
 		catch (Exception)
 		{
 			return [];
 		}
+	}
+
+	/// <summary>
+	/// Retrieves library folders that have been added but not yet included in a completed scan.
+	/// </summary>
+	public async Task<List<LibraryModel>> GetUnscannedLibraries()
+	{
+		try
+		{
+			return await _database.QueryAsync<LibraryModel>("SELECT Name, Path, Scanned FROM Library WHERE Scanned = 0 ORDER BY rowid ASC");
+		}
+		catch (Exception)
+		{
+			return [];
+		}
+	}
+
+	/// <summary>
+	/// Marks all currently configured libraries as scanned.
+	/// </summary>
+	public async Task MarkAllLibrariesScannedAsync()
+	{
+		await _database.ExecuteAsync("UPDATE Library SET Scanned = 1 WHERE Scanned = 0");
 	}
 
 	/// <summary>
@@ -463,14 +489,15 @@ public partial class DatabaseHelper
 			? GetFolderDisplayName(library.Path)
 			: library.Name;
 
-		const string sql = @"INSERT INTO Library (Name, Path)
-							 VALUES (?, ?)
+		const string sql = @"INSERT INTO Library (Name, Path, Scanned)
+							 VALUES (?, ?, ?)
 							 ON CONFLICT(Path) DO UPDATE SET
-							 Name = excluded.Name;";
+							 Name = excluded.Name,
+							 Scanned = excluded.Scanned;";
 
 		await _database.RunInTransactionAsync(conn =>
 		{
-			conn.Execute(sql, name, library.Path);
+			conn.Execute(sql, name, library.Path, library.Scanned ? 1 : 0);
 		});
 	}
 

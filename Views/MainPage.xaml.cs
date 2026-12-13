@@ -735,12 +735,15 @@ public sealed partial class MainPage : Page
 		NavView.IsPaneOpen = false;
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-		if (localSettings.Values.TryGetValue("PendingNewLibraryScanPrompt", out var pendingPrompt) && pendingPrompt is true)
+		localSettings.Values.Remove("PendingNewLibraryScanPrompt");
+		localSettings.Values.Remove("PendingNewLibraryScanFolder");
+
+		var unscannedLibraries = await DatabaseHelper.Instance.GetUnscannedLibraries();
+		if (unscannedLibraries.Count > 0)
 		{
-			string? pendingFolder = localSettings.Values["PendingNewLibraryScanFolder"]?.ToString();
-			string msg = string.IsNullOrWhiteSpace(pendingFolder)
-				? "New library folder added. Run a Full Scan to include its tracks."
-				: $"Folder \"{pendingFolder}\" added. Run a Full Scan to include its tracks.";
+			string msg = unscannedLibraries.Count == 1
+				? $"Folder \"{unscannedLibraries[0].Name}\" added. Run a Full Scan to include its tracks."
+				: $"Folders ({string.Join(", ", unscannedLibraries.Select(l => l.Name))}) added. Run a Full Scan to include their tracks.";
 			ShowNewLibraryScanNotification(msg);
 		}
 
@@ -2521,8 +2524,6 @@ ShowEditSongInfo:
 
 		if (addedNames.Count > 0)
 		{
-			Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = true;
-			Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanFolder"] = string.Join(", ", addedNames);
 			string message = addedNames.Count == 1
 				? $"Folder \"{addedNames[0]}\" added. Run a Full Scan to include its tracks."
 				: $"Folders ({string.Join(", ", addedNames)}) added. Run a Full Scan to include their tracks.";
@@ -2560,7 +2561,7 @@ ShowEditSongInfo:
 			actions: actions);
 	}
 
-	private static void ShowNewLibraryScanNotification(string message = "New library folder added. Run a Full Scan to include its tracks.")
+	public static void ShowNewLibraryScanNotification(string message = "New library folder added. Run a Full Scan to include its tracks.")
 	{
 		GlobalNotification.Attention(
 			message,

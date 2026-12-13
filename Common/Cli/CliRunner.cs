@@ -270,9 +270,7 @@ public static class CliRunner
 			if (!alreadyAdded)
 			{
 				string folderName = DatabaseHelper.GetFolderDisplayName(normalized);
-				DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Name = folderName, Path = normalized }).GetAwaiter().GetResult();
-				Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanPrompt"] = true;
-				Windows.Storage.ApplicationData.Current.LocalSettings.Values["PendingNewLibraryScanFolder"] = folderName;
+				DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Name = folderName, Path = normalized, Scanned = false }).GetAwaiter().GetResult();
 			}
 
 			return 0;
