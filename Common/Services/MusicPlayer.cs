@@ -58,6 +58,8 @@ public class MusicPlayer
 	private IMediaBackend _activeBackend = null!;
 	private BackendType _activeBackendType = BackendType.Windows;
 	private readonly SemaphoreSlim _pendingTagWriteLock = new(1, 1);
+	private readonly Lock _trackChangeTagDebounceLock = new();
+	private CancellationTokenSource? _trackChangeTagDebounceCts;
 
 	// ── public surface replacing direct MediaPlayer access ───
 
@@ -186,14 +188,43 @@ public class MusicPlayer
 		TrackChanged += OnTrackChanged;
 	}
 
+	private void CancelTrackChangeTagDebounce()
+	{
+		lock (_trackChangeTagDebounceLock)
+		{
+			_trackChangeTagDebounceCts?.Cancel();
+			_trackChangeTagDebounceCts = null;
+		}
+	}
+
 	private async void OnTrackChanged(object? sender, string newSongPath)
 	{
+		var cts = new CancellationTokenSource();
+		lock (_trackChangeTagDebounceLock)
+		{
+			_trackChangeTagDebounceCts?.Cancel();
+			_trackChangeTagDebounceCts = cts;
+		}
+
 		try
 		{
+			await Task.Delay(TimeSpan.FromSeconds(2), cts.Token);
 			await ProcessPendingTagWritesAsync(isExiting: false);
+		}
+		catch (OperationCanceledException)
+		{
 		}
 		catch (Exception)
 		{
+		}
+		finally
+		{
+			lock (_trackChangeTagDebounceLock)
+			{
+				if (ReferenceEquals(_trackChangeTagDebounceCts, cts))
+					_trackChangeTagDebounceCts = null;
+			}
+			cts.Dispose();
 		}
 	}
 
@@ -1197,6 +1228,7 @@ public class MusicPlayer
 	/// </summary>
 	public async Task<bool> SaveOnExitActionsAsync()
 	{
+		CancelTrackChangeTagDebounce();
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		localSettings.Values[nameof(LocalSave.PlayBackPosition)] = MusicControl._instance?.ViewModel?.ProgressBarValue ?? 0;
 
