@@ -1020,7 +1020,7 @@ public sealed partial class MainPlayerPage : Page
 					catch (IOException)
 					{
 						await DatabaseHelper.Instance.AddPendingTagWrite(songPath, pendingLyrics: 1);
-						GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+						GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
 					}
 					catch (Exception ex)
 					{
@@ -1037,7 +1037,7 @@ public sealed partial class MainPlayerPage : Page
 	}
 	private async void ClearAppBarButton_Click(object sender, RoutedEventArgs e)
 	{
-		await SaveNewLyricsToDBAndFile(null, "Lyrics", "Lyrics cleared. Tag changes will be applied upon exit.");
+		await SaveNewLyricsToDBAndFile(null, "Lyrics", "Lyrics cleared. Tag changes will be applied on track change or app exit.");
 		await UpdateUI();
 	}
 
@@ -1117,18 +1117,18 @@ public sealed partial class MainPlayerPage : Page
 	private async void SaveAsOffsetButton_Click(object sender, RoutedEventArgs e)
 	{
 		var newlyricsText = LrcParser.SetOffsetMetadata(lyricsText, int.Parse(SyncTime.Text.Substring(0, SyncTime.Text.Length - 3)));
-		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics sync offset saved. Tag changes will be applied upon exit.");
+		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics sync offset saved. Tag changes will be applied on track change or app exit.");
 		SyncControls.Visibility = Visibility.Collapsed;
 	}
 
 	private async void SaveByTimestampsButton_Click(object sender, RoutedEventArgs e)
 	{
 		var newlyricsText = LrcParser.SaveOffsetByChangingTimestamp(lyricsText, int.Parse(SyncTime.Text.Substring(0, SyncTime.Text.Length - 3)));
-		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics timestamps updated. Tag changes will be applied upon exit.");
+		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics timestamps updated. Tag changes will be applied on track change or app exit.");
 		SyncControls.Visibility = Visibility.Collapsed;
 	}
 
-	private async Task SaveNewLyricsToDBAndFile(string? newlyricsText, string subTitle = "Lyrics", string pendingMessage = "File is in use. Tag changes will be applied upon exit.")
+	private async Task SaveNewLyricsToDBAndFile(string? newlyricsText, string subTitle = "Lyrics", string pendingMessage = "File is in use. Tag changes will be applied on track change or app exit.")
 	{
 		lyricsText = newlyricsText;
 

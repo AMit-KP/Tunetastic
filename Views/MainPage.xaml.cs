@@ -1528,7 +1528,7 @@ ShowEditSongInfo:
 								File.Copy(_frontCoverArtPath, coverArtTempPath, overwrite: true);
 							}
 
-							GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
+							GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
 						}
 						catch (Exception ex)
 						{

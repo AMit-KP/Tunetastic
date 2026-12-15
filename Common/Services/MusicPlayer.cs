@@ -1352,6 +1352,9 @@ public class MusicPlayer
 				}
 			}
 
+			if (!isExiting && anyUpdated)
+				MainPage._instance?.RefreshVisibleLibraryPage();
+
 			return isExiting || anyUpdated;
 		}
 		finally
