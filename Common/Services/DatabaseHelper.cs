@@ -1263,22 +1263,47 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Inserts a new pending tag write entry. Skips silently if the path already exists (enforced by PRIMARY KEY).
+	/// Inserts or merges a pending tag write entry for the specified song path.
+	/// Non-zero pending flags in a subsequent call overwrite their corresponding flags while preserving
+	/// previously queued flags for other attributes.
 	/// </summary>
 	/// <param name="path">The file path of the song whose tag write is pending.</param>
-	/// <param name="pendingCover">1 when the cover still has to be written into the file; otherwise 0.</param>
-	/// <param name="pendingTitle">1 when the title still has to be written into the file; otherwise 0.</param>
-	/// <param name="pendingArtist">1 when the artists still have to be written into the file; otherwise 0.</param>
-	/// <param name="pendingAlbum">1 when the album still has to be written into the file; otherwise 0.</param>
-	/// <param name="pendingGenre">1 when the genre still has to be written into the file; otherwise 0.</param>
-	/// <param name="pendingYear">1 when the year still has to be written into the file; otherwise 0.</param>
+	/// <param name="pendingCover">1 to embed cover art, 2 to clear cover art, or 0 to leave unchanged.</param>
+	/// <param name="pendingTitle">1 to write title, 2 to clear title, or 0 to leave unchanged.</param>
+	/// <param name="pendingArtist">1 to write artists, 2 to clear artists, or 0 to leave unchanged.</param>
+	/// <param name="pendingAlbum">1 to write album, 2 to clear album, or 0 to leave unchanged.</param>
+	/// <param name="pendingGenre">1 to write genre, 2 to clear genre, or 0 to leave unchanged.</param>
+	/// <param name="pendingYear">1 to write year, 2 to clear year, or 0 to leave unchanged.</param>
 	/// <param name="pendingLyrics">1 when the lyrics still have to be written into the file; otherwise 0.</param>
-	/// <param name="pendingTrack">1 when the track still has to be written into the file; otherwise 0.</param>
+	/// <param name="pendingTrack">1 to write track number, 2 to clear track number, or 0 to leave unchanged.</param>
 	/// <returns>A task that represents the asynchronous operation of storing the pending write.</returns>
 	public async Task AddPendingTagWrite(string path, int pendingCover = 0, int pendingTitle = 0, int pendingArtist = 0, int pendingAlbum = 0, int pendingGenre = 0, int pendingYear = 0, int pendingLyrics = 0, int pendingTrack = 0)
 	{
-		await _database.ExecuteAsync("INSERT OR REPLACE INTO PendingTagWrites (Path, Cover, Title, Artist, Album, Genre, Year, Lyrics, Track) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-										path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
+		await _database.ExecuteAsync(@"INSERT INTO PendingTagWrites (Path, Cover, Title, Artist, Album, Genre, Year, Lyrics, Track)
+									   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+									   ON CONFLICT(Path) DO UPDATE SET
+									   Cover  = CASE WHEN excluded.Cover  > 0 THEN excluded.Cover  ELSE PendingTagWrites.Cover  END,
+									   Title  = CASE WHEN excluded.Title  > 0 THEN excluded.Title  ELSE PendingTagWrites.Title  END,
+									   Artist = CASE WHEN excluded.Artist > 0 THEN excluded.Artist ELSE PendingTagWrites.Artist END,
+									   Album  = CASE WHEN excluded.Album  > 0 THEN excluded.Album  ELSE PendingTagWrites.Album  END,
+									   Genre  = CASE WHEN excluded.Genre  > 0 THEN excluded.Genre  ELSE PendingTagWrites.Genre  END,
+									   Year   = CASE WHEN excluded.Year   > 0 THEN excluded.Year   ELSE PendingTagWrites.Year   END,
+									   Lyrics = CASE WHEN excluded.Lyrics > 0 THEN excluded.Lyrics ELSE PendingTagWrites.Lyrics END,
+									   Track  = CASE WHEN excluded.Track  > 0 THEN excluded.Track  ELSE PendingTagWrites.Track  END",
+									   path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
+	}
+
+	/// <summary>
+	/// Updates the stored <c>FileSize</c> and <c>DateAdded</c> fields for an existing song after its tags
+	/// are written to disk.
+	/// </summary>
+	/// <param name="path">The file path of the song to update.</param>
+	/// <param name="fileSize">The formatted file size string.</param>
+	/// <param name="dateAdded">The file's updated last-write timestamp.</param>
+	/// <returns>A task that represents the asynchronous database update.</returns>
+	public async Task UpdateSongFileInfo(string path, string fileSize, DateTime dateAdded)
+	{
+		await _database.ExecuteAsync("UPDATE Songs SET FileSize = ?, DateAdded = ? WHERE Path = ?", fileSize, dateAdded, path);
 	}
 
 	/// <summary>
