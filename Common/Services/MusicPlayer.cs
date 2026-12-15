@@ -57,6 +57,7 @@ public class MusicPlayer
 	private FlyleafMediaBackend _flyleafBackend = null!;
 	private IMediaBackend _activeBackend = null!;
 	private BackendType _activeBackendType = BackendType.Windows;
+	private readonly SemaphoreSlim _pendingTagWriteLock = new(1, 1);
 
 	// ── public surface replacing direct MediaPlayer access ───
 
@@ -185,9 +186,15 @@ public class MusicPlayer
 		TrackChanged += OnTrackChanged;
 	}
 
-	private void OnTrackChanged(object? sender, string newSongPath)
+	private async void OnTrackChanged(object? sender, string newSongPath)
 	{
-		// Step 4 wires this to ProcessPendingTagWritesAsync(isExiting: false).
+		try
+		{
+			await ProcessPendingTagWritesAsync(isExiting: false);
+		}
+		catch (Exception)
+		{
+		}
 	}
 
 	/// <summary>
@@ -1193,71 +1200,114 @@ public class MusicPlayer
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		localSettings.Values[nameof(LocalSave.PlayBackPosition)] = MusicControl._instance?.ViewModel?.ProgressBarValue ?? 0;
 
-		return await ProcessPendingTagWritesAsync();
+		return await ProcessPendingTagWritesAsync(isExiting: true);
 	}
 
 	/// <summary>
-	/// Processes all pending tag writes sequentially at app exit.
-	/// For each entry, verifies the file exists, fetches the latest tag data from DB, and writes tags.
-	/// Playback is stopped and the backend is disposed before writing to ensure file access.
+	/// Processes pending tag writes sequentially, either during live playback on track change or at app exit.
+	/// On track change, entries matching <see cref="CurrentSong"/> are skipped and files still in use remain
+	/// queued silently for retry on a subsequent track change or app exit.
+	/// On app exit, playback is stopped and backends are disposed before flushing all remaining pending entries.
 	/// </summary>
-	private async Task<bool> ProcessPendingTagWritesAsync()
+	/// <param name="isExiting">True when invoked during app shutdown; false when triggered by a track change.</param>
+	/// <returns>True if at least one pending write was attempted on exit or succeeded during track change.</returns>
+	private async Task<bool> ProcessPendingTagWritesAsync(bool isExiting)
 	{
-		var pendingPaths = await DatabaseHelper.Instance.GetAllPendingTagWrites();
-		if (pendingPaths.Count == 0)
-			return false;
-
-		CancelSkipUnplayableSongs();
-		Pause();
-		Interlocked.Increment(ref _loadGeneration);
-		_activeBackend.Stop();
-		_activeBackend.Dispose();
-
-		SMTCPlayer.Source = null;
-		FlyleafPlayer.Dispose();
-
-		foreach (var path in pendingPaths)
+		await _pendingTagWriteLock.WaitAsync();
+		try
 		{
-			if (!File.Exists(path))
+			var pendingPaths = await DatabaseHelper.Instance.GetAllPendingTagWrites();
+			if (pendingPaths.Count == 0)
+				return false;
+
+			if (isExiting)
 			{
-				await DatabaseHelper.Instance.DeletePendingTagWrite(path);
-				continue;
+				CancelSkipUnplayableSongs();
+				Pause();
+				Interlocked.Increment(ref _loadGeneration);
+				_activeBackend.Stop();
+				_activeBackend.Dispose();
+
+				SMTCPlayer.Source = null;
+				FlyleafPlayer.Dispose();
 			}
 
-			var track = await DatabaseHelper.Instance.GetSongByPath(path);
-			if (track == null)
+			bool anyUpdated = false;
+			const int maxAttempts = 3;
+			int retryDelayMs = isExiting ? 500 : 250;
+
+			foreach (var path in pendingPaths)
 			{
-				await DatabaseHelper.Instance.DeletePendingTagWrite(path);
-				continue;
+				if (!isExiting && string.Equals(path, CurrentSong, StringComparison.OrdinalIgnoreCase))
+					continue;
+
+				if (!File.Exists(path))
+				{
+					await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+					continue;
+				}
+
+				var track = await DatabaseHelper.Instance.GetSongByPath(path);
+				if (track == null)
+				{
+					await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+					continue;
+				}
+
+				bool success = false;
+				bool isFileInUse = false;
+
+				for (int attempt = 0; attempt < maxAttempts; attempt++)
+				{
+					if (!isExiting && string.Equals(path, CurrentSong, StringComparison.OrdinalIgnoreCase))
+					{
+						isFileInUse = true;
+						break;
+					}
+
+					try
+					{
+						await AudioTagSaveToFile(path, track);
+						success = true;
+						isFileInUse = false;
+						break;
+					}
+					catch (IOException)
+					{
+						isFileInUse = true;
+						if (attempt < maxAttempts - 1)
+							await Task.Delay(retryDelayMs);
+					}
+					catch (Exception)
+					{
+						isFileInUse = false;
+						break;
+					}
+				}
+
+				if (success)
+				{
+					anyUpdated = true;
+					GlobalNotification.Success($"Updated metadata for:\n{path}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(5), key: "pending-tag-write");
+					await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+				}
+				else if (isFileInUse && !isExiting)
+				{
+					// Leave queued silently so the next track change or app close retries without notification spam.
+				}
+				else
+				{
+					GlobalNotification.Error($"Failed to update metadata for:\n{path}", subTitle: "Tag Editor", key: "pending-tag-write");
+					await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+				}
 			}
 
-			bool success = false;
-			for (int attempt = 0; attempt < 3; attempt++)
-			{
-				try
-				{
-					await AudioTagSaveToFile(path, track);
-					success = true;
-					break;
-				}
-				catch (IOException) when (attempt < 4)
-				{
-					await Task.Delay(500);
-				}
-				catch (Exception)
-				{
-					break;
-				}
-			}
-			if (success)
-				GlobalNotification.Success($"Updated metadata for:\n{path}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(5), key: "pending-tag-write");
-			else
-				GlobalNotification.Error($"Failed to update metadata for:\n{path}", subTitle: "Tag Editor", key: "pending-tag-write");
-
-			await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+			return isExiting || anyUpdated;
 		}
-
-		return true;
+		finally
+		{
+			_pendingTagWriteLock.Release();
+		}
 	}
 
 	/// <summary>
