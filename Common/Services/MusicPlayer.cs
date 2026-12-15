@@ -1320,6 +1320,24 @@ public class MusicPlayer
 				if (success)
 				{
 					anyUpdated = true;
+					try
+					{
+						var fileInfo = new FileInfo(path);
+						if (fileInfo.Exists)
+						{
+							string fileSize = fileInfo.Length switch
+							{
+								>= 1L << 40 => $"{fileInfo.Length / Math.Pow(1024, 4):0.##} TB",
+								>= 1L << 30 => $"{fileInfo.Length / Math.Pow(1024, 3):0.##} GB",
+								>= 1L << 20 => $"{fileInfo.Length / Math.Pow(1024, 2):0.##} MB",
+								>= 1L << 10 => $"{fileInfo.Length / 1024d:0.##} KB",
+								_ => $"{fileInfo.Length} B"
+							};
+							await DatabaseHelper.Instance.UpdateSongFileInfo(path, fileSize, fileInfo.LastWriteTime);
+						}
+					}
+					catch (Exception) { }
+
 					GlobalNotification.Success($"Updated metadata for:\n{path}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(5), key: "pending-tag-write");
 					await DatabaseHelper.Instance.DeletePendingTagWrite(path);
 				}
@@ -1351,13 +1369,14 @@ public class MusicPlayer
 	{
 		var DB = DatabaseHelper.Instance;
 		using var audioModel = TagLib.File.Create(path);
+		string? tempCoverToDelete = null;
 
 		if (await DB.PendingTagWritesExist(path, "Cover") is int pendingTrack && pendingTrack > 0)
 		{
 			if (pendingTrack == 1)
 			{
 				var coverArtTempPath = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(track.Cover));
-				if (System.IO.File.Exists(coverArtTempPath))
+				if (File.Exists(coverArtTempPath))
 				{
 					var picture = new TagLib.Picture(coverArtTempPath)
 					{
@@ -1365,8 +1384,7 @@ public class MusicPlayer
 					};
 
 					audioModel.Tag.Pictures = new IPicture[] { picture };
-
-					System.IO.File.Delete(coverArtTempPath);
+					tempCoverToDelete = coverArtTempPath;
 				}
 			}
 			else
@@ -1386,7 +1404,7 @@ public class MusicPlayer
 			audioModel.Tag.Genres = pendingGenre == 1 ? new[] { track.Genre } : Array.Empty<string>();
 
 		if (await DB.PendingTagWritesExist(path, "Year") is int pendingYear && pendingYear > 0)
-			audioModel.Tag.Year = pendingYear == 1 ? uint.Parse(track.Year) : 0;
+			audioModel.Tag.Year = pendingYear == 1 && uint.TryParse(track.Year, out var parsedYear) ? parsedYear : 0;
 
 		if (await DB.PendingTagWritesExist(path, "Track") is int pendingTrackTag && pendingTrackTag > 0)
 			audioModel.Tag.Track = pendingTrackTag == 1 ? (uint)(track.Track ?? 0) : 0;
@@ -1394,7 +1412,18 @@ public class MusicPlayer
 		if (await DB.PendingTagWritesExist(path, "Lyrics") > 0)
 			audioModel.Tag.Lyrics = track.Lyrics;
 
+		LibraryWatcherService.MarkSelfInitiated(path);
 		audioModel.Save();
+
+		if (tempCoverToDelete != null)
+		{
+			try
+			{
+				if (File.Exists(tempCoverToDelete))
+					File.Delete(tempCoverToDelete);
+			}
+			catch (Exception) { }
+		}
 	}
 
 	// ─────────────────────────────────────────────────────────
