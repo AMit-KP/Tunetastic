@@ -92,6 +92,9 @@ public class MusicPlayer
 	/// <summary>Fires when the currently playing song changes.</summary>
 	public event EventHandler<string>? CurrentSongChanged;
 
+	/// <summary>Fires after the active track changes and the new track has opened (or playback is cleared).</summary>
+	public event EventHandler<string>? TrackChanged;
+
 	/// <summary>Fires when the shuffle status changes.</summary>
 	public event EventHandler<ShuffleMode>? ShuffleStatusChanged;
 
@@ -179,6 +182,12 @@ public class MusicPlayer
 		_flyleafBackend = new FlyleafMediaBackend(FlyleafPlayer);
 
 		ActivateBackend(BackendType.Windows);
+		TrackChanged += OnTrackChanged;
+	}
+
+	private void OnTrackChanged(object? sender, string newSongPath)
+	{
+		// Step 4 wires this to ProcessPendingTagWritesAsync(isExiting: false).
 	}
 
 	/// <summary>
@@ -552,6 +561,10 @@ public class MusicPlayer
 			localSettings.Values[nameof(LocalSave.LastPlayedTrack)] = CurrentSong;
 
 			if (capturedPlay) Play(capturedPosition);
+
+			if (!string.Equals(capturedSong, previousSong, StringComparison.OrdinalIgnoreCase))
+				TrackChanged?.Invoke(this, capturedSong);
+
 			return true;
 		}
 		catch (Exception)
@@ -1323,6 +1336,7 @@ public class MusicPlayer
 			ActualPlaylist = null;
 			OriginalPlaylist = null;
 			ActualPlaylist = OriginalPlaylist = new List<string>();
+			var previousSong = CurrentSong;
 			CurrentSong = "";
 			Interlocked.Increment(ref _loadGeneration);
 			_activeBackend.Stop();
@@ -1333,6 +1347,9 @@ public class MusicPlayer
 			currentIndex = 0;
 
 			MusicControl._instance?.ViewModel?.ResetCurrentSongFloatingWindow();
+
+			if (!string.IsNullOrEmpty(previousSong))
+				TrackChanged?.Invoke(this, string.Empty);
 		}
 		else
 		{
