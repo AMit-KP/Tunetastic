@@ -1275,14 +1275,16 @@ public class MusicPlayer
 
 				if (!File.Exists(path))
 				{
-					await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+					if (isExiting)
+						await DatabaseHelper.Instance.DeletePendingTagWrite(path);
 					continue;
 				}
 
 				var track = await DatabaseHelper.Instance.GetSongByPath(path);
 				if (track == null)
 				{
-					await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+					if (isExiting)
+						await DatabaseHelper.Instance.DeletePendingTagWrite(path);
 					continue;
 				}
 
