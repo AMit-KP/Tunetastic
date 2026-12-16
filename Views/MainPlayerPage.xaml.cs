@@ -1028,6 +1028,7 @@ public sealed partial class MainPlayerPage : Page
 							var fileInfo = new FileInfo(songPath);
 							if (fileInfo.Exists)
 								await DatabaseHelper.Instance.UpdateSongFileInfo(songPath, DatabaseHelper.FormatFileSize(fileInfo.Length), fileInfo.LastWriteTime);
+							await DatabaseHelper.Instance.ClearPendingTagWriteFields(songPath, clearLyrics: true);
 							GlobalNotification.Success("Lyrics updated.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(3.5), key: "lyrics-action");
 						}
 						catch (IOException)

@@ -1437,9 +1437,11 @@ ShowEditSongInfo:
 							int PendingLyrics = 0;
 							int PendingTrack = 0;
 
+							string? previousCover = null;
 							if (CoverArtChanged.Visibility == Visibility.Visible)
 							{
-								var oldCover = (await DatabaseHelper.Instance.GetSongByPath(songData.Path))?.Cover ?? songData.Cover;
+								previousCover = (await DatabaseHelper.Instance.GetSongByPath(songData.Path))?.Cover ?? songData.Cover;
+								var oldCover = previousCover;
 								if (_frontCoverArtPath is not null)
 								{
 									if (!File.Exists(_frontCoverArtPath))
@@ -1526,6 +1528,28 @@ ShowEditSongInfo:
 									throw;
 								}
 								savedToFile = true;
+								await DatabaseHelper.Instance.ClearPendingTagWriteFields(
+									songData.Path,
+									clearCover: PendingCover > 0,
+									clearTitle: PendingTitle > 0,
+									clearArtist: PendingArtist > 0,
+									clearAlbum: PendingAlbum > 0,
+									clearGenre: PendingGenre > 0,
+									clearYear: PendingYear > 0,
+									clearLyrics: PendingLyrics > 0,
+									clearTrack: PendingTrack > 0);
+
+								if (PendingCover > 0 && CoverArtHelper.HasRealCover(previousCover))
+								{
+									try
+									{
+										var stagedTempCover = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(previousCover!));
+										if (File.Exists(stagedTempCover))
+											File.Delete(stagedTempCover);
+									}
+									catch (Exception) { }
+								}
+
 								GlobalNotification.Success($"Updated metadata for \"{songData.Title}\".", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(4), key: "tag-edit");
 							}
 							catch (IOException)

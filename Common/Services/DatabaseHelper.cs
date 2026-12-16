@@ -1317,6 +1317,47 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
+	/// Clears pending flags for fields written by a successful immediate save, removing the pending row
+	/// when no other pending attributes remain.
+	/// </summary>
+	public async Task ClearPendingTagWriteFields(
+		string path,
+		bool clearCover = false,
+		bool clearTitle = false,
+		bool clearArtist = false,
+		bool clearAlbum = false,
+		bool clearGenre = false,
+		bool clearYear = false,
+		bool clearLyrics = false,
+		bool clearTrack = false)
+	{
+		var setClauses = new List<string>();
+		if (clearCover)  setClauses.Add("Cover = 0");
+		if (clearTitle)  setClauses.Add("Title = 0");
+		if (clearArtist) setClauses.Add("Artist = 0");
+		if (clearAlbum)  setClauses.Add("Album = 0");
+		if (clearGenre)  setClauses.Add("Genre = 0");
+		if (clearYear)   setClauses.Add("Year = 0");
+		if (clearLyrics) setClauses.Add("Lyrics = 0");
+		if (clearTrack)  setClauses.Add("Track = 0");
+
+		if (setClauses.Count == 0)
+			return;
+
+		await _database.RunInTransactionAsync(conn =>
+		{
+			int updated = conn.Execute($"UPDATE PendingTagWrites SET {string.Join(", ", setClauses)} WHERE Path = ?", path);
+			if (updated > 0)
+			{
+				conn.Execute(@"DELETE FROM PendingTagWrites
+							   WHERE Path = ?
+							   AND Cover = 0 AND Title = 0 AND Artist = 0 AND Album = 0
+							   AND Genre = 0 AND Year = 0 AND Lyrics = 0 AND Track = 0", path);
+			}
+		});
+	}
+
+	/// <summary>
 	/// Formats a byte count into a human-readable file size string matching library scan entries.
 	/// </summary>
 	/// <param name="bytes">The file length in bytes.</param>
