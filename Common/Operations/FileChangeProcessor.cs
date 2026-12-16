@@ -90,15 +90,20 @@ public static class FileChangeProcessor
 	/// <returns>A task that represents the asynchronous operation.</returns>
 	private static async Task HandleCreated(string path, double ignoreTrackDuration, bool ignoreDuplicates)
 	{
-		var (song, succeeded) = await LibraryScanner.ExtractSongMetadata(path, ignoreTrackDuration);
-		if (!succeeded) return;
-		if (song.Duration <= ignoreTrackDuration) return;
+		await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(path, async () =>
+		{
+			var (song, succeeded) = await LibraryScanner.ExtractSongMetadata(path, ignoreTrackDuration);
+			if (!succeeded) return;
+			if (song.Duration <= ignoreTrackDuration) return;
 
-		if (ignoreDuplicates && await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album))
-			return;
+			var existingSong = await DatabaseHelper.Instance.GetSongByPath(path);
+			await DatabaseHelper.Instance.PreservePendingTagsAsync(song, existingSong);
 
-		await DatabaseHelper.Instance.InsertMultipleSongs([song]);
-		await DatabaseHelper.Instance.UpdateFileScanMeta([LibraryScanner.BuildFileScanMeta(path)]);
+			if (ignoreDuplicates && await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: existingSong?.Path ?? path))
+				return;
+
+			await DatabaseHelper.Instance.ImportSongAndMetaAlreadyLockedAsync(song, LibraryScanner.BuildFileScanMeta(path));
+		});
 	}
 
 	/// <summary>

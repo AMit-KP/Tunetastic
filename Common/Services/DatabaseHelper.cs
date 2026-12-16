@@ -839,8 +839,8 @@ public partial class DatabaseHelper
 				{
 					foreach (var (song, meta, _) in validItems)
 					{
-						UpsertSongCore(conn, song);
-						SyncSongArtistsForSong(conn, song);
+						MergePendingAndUpsertSongCore(conn, song);
+						meta.Path = song.Path;
 						UpsertFileScanMetaCore(conn, meta);
 					}
 				});
@@ -853,6 +853,23 @@ public partial class DatabaseHelper
 			await PruneUnusedArtists();
 			await RebuildFts();
 		}
+	}
+
+	/// <summary>
+	/// Inserts or updates a single library song and its scan metadata while the caller already holds
+	/// the per-path pending-write lock, merging any pending <c>PendingTagWrites</c> /
+	/// <c>ExternalPendingTagWrites</c> values and transferring external ownership transactionally.
+	/// </summary>
+	public async Task ImportSongAndMetaAlreadyLockedAsync(Song song, FileScanMeta meta)
+	{
+		await _database.RunInTransactionAsync(conn =>
+		{
+			MergePendingAndUpsertSongCore(conn, song);
+			meta.Path = song.Path;
+			UpsertFileScanMetaCore(conn, meta);
+		});
+		await PruneUnusedArtists();
+		await RebuildFts();
 	}
 
 	/// <summary>
@@ -869,47 +886,50 @@ public partial class DatabaseHelper
 			await _database.RunInTransactionAsync(conn =>
 			{
 				foreach (var song in songs)
-				{
-					var existingSong = conn.Query<Song>("SELECT * FROM Songs WHERE Path = ?", song.Path).FirstOrDefault()
-						?? conn.Query<Song>("SELECT * FROM Songs WHERE Path = ? COLLATE NOCASE LIMIT 1", song.Path).FirstOrDefault();
-					var existingExternal = conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path = ?", song.Path).FirstOrDefault()
-						?? conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path = ? COLLATE NOCASE LIMIT 1", song.Path).FirstOrDefault();
-
-					string canonicalPath = existingSong?.Path ?? existingExternal?.Path ?? song.Path;
-					song.Path = canonicalPath;
-
-					var libPending = conn.Query<PendingTagWriteRow>("SELECT * FROM PendingTagWrites WHERE Path = ?", canonicalPath).FirstOrDefault();
-					var extPending = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites WHERE Path = ?", canonicalPath).FirstOrDefault();
-
-					var historySource = existingSong ?? existingExternal;
-					if (historySource != null)
-					{
-						if (historySource.PlayCount > song.PlayCount)
-							song.PlayCount = historySource.PlayCount;
-						if (historySource.DateLastPlayed.HasValue &&
-							(!song.DateLastPlayed.HasValue || historySource.DateLastPlayed.Value > song.DateLastPlayed.Value))
-						{
-							song.DateLastPlayed = historySource.DateLastPlayed;
-						}
-					}
-
-					if (existingExternal != null && extPending != null)
-						ApplyPendingTagFields(song, existingExternal, extPending);
-					if (existingSong != null && libPending != null)
-						ApplyPendingTagFields(song, existingSong, libPending);
-
-					UpsertSongCore(conn, song);
-					SyncSongArtistsForSong(conn, song);
-
-					if (existingExternal != null)
-						MigrateExternalPendingToSongsCore(conn, canonicalPath, extPending);
-
-					BumpPathTagVersion(canonicalPath);
-				}
+					MergePendingAndUpsertSongCore(conn, song);
 			});
 			await PruneUnusedArtists();
 			await RebuildFts();
 		});
+	}
+
+	private void MergePendingAndUpsertSongCore(SQLiteConnection conn, Song song)
+	{
+		var existingSong = conn.Query<Song>("SELECT * FROM Songs WHERE Path = ?", song.Path).FirstOrDefault()
+			?? conn.Query<Song>("SELECT * FROM Songs WHERE Path = ? COLLATE NOCASE LIMIT 1", song.Path).FirstOrDefault();
+		var existingExternal = conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path = ?", song.Path).FirstOrDefault()
+			?? conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path = ? COLLATE NOCASE LIMIT 1", song.Path).FirstOrDefault();
+
+		string canonicalPath = existingSong?.Path ?? existingExternal?.Path ?? song.Path;
+		song.Path = canonicalPath;
+
+		var libPending = conn.Query<PendingTagWriteRow>("SELECT * FROM PendingTagWrites WHERE Path = ?", canonicalPath).FirstOrDefault();
+		var extPending = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites WHERE Path = ?", canonicalPath).FirstOrDefault();
+
+		var historySource = existingSong ?? existingExternal;
+		if (historySource != null)
+		{
+			if (historySource.PlayCount > song.PlayCount)
+				song.PlayCount = historySource.PlayCount;
+			if (historySource.DateLastPlayed.HasValue &&
+				(!song.DateLastPlayed.HasValue || historySource.DateLastPlayed.Value > song.DateLastPlayed.Value))
+			{
+				song.DateLastPlayed = historySource.DateLastPlayed;
+			}
+		}
+
+		if (existingExternal != null && extPending != null)
+			ApplyPendingTagFields(song, existingExternal, extPending);
+		if (existingSong != null && libPending != null)
+			ApplyPendingTagFields(song, existingSong, libPending);
+
+		UpsertSongCore(conn, song);
+		SyncSongArtistsForSong(conn, song);
+
+		if (existingExternal != null)
+			MigrateExternalPendingToSongsCore(conn, canonicalPath, extPending);
+
+		BumpPathTagVersion(canonicalPath);
 	}
 
 	/// <summary>

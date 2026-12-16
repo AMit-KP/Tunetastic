@@ -178,7 +178,10 @@ public static class AutoScanReconciler
 				return;
 			}
 
-			if (existingSongs.TryGetValue(filePath, out var existingSong))
+			var existingSong = existingSongs.TryGetValue(filePath, out var libSong)
+				? libSong
+				: await DatabaseHelper.Instance.GetSongByPath(filePath);
+			if (existingSong != null)
 			{
 				await DatabaseHelper.Instance.PreservePendingTagsAsync(song, existingSong);
 				song.PlayCount = existingSong.PlayCount;
