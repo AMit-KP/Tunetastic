@@ -313,8 +313,8 @@ public class LibraryScanner
 	{
 		try
 		{
-			using var audioModel = TagLib.File.Create(filePath);
 			var fileInfo = new FileInfo(filePath);
+			using var audioModel = TagLib.File.Create(filePath);
 
 			var song = new Song
 			{

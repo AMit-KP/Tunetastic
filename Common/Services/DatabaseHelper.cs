@@ -883,6 +883,7 @@ public partial class DatabaseHelper
 
 		await RunWithPendingTagWriteLocksAsync(songs.Select(s => s.Path), async () =>
 		{
+			await RefreshStaleSongSnapshotsAsync(songs);
 			await _database.RunInTransactionAsync(conn =>
 			{
 				foreach (var song in songs)
@@ -916,6 +917,9 @@ public partial class DatabaseHelper
 			{
 				song.DateLastPlayed = historySource.DateLastPlayed;
 			}
+
+			if (IsStaleAgainstDiskOrRow(song, canonicalPath, historySource))
+				CopyExtractedMetadataFields(song, historySource);
 		}
 
 		if (existingExternal != null && extPending != null)
@@ -1142,6 +1146,7 @@ public partial class DatabaseHelper
 
 		await RunWithPendingTagWriteLocksAsync(songList.Select(s => s.Path), async () =>
 		{
+			await RefreshStaleSongSnapshotsAsync(songList);
 			await _database.RunInTransactionAsync(conn =>
 			{
 				if (forPlaySession)
@@ -1153,11 +1158,13 @@ public partial class DatabaseHelper
 				int order = 0;
 				foreach (var song in songList)
 				{
+					var existingExternal = conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path = ?", song.Path).FirstOrDefault();
 					var extPending = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites WHERE Path = ?", song.Path).FirstOrDefault();
-					if (extPending != null)
+					if (existingExternal != null)
 					{
-						var existingExternal = conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path = ?", song.Path).FirstOrDefault();
-						if (existingExternal != null)
+						if (IsStaleAgainstDiskOrRow(song, song.Path, existingExternal))
+							CopyExtractedMetadataFields(song, existingExternal);
+						else if (extPending != null)
 							ApplyPendingTagFields(song, existingExternal, extPending);
 					}
 
@@ -1531,6 +1538,56 @@ public partial class DatabaseHelper
 		if (pending == null) return;
 
 		ApplyPendingTagFields(scannedSong, existingSong, pending);
+	}
+
+	private static async Task RefreshStaleSongSnapshotsAsync(IEnumerable<Song> songs)
+	{
+		foreach (var song in songs)
+		{
+			if (string.IsNullOrEmpty(song.Path) || !File.Exists(song.Path))
+				continue;
+
+			if (new FileInfo(song.Path).LastWriteTime > song.DateAdded)
+			{
+				var (refreshed, succeeded) = await LibraryScanner.ExtractSongMetadata(song.Path, 0);
+				if (succeeded)
+					CopyExtractedMetadataFields(song, refreshed);
+			}
+		}
+	}
+
+	private static bool IsStaleAgainstDiskOrRow(Song candidate, string canonicalPath, Song existingRow)
+	{
+		if (existingRow.DateAdded > candidate.DateAdded)
+			return true;
+
+		if (!string.IsNullOrEmpty(canonicalPath) && File.Exists(canonicalPath))
+			return new FileInfo(canonicalPath).LastWriteTime > candidate.DateAdded;
+
+		return false;
+	}
+
+	private static void CopyExtractedMetadataFields(Song target, Song source)
+	{
+		if (!string.Equals(target.Cover, source.Cover, StringComparison.OrdinalIgnoreCase))
+			CoverArtHelper.DeleteThumbnailFiles(target.Cover);
+		target.Title = source.Title;
+		target.Artists = source.Artists;
+		target.Album = source.Album;
+		target.Genre = source.Genre;
+		target.Year = source.Year;
+		target.Cover = source.Cover;
+		target.Duration = source.Duration;
+		target.DateAdded = source.DateAdded;
+		target.Extension = source.Extension;
+		target.AudioBitrate = source.AudioBitrate;
+		target.AudioChannels = source.AudioChannels;
+		target.AudioSampleRate = source.AudioSampleRate;
+		target.AudioCodecDescription = source.AudioCodecDescription;
+		target.Lyrics = source.Lyrics;
+		target.FileSize = source.FileSize;
+		target.PlayerType = source.PlayerType;
+		target.Track = source.Track;
 	}
 
 	private static void ApplyPendingTagFields(Song targetSong, Song sourceSong, PendingTagWriteRow pending)

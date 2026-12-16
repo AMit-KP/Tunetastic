@@ -205,17 +205,17 @@ public static class CliPlaylistAdd
 		{
 			cancellationToken.ThrowIfCancellationRequested();
 			var songs = candidates.Select(c => c.Import.Song).ToList();
-			// Scan-meta is only tracked for files inside the libraries: the auto-scan reconciler
-			// deletes tracked paths it cannot find under a library root, so out-of-library tracks
-			// must not be registered there.
-			var metas = candidates
-				.Where(c => IsUnderLibraryRoot(c.Import.Song.Path, libraryRoots))
-				.Select(c => LibraryScanner.BuildFileScanMeta(c.Import.Song.Path))
-				.ToList();
 
 			try
 			{
 				await WithBusyRetry(() => DatabaseHelper.Instance.ImportSongsPreservingPendingWritesAsync(songs));
+				// Scan-meta is only tracked for files inside the libraries: the auto-scan reconciler
+				// deletes tracked paths it cannot find under a library root, so out-of-library tracks
+				// must not be registered there.
+				var metas = candidates
+					.Where(c => IsUnderLibraryRoot(c.Import.Song.Path, libraryRoots))
+					.Select(c => LibraryScanner.BuildFileScanMeta(c.Import.Song.Path))
+					.ToList();
 				await WithBusyRetry(() => DatabaseHelper.Instance.UpdateFileScanMeta(metas));
 				await WithBusyRetry(() => DatabaseHelper.Instance.AddSongsToPlaylist(playlistName, songs.Select(s => s.Path).ToList()));
 			}
