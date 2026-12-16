@@ -99,6 +99,76 @@ public static class CoverArtHelper
 	}
 
 	/// <summary>
+	/// Ensures that the thumbnail(s) referenced by <paramref name="coverPath"/> exist in the live thumbnails
+	/// directory, copying them back from <paramref name="backupPath"/> if present or regenerating the
+	/// <see cref="ThumbnailFolder.AllSongView"/> thumbnail from the staged temporary cover image without
+	/// removing the staged file.
+	/// </summary>
+	public static void EnsureThumbnailExists(string? coverPath, string? backupPath = null)
+	{
+		if (string.IsNullOrEmpty(coverPath))
+			return;
+
+		if (IsDefaultCover(coverPath))
+		{
+			GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300);
+			return;
+		}
+
+		var fileName = Path.GetFileName(coverPath);
+		if (string.IsNullOrEmpty(fileName))
+			return;
+
+		foreach (var folder in new[] { ThumbnailFolder.AllSongView, ThumbnailFolder.MainPlayer })
+		{
+			var livePath = Path.Combine(Constants.ThumbnailsFolder, folder.ToString(), fileName);
+			if (File.Exists(livePath) || string.IsNullOrEmpty(backupPath))
+				continue;
+
+			var backupFile = Path.Combine(backupPath, folder.ToString(), fileName);
+			if (File.Exists(backupFile))
+			{
+				try
+				{
+					var dir = Path.GetDirectoryName(livePath);
+					if (dir != null) Directory.CreateDirectory(dir);
+					File.Copy(backupFile, livePath, overwrite: true);
+				}
+				catch
+				{
+					// Fall through to regeneration fallback below if copy fails.
+				}
+			}
+		}
+
+		var allSongsLivePath = Path.Combine(Constants.ThumbnailsFolder, ThumbnailFolder.AllSongView.ToString(), fileName);
+		if (!File.Exists(allSongsLivePath))
+		{
+			var stagedPath = Path.Combine(Constants.TemporaryFolder, fileName);
+			if (File.Exists(stagedPath))
+			{
+				try
+				{
+					var dir = Path.GetDirectoryName(allSongsLivePath);
+					if (dir != null) Directory.CreateDirectory(dir);
+
+					using var image = Image.Load(stagedPath);
+					image.Mutate(x => x.Resize(new ResizeOptions
+					{
+						Size = new Size(300, 300),
+						Mode = ResizeMode.Max
+					}));
+					image.Save(allSongsLivePath, new PngEncoder());
+				}
+				catch
+				{
+					// Best-effort thumbnail regeneration.
+				}
+			}
+		}
+	}
+
+	/// <summary>
 	/// Creates a thumbnail image from the provided pictures and saves it as a PNG file in the specified thumbnail folder.
 	/// If no pictures are provided or loading fails, returns the reusable default cover thumbnail.
 	/// </summary>
@@ -192,6 +262,12 @@ public static class CoverArtHelper
 			_backupPath = backupPath;
 			_thumbnailsPath = thumbnailsPath;
 		}
+
+		/// <summary>
+		/// Restores or regenerates the thumbnail(s) for <paramref name="coverPath"/> into the live
+		/// thumbnails directory from this session's backup before the backup is discarded.
+		/// </summary>
+		public void RestoreThumbnail(string? coverPath) => EnsureThumbnailExists(coverPath, _backupPath);
 
 		/// <summary>
 		/// Commits the session upon successful scan and database update. Deletes the previous backup

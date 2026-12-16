@@ -182,7 +182,8 @@ public class LibraryScanner
 
 			// Thread-safe collections for parallel processing
 			var songsContainer = new ConcurrentBag<Song>();
-			var scanMetaContainer = new ConcurrentBag<FileScanMeta>();
+			var expectedTagVersions = new ConcurrentDictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+			var scanMetaByPath = new ConcurrentDictionary<string, FileScanMeta>(StringComparer.OrdinalIgnoreCase);
 
 			// ConcurrentDictionary used as a concurrent HashSet for duplicate detection
 			var uniqueMetadata = new ConcurrentDictionary<(string Title, string Artist, string Album), byte>();
@@ -209,6 +210,7 @@ public class LibraryScanner
 				new ParallelOptions { MaxDegreeOfParallelism = dop },
 				async (filePath, ct) =>
 				{
+					long versionBefore = DatabaseHelper.Instance.GetPathTagVersion(filePath);
 					var (song, succeeded) = await ExtractSongMetadata(filePath, ignoreTrackDuration);
 
 					if (!succeeded)
@@ -219,7 +221,8 @@ public class LibraryScanner
 					if (song.Duration > ignoreTrackDuration && (!ignoreDuplicates || uniqueMetadata.TryAdd((song.Title, song.Artists, song.Album), 0)))
 					{
 						songsContainer.Add(song);
-						scanMetaContainer.Add(BuildFileScanMeta(filePath));
+						expectedTagVersions[filePath] = versionBefore;
+						scanMetaByPath[filePath] = BuildFileScanMeta(filePath);
 					}
 
 					// Atomically increment counter; update taskbar every 10 files to
@@ -249,10 +252,10 @@ public class LibraryScanner
 			try
 			{
 				SetScanState(99, "Updating library database...");
-				await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList());
+				await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath);
 				await DatabaseHelper.Instance.ClearExternalSongsAsync();
 				await DatabaseHelper.Instance.WipeFileScanMeta();
-				await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaContainer.ToList());
+				await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaByPath.Values.ToList());
 				thumbnailSession.Commit();
 				CoverImageConverter.ClearCache();
 			}
@@ -313,8 +316,10 @@ public class LibraryScanner
 	{
 		try
 		{
-			using var audioModel = TagLib.File.Create(filePath);
 			var fileInfo = new FileInfo(filePath);
+			long extractedFileSizeBytes = fileInfo.Exists ? fileInfo.Length : 0;
+			long extractedLastWriteUtcTicks = fileInfo.Exists ? fileInfo.LastWriteTimeUtc.Ticks : 0;
+			using var audioModel = TagLib.File.Create(filePath);
 
 			var song = new Song
 			{
@@ -354,7 +359,9 @@ public class LibraryScanner
 					>= 1L << 20 => $"{fileInfo.Length / Math.Pow(1024, 2):0.##} MB",
 					>= 1L << 10 => $"{fileInfo.Length / 1024d:0.##} KB",
 					_ => $"{fileInfo.Length} B"
-				}
+				},
+				ExtractedFileSizeBytes = extractedFileSizeBytes,
+				ExtractedLastWriteTimeUtcTicks = extractedLastWriteUtcTicks
 			};
 
 			song.PlayerType = DeterminePlayerType(song.AudioCodecDescription, filePath);
@@ -394,7 +401,9 @@ public class LibraryScanner
 				Genre = "Unknown Genre",
 				Cover = CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300),
 				DateAdded = fileInfo.LastWriteTime,
-				Extension = fileInfo.Extension
+				Extension = fileInfo.Extension,
+				ExtractedFileSizeBytes = fileInfo.Exists ? fileInfo.Length : 0,
+				ExtractedLastWriteTimeUtcTicks = fileInfo.Exists ? fileInfo.LastWriteTimeUtc.Ticks : 0
 			};
 			return (song, false);
 		}

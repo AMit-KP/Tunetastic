@@ -65,6 +65,15 @@ public static class LibraryWatcherService
 	}
 
 	/// <summary>
+	/// Clears a previously set self-initiated mark for a path when the write failed before modifying the file.
+	/// </summary>
+	/// <param name="path">The full path of the file whose mark should be removed.</param>
+	public static void ClearSelfInitiated(string path)
+	{
+		_selfInitiatedPaths.TryRemove(path, out _);
+	}
+
+	/// <summary>
 	/// Checks whether a path carries a self-initiated mark and clears it in the same step, so a single mark is
 	/// consumed at most once.
 	/// </summary>

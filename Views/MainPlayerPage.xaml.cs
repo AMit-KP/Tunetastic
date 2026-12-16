@@ -1007,25 +1007,42 @@ public sealed partial class MainPlayerPage : Page
 
 				if (result == ContentDialogResult.Primary)
 				{
-					track.Lyrics = LyricsTextBox.Text;
-					await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { track });
-					using var audioModel = TagLib.File.Create(songPath);
-					audioModel.Tag.Lyrics = LyricsTextBox.Text;
-					try
+					var editedLyrics = LyricsTextBox.Text;
+					await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songPath, async () =>
 					{
-						LibraryWatcherService.MarkSelfInitiated(track.Path);
-						audioModel.Save();
-						GlobalNotification.Success("Lyrics updated.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(3.5), key: "lyrics-action");
-					}
-					catch (IOException)
-					{
-						await DatabaseHelper.Instance.AddPendingTagWrite(songPath, pendingLyrics: 1);
-						GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
-					}
-					catch (Exception ex)
-					{
-						GlobalNotification.Error($"Could not save lyrics: {ex.Message}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
-					}
+						await DatabaseHelper.Instance.UpdateSongLyrics(songPath, editedLyrics);
+						using var audioModel = TagLib.File.Create(songPath);
+						audioModel.Tag.Lyrics = editedLyrics;
+						try
+						{
+							LibraryWatcherService.MarkSelfInitiated(songPath);
+							try
+							{
+								audioModel.Save();
+							}
+							catch
+							{
+								LibraryWatcherService.ClearSelfInitiated(songPath);
+								throw;
+							}
+							var fileInfo = new FileInfo(songPath);
+							if (fileInfo.Exists)
+								await DatabaseHelper.Instance.UpdateSongFileInfo(songPath, DatabaseHelper.FormatFileSize(fileInfo.Length), fileInfo.LastWriteTime);
+							await DatabaseHelper.Instance.ClearPendingTagWriteFields(songPath, clearLyrics: true);
+							GlobalNotification.Success("Lyrics updated.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(3.5), key: "lyrics-action");
+						}
+						catch (IOException)
+						{
+							if (await DatabaseHelper.Instance.UpdateSongLyricsAndQueuePendingAsync(songPath, editedLyrics))
+								GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+							else
+								GlobalNotification.Error("Could not queue lyrics changes because this track is no longer in your library or active queue. Reopen or re-add the track and try again.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
+						}
+						catch (Exception ex)
+						{
+							GlobalNotification.Error($"Could not save lyrics: {ex.Message}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
+						}
+					});
 					await UpdateUI();
 				}
 			}
@@ -1037,7 +1054,7 @@ public sealed partial class MainPlayerPage : Page
 	}
 	private async void ClearAppBarButton_Click(object sender, RoutedEventArgs e)
 	{
-		await SaveNewLyricsToDBAndFile(null, "Lyrics", "Lyrics cleared. Tag changes will be applied upon exit.");
+		await SaveNewLyricsToDBAndFile(null, "Lyrics", "Lyrics cleared. Tag changes will be applied on track change or app exit.");
 		await UpdateUI();
 	}
 
@@ -1117,29 +1134,31 @@ public sealed partial class MainPlayerPage : Page
 	private async void SaveAsOffsetButton_Click(object sender, RoutedEventArgs e)
 	{
 		var newlyricsText = LrcParser.SetOffsetMetadata(lyricsText, int.Parse(SyncTime.Text.Substring(0, SyncTime.Text.Length - 3)));
-		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics sync offset saved. Tag changes will be applied upon exit.");
+		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics sync offset saved. Tag changes will be applied on track change or app exit.");
 		SyncControls.Visibility = Visibility.Collapsed;
 	}
 
 	private async void SaveByTimestampsButton_Click(object sender, RoutedEventArgs e)
 	{
 		var newlyricsText = LrcParser.SaveOffsetByChangingTimestamp(lyricsText, int.Parse(SyncTime.Text.Substring(0, SyncTime.Text.Length - 3)));
-		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics timestamps updated. Tag changes will be applied upon exit.");
+		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics timestamps updated. Tag changes will be applied on track change or app exit.");
 		SyncControls.Visibility = Visibility.Collapsed;
 	}
 
-	private async Task SaveNewLyricsToDBAndFile(string? newlyricsText, string subTitle = "Lyrics", string pendingMessage = "File is in use. Tag changes will be applied upon exit.")
+	private async Task SaveNewLyricsToDBAndFile(string? newlyricsText, string subTitle = "Lyrics", string pendingMessage = "File is in use. Tag changes will be applied on track change or app exit.")
 	{
 		lyricsText = newlyricsText;
 
-		var songData = await DatabaseHelper.Instance.GetSongByPath(_musicPlayer.CurrentSong);
-		if (songData != null)
+		var songPath = _musicPlayer.CurrentSong;
+		if (string.IsNullOrEmpty(songPath)) return;
+
+		await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songPath, async () =>
 		{
-			songData.Lyrics = newlyricsText;
-			await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { songData });
-			await DatabaseHelper.Instance.AddPendingTagWrite(songData.Path, pendingLyrics: 1);
-			GlobalNotification.Warning(pendingMessage, subTitle: subTitle, duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
-		}
+			if (await DatabaseHelper.Instance.UpdateSongLyricsAndQueuePendingAsync(songPath, newlyricsText))
+				GlobalNotification.Warning(pendingMessage, subTitle: subTitle, duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+			else
+				GlobalNotification.Error("Could not queue lyrics changes because this track is no longer in your library or active queue. Reopen or re-add the track and try again.", subTitle: subTitle, duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
+		});
 	}
 
 	private void CancelSyncButton_Click(object sender, RoutedEventArgs e)

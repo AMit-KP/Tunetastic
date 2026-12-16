@@ -1424,119 +1424,224 @@ ShowEditSongInfo:
 					}
 					else
 					{
-						using var audioModel = TagLib.File.Create(songData.Path);
-
-						int PendingCover = 0;
-						int PendingTitle = 0;
-						int PendingArtist = 0;
-						int PendingAlbum = 0;
-						int PendingGenre = 0;
-						int PendingYear = 0;
-						int PendingLyrics = 0;
-						int PendingTrack = 0;
-
-						if (CoverArtChanged.Visibility == Visibility.Visible)
+						await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songData.Path, async () =>
 						{
-							var oldCover = songData.Cover;
-							if (_frontCoverArtPath is not null)
-							{
-								if (!File.Exists(_frontCoverArtPath))
-									GlobalNotification.Error($"File not found: {_frontCoverArtPath}");
+							using var audioModel = TagLib.File.Create(songData.Path);
 
-								var picture = new TagLib.Picture(_frontCoverArtPath)
+							int PendingCover = 0;
+							int PendingTitle = 0;
+							int PendingArtist = 0;
+							int PendingAlbum = 0;
+							int PendingGenre = 0;
+							int PendingYear = 0;
+							int PendingLyrics = 0;
+							int PendingTrack = 0;
+
+							string? previousCover = null;
+							string? oldCoverToDelete = null;
+							byte[]? stagedCoverBytes = null;
+							if (CoverArtChanged.Visibility == Visibility.Visible)
+							{
+								previousCover = (await DatabaseHelper.Instance.GetSongByPath(songData.Path))?.Cover ?? songData.Cover;
+								oldCoverToDelete = previousCover;
+								if (_frontCoverArtPath is not null)
 								{
-									Type = TagLib.PictureType.FrontCover,
-								};
+									if (!File.Exists(_frontCoverArtPath))
+										GlobalNotification.Error($"File not found: {_frontCoverArtPath}");
 
-								audioModel.Tag.Pictures = new IPicture[] { picture };
-								PendingCover = 1;
-								songData.Cover = CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.AllSongView, audioModel.Tag.Pictures, 300);
+									var picture = new TagLib.Picture(_frontCoverArtPath)
+									{
+										Type = TagLib.PictureType.FrontCover,
+									};
+
+									stagedCoverBytes = picture.Data.Data;
+									audioModel.Tag.Pictures = new IPicture[] { picture };
+									PendingCover = 1;
+									songData.Cover = CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.AllSongView, audioModel.Tag.Pictures, 300);
+								}
+								else
+								{
+									audioModel.Tag.Pictures = Array.Empty<IPicture>();
+									PendingCover = 2;
+									songData.Cover = CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300);
+								}
 							}
-							else
+							if (TitleChanged.Visibility == Visibility.Visible)
 							{
-								audioModel.Tag.Pictures = Array.Empty<IPicture>();
-								PendingCover = 2;
-								songData.Cover = CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300);
+								var title = string.IsNullOrEmpty(TitleTextBox.Text) ? null : TitleTextBox.Text;
+								audioModel.Tag.Title = title;
+								songData.Title = title ?? Path.GetFileNameWithoutExtension(songData.Path);
+								PendingTitle = title != null ? 1 : 2;
 							}
-							CoverArtHelper.DeleteThumbnailFiles(oldCover);
-						}
-						if (TitleChanged.Visibility == Visibility.Visible)
-						{
-							var title = string.IsNullOrEmpty(TitleTextBox.Text) ? null : TitleTextBox.Text;
-							audioModel.Tag.Title = title;
-							songData.Title = title ?? Path.GetFileNameWithoutExtension(songData.Path);
-							PendingTitle = title != null ? 1 : 2;
-						}
-						if (ArtistChanged.Visibility == Visibility.Visible)
-						{
-							var artist = string.IsNullOrEmpty(ArtistTextBox.Text) ? null : ArtistTextBox.Text;
-							audioModel.Tag.Performers = artist != null ? new[] { artist } : Array.Empty<string>();
-							songData.Artists = artist ?? "Unknown Artist";
-							PendingArtist = artist != null ? 1 : 2;
-						}
-						if (AlbumChanged.Visibility == Visibility.Visible)
-						{
-							var album = string.IsNullOrEmpty(AlbumTextBox.Text) ? null : AlbumTextBox.Text;
-							songData.Album = album ?? "Unknown Album";
-							audioModel.Tag.Album = album;
-							PendingAlbum = album != null ? 1 : 2;
-						}
-						if (GenreChanged.Visibility == Visibility.Visible)
-						{
-							var genre = string.IsNullOrEmpty(GenreAutoSuggestBox.Text) ? null : GenreAutoSuggestBox.Text;
-							audioModel.Tag.Genres = genre != null ? new[] { genre } : Array.Empty<string>();
-							songData.Genre = genre ?? "Unknown Genre";
-							PendingGenre = genre != null ? 1 : 2;
-						}
-						if (YearChanged.Visibility == Visibility.Visible)
-						{
-							var year = string.IsNullOrEmpty(YearNumberBox.Text) ? 0 : uint.Parse(YearNumberBox.Text);
-							audioModel.Tag.Year = year;
-							songData.Year = year <= 0 ? "Unknown Year" : year.ToString();
-							PendingYear = year > 0 ? 1 : 2;
-						}
-						if (TrackChanged.Visibility == Visibility.Visible)
-						{
-							var track = string.IsNullOrEmpty(TrackNumberBox.Text) ? 0 : uint.Parse(TrackNumberBox.Text);
-							audioModel.Tag.Track = track;
-							songData.Track = (int)track;
-							PendingTrack = track > 0 ? 1 : 2;
-						}
-						if (LyricsChanged.Visibility == Visibility.Visible)
-						{
-							var lyrics = string.IsNullOrEmpty(LyricsTextBox.Text) ? null : LyricsTextBox.Text;
-							audioModel.Tag.Lyrics = lyrics;
-							songData.Lyrics = lyrics;
-							PendingLyrics = 1;
-						}
-
-						try
-						{
-							LibraryWatcherService.MarkSelfInitiated(songData.Path);
-							audioModel.Save();
-							GlobalNotification.Success($"Updated metadata for \"{songData.Title}\".", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(4), key: "tag-edit");
-						}
-						catch (IOException)
-						{
-							await DatabaseHelper.Instance.AddPendingTagWrite(songData.Path, PendingCover, PendingTitle, PendingArtist, PendingAlbum, PendingGenre, PendingYear, PendingLyrics, PendingTrack);
-
-							if (_frontCoverArtPath is not null)
+							if (ArtistChanged.Visibility == Visibility.Visible)
 							{
-								var coverArtTempPath = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(songData.Cover));
-								var directoryName = Path.GetDirectoryName(coverArtTempPath);
-								if (directoryName != null) Directory.CreateDirectory(directoryName);
-								File.Copy(_frontCoverArtPath, coverArtTempPath, overwrite: true);
+								var artist = string.IsNullOrEmpty(ArtistTextBox.Text) ? null : ArtistTextBox.Text;
+								audioModel.Tag.Performers = artist != null ? new[] { artist } : Array.Empty<string>();
+								songData.Artists = artist ?? "Unknown Artist";
+								PendingArtist = artist != null ? 1 : 2;
+							}
+							if (AlbumChanged.Visibility == Visibility.Visible)
+							{
+								var album = string.IsNullOrEmpty(AlbumTextBox.Text) ? null : AlbumTextBox.Text;
+								songData.Album = album ?? "Unknown Album";
+								audioModel.Tag.Album = album;
+								PendingAlbum = album != null ? 1 : 2;
+							}
+							if (GenreChanged.Visibility == Visibility.Visible)
+							{
+								var genre = string.IsNullOrEmpty(GenreAutoSuggestBox.Text) ? null : GenreAutoSuggestBox.Text;
+								audioModel.Tag.Genres = genre != null ? new[] { genre } : Array.Empty<string>();
+								songData.Genre = genre ?? "Unknown Genre";
+								PendingGenre = genre != null ? 1 : 2;
+							}
+							if (YearChanged.Visibility == Visibility.Visible)
+							{
+								var year = string.IsNullOrEmpty(YearNumberBox.Text) ? 0 : uint.Parse(YearNumberBox.Text);
+								audioModel.Tag.Year = year;
+								songData.Year = year <= 0 ? "Unknown Year" : year.ToString();
+								PendingYear = year > 0 ? 1 : 2;
+							}
+							if (TrackChanged.Visibility == Visibility.Visible)
+							{
+								var track = string.IsNullOrEmpty(TrackNumberBox.Text) ? 0 : uint.Parse(TrackNumberBox.Text);
+								audioModel.Tag.Track = track;
+								songData.Track = (int)track;
+								PendingTrack = track > 0 ? 1 : 2;
+							}
+							if (LyricsChanged.Visibility == Visibility.Visible)
+							{
+								var lyrics = string.IsNullOrEmpty(LyricsTextBox.Text) ? null : LyricsTextBox.Text;
+								audioModel.Tag.Lyrics = lyrics;
+								songData.Lyrics = lyrics;
+								PendingLyrics = 1;
 							}
 
-							GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
-						}
-						catch (Exception ex)
-						{
-							GlobalNotification.Error($"Could not save tag changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
-						}
+							bool savedToFile = false;
+							bool queuePendingOnError = false;
+							try
+							{
+								LibraryWatcherService.MarkSelfInitiated(songData.Path);
+								try
+								{
+									audioModel.Save();
+								}
+								catch
+								{
+									LibraryWatcherService.ClearSelfInitiated(songData.Path);
+									throw;
+								}
+								savedToFile = true;
+								await DatabaseHelper.Instance.ClearPendingTagWriteFields(
+									songData.Path,
+									clearCover: PendingCover > 0,
+									clearTitle: PendingTitle > 0,
+									clearArtist: PendingArtist > 0,
+									clearAlbum: PendingAlbum > 0,
+									clearGenre: PendingGenre > 0,
+									clearYear: PendingYear > 0,
+									clearLyrics: PendingLyrics > 0,
+									clearTrack: PendingTrack > 0);
 
-						songData.DateAdded = new FileInfo(songData.Path).LastWriteTime;
-						await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { songData });
+								if (PendingCover > 0 && CoverArtHelper.HasRealCover(previousCover))
+								{
+									try
+									{
+										var stagedTempCover = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(previousCover!));
+										if (File.Exists(stagedTempCover))
+											File.Delete(stagedTempCover);
+									}
+									catch (Exception) { }
+								}
+
+								GlobalNotification.Success($"Updated metadata for \"{songData.Title}\".", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(4), key: "tag-edit");
+							}
+							catch (IOException)
+							{
+								if (PendingCover == 1)
+								{
+									try
+									{
+										var coverArtTempPath = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(songData.Cover));
+										var directoryName = Path.GetDirectoryName(coverArtTempPath);
+										if (directoryName != null) Directory.CreateDirectory(directoryName);
+
+										if (stagedCoverBytes is { Length: > 0 })
+											await File.WriteAllBytesAsync(coverArtTempPath, stagedCoverBytes);
+										else if (_frontCoverArtPath is not null)
+											File.Copy(_frontCoverArtPath, coverArtTempPath, overwrite: true);
+										else
+											throw new FileNotFoundException("Cover art image data is unavailable.");
+									}
+									catch (Exception ex)
+									{
+										PendingCover = 0;
+										CoverArtHelper.DeleteThumbnailFiles(songData.Cover);
+										GlobalNotification.Error($"Could not stage cover art changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit-cover");
+									}
+								}
+
+								bool hasAnyPending = PendingCover > 0 || PendingTitle > 0 || PendingArtist > 0 || PendingAlbum > 0 || PendingGenre > 0 || PendingYear > 0 || PendingLyrics > 0 || PendingTrack > 0;
+								if (hasAnyPending)
+									queuePendingOnError = true;
+							}
+							catch (Exception ex)
+							{
+								GlobalNotification.Error($"Could not save tag changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
+							}
+
+							string? updatedFileSize = null;
+							DateTime? updatedDateAdded = null;
+							if (savedToFile)
+							{
+								var fileInfo = new FileInfo(songData.Path);
+								if (fileInfo.Exists)
+								{
+									updatedFileSize = DatabaseHelper.FormatFileSize(fileInfo.Length);
+									updatedDateAdded = fileInfo.LastWriteTime;
+								}
+							}
+
+							bool persistedChanges = await DatabaseHelper.Instance.UpdateSongEditedTags(
+								songData.Path,
+								cover: songData.Cover, updateCover: PendingCover > 0,
+								title: songData.Title, updateTitle: PendingTitle > 0,
+								artists: songData.Artists, updateArtists: PendingArtist > 0,
+								album: songData.Album, updateAlbum: PendingAlbum > 0,
+								genre: songData.Genre, updateGenre: PendingGenre > 0,
+								year: songData.Year, updateYear: PendingYear > 0,
+								track: songData.Track, updateTrack: PendingTrack > 0,
+								lyrics: songData.Lyrics, updateLyrics: PendingLyrics > 0,
+								fileSize: updatedFileSize, dateAdded: updatedDateAdded,
+								queuePending: queuePendingOnError,
+								pendingCover: PendingCover, pendingTitle: PendingTitle, pendingArtist: PendingArtist, pendingAlbum: PendingAlbum,
+								pendingGenre: PendingGenre, pendingYear: PendingYear, pendingTrack: PendingTrack, pendingLyrics: PendingLyrics);
+
+							if (queuePendingOnError)
+							{
+								if (persistedChanges)
+								{
+									GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
+								}
+								else
+								{
+									if (PendingCover == 1)
+									{
+										CoverArtHelper.DeleteThumbnailFiles(songData.Cover);
+										try
+										{
+											var tempCover = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(songData.Cover));
+											if (File.Exists(tempCover))
+												File.Delete(tempCover);
+										}
+										catch (Exception) { }
+									}
+									GlobalNotification.Error("Could not queue tag changes because this track is no longer in your library or active queue. Reopen or re-add the track and try again.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
+								}
+							}
+
+							if ((savedToFile || (persistedChanges && PendingCover > 0)) && oldCoverToDelete != null)
+								CoverArtHelper.DeleteThumbnailFiles(oldCoverToDelete);
+						});
 					}
 					// Refresh the visible library/playlist page's song list so the edited metadata is reflected immediately
 					if (NavFrame.Content is TunetasticPageBase visibleView)

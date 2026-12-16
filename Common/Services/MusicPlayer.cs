@@ -57,6 +57,10 @@ public class MusicPlayer
 	private FlyleafMediaBackend _flyleafBackend = null!;
 	private IMediaBackend _activeBackend = null!;
 	private BackendType _activeBackendType = BackendType.Windows;
+	private readonly SemaphoreSlim _pendingTagWriteLock = new(1, 1);
+	private readonly Lock _trackChangeTagDebounceLock = new();
+	private CancellationTokenSource? _trackChangeTagDebounceCts;
+	private string _lastConfirmedSong = string.Empty;
 
 	// ── public surface replacing direct MediaPlayer access ───
 
@@ -91,6 +95,9 @@ public class MusicPlayer
 	// ── existing public events / properties ──────────────────
 	/// <summary>Fires when the currently playing song changes.</summary>
 	public event EventHandler<string>? CurrentSongChanged;
+
+	/// <summary>Fires after the active track changes and the new track has opened (or playback is cleared).</summary>
+	public event EventHandler<string>? TrackChanged;
 
 	/// <summary>Fires when the shuffle status changes.</summary>
 	public event EventHandler<ShuffleMode>? ShuffleStatusChanged;
@@ -179,6 +186,47 @@ public class MusicPlayer
 		_flyleafBackend = new FlyleafMediaBackend(FlyleafPlayer);
 
 		ActivateBackend(BackendType.Windows);
+		TrackChanged += OnTrackChanged;
+	}
+
+	private void CancelTrackChangeTagDebounce()
+	{
+		lock (_trackChangeTagDebounceLock)
+		{
+			_trackChangeTagDebounceCts?.Cancel();
+			_trackChangeTagDebounceCts = null;
+		}
+	}
+
+	private async void OnTrackChanged(object? sender, string newSongPath)
+	{
+		var cts = new CancellationTokenSource();
+		lock (_trackChangeTagDebounceLock)
+		{
+			_trackChangeTagDebounceCts?.Cancel();
+			_trackChangeTagDebounceCts = cts;
+		}
+
+		try
+		{
+			await Task.Delay(TimeSpan.FromSeconds(2), cts.Token);
+			await ProcessPendingTagWritesAsync(isExiting: false);
+		}
+		catch (OperationCanceledException)
+		{
+		}
+		catch (Exception)
+		{
+		}
+		finally
+		{
+			lock (_trackChangeTagDebounceLock)
+			{
+				if (ReferenceEquals(_trackChangeTagDebounceCts, cts))
+					_trackChangeTagDebounceCts = null;
+			}
+			cts.Dispose();
+		}
 	}
 
 	/// <summary>
@@ -549,9 +597,16 @@ public class MusicPlayer
 				return false;
 			}
 
+			var previousConfirmedSong = _lastConfirmedSong;
+			_lastConfirmedSong = capturedSong;
+
 			localSettings.Values[nameof(LocalSave.LastPlayedTrack)] = CurrentSong;
 
 			if (capturedPlay) Play(capturedPosition);
+
+			if (!string.Equals(capturedSong, previousConfirmedSong, StringComparison.OrdinalIgnoreCase))
+				TrackChanged?.Invoke(this, capturedSong);
+
 			return true;
 		}
 		catch (Exception)
@@ -1177,74 +1232,139 @@ public class MusicPlayer
 	/// </summary>
 	public async Task<bool> SaveOnExitActionsAsync()
 	{
+		CancelTrackChangeTagDebounce();
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		localSettings.Values[nameof(LocalSave.PlayBackPosition)] = MusicControl._instance?.ViewModel?.ProgressBarValue ?? 0;
 
-		return await ProcessPendingTagWritesAsync();
+		return await ProcessPendingTagWritesAsync(isExiting: true);
 	}
 
 	/// <summary>
-	/// Processes all pending tag writes sequentially at app exit.
-	/// For each entry, verifies the file exists, fetches the latest tag data from DB, and writes tags.
-	/// Playback is stopped and the backend is disposed before writing to ensure file access.
+	/// Processes pending tag writes sequentially, either during live playback on track change or at app exit.
+	/// On track change, entries matching <see cref="CurrentSong"/> are skipped and files still in use remain
+	/// queued silently for retry on a subsequent track change or app exit.
+	/// On app exit, playback is stopped and backends are disposed before flushing all remaining pending entries.
 	/// </summary>
-	private async Task<bool> ProcessPendingTagWritesAsync()
+	/// <param name="isExiting">True when invoked during app shutdown; false when triggered by a track change.</param>
+	/// <returns>True if at least one pending write was attempted on exit or succeeded during track change.</returns>
+	private async Task<bool> ProcessPendingTagWritesAsync(bool isExiting)
 	{
-		var pendingPaths = await DatabaseHelper.Instance.GetAllPendingTagWrites();
-		if (pendingPaths.Count == 0)
-			return false;
-
-		CancelSkipUnplayableSongs();
-		Pause();
-		Interlocked.Increment(ref _loadGeneration);
-		_activeBackend.Stop();
-		_activeBackend.Dispose();
-
-		SMTCPlayer.Source = null;
-		FlyleafPlayer.Dispose();
-
-		foreach (var path in pendingPaths)
+		await _pendingTagWriteLock.WaitAsync();
+		try
 		{
-			if (!File.Exists(path))
+			var pendingPaths = await DatabaseHelper.Instance.GetAllPendingTagWrites();
+			if (pendingPaths.Count == 0)
+				return false;
+
+			if (isExiting)
 			{
-				await DatabaseHelper.Instance.DeletePendingTagWrite(path);
-				continue;
+				CancelSkipUnplayableSongs();
+				Pause();
+				Interlocked.Increment(ref _loadGeneration);
+				_activeBackend.Stop();
+				_activeBackend.Dispose();
+
+				SMTCPlayer.Source = null;
+				FlyleafPlayer.Dispose();
 			}
 
-			var track = await DatabaseHelper.Instance.GetSongByPath(path);
-			if (track == null)
+			bool anyUpdated = false;
+			bool anyDeleted = false;
+			const int maxAttempts = 3;
+			int retryDelayMs = isExiting ? 500 : 250;
+
+			foreach (var path in pendingPaths)
 			{
-				await DatabaseHelper.Instance.DeletePendingTagWrite(path);
-				continue;
+				await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(path, async () =>
+				{
+					if (!isExiting && string.Equals(path, CurrentSong, StringComparison.OrdinalIgnoreCase))
+						return;
+
+					if (!File.Exists(path))
+					{
+						if (isExiting)
+						{
+							await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+							anyDeleted = true;
+						}
+						return;
+					}
+
+					var track = await DatabaseHelper.Instance.GetSongByPath(path);
+					if (track == null)
+					{
+						if (isExiting)
+						{
+							await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+							anyDeleted = true;
+						}
+						return;
+					}
+
+					bool success = false;
+
+					for (int attempt = 0; attempt < maxAttempts; attempt++)
+					{
+						if (!isExiting && string.Equals(path, CurrentSong, StringComparison.OrdinalIgnoreCase))
+							break;
+
+						try
+						{
+							await AudioTagSaveToFile(path, track);
+							success = true;
+							break;
+						}
+						catch (IOException)
+						{
+							if (attempt < maxAttempts - 1)
+								await Task.Delay(retryDelayMs);
+						}
+						catch (Exception)
+						{
+							break;
+						}
+					}
+
+					if (success)
+					{
+						anyUpdated = true;
+						try
+						{
+							var fileInfo = new FileInfo(path);
+							if (fileInfo.Exists)
+								await DatabaseHelper.Instance.UpdateSongFileInfo(path, DatabaseHelper.FormatFileSize(fileInfo.Length), fileInfo.LastWriteTime);
+						}
+						catch (Exception) { }
+
+						GlobalNotification.Success($"Updated metadata for:\n{path}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(5), key: "pending-tag-write");
+						await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+						anyDeleted = true;
+					}
+					else if (!isExiting)
+					{
+						// Leave queued silently during live playback so recoverable write errors can retry on later track changes or app exit.
+					}
+					else
+					{
+						GlobalNotification.Error($"Failed to update metadata for:\n{path}", subTitle: "Tag Editor", key: "pending-tag-write");
+						await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+						anyDeleted = true;
+					}
+				});
 			}
 
-			bool success = false;
-			for (int attempt = 0; attempt < 3; attempt++)
-			{
-				try
-				{
-					await AudioTagSaveToFile(path, track);
-					success = true;
-					break;
-				}
-				catch (IOException) when (attempt < 4)
-				{
-					await Task.Delay(500);
-				}
-				catch (Exception)
-				{
-					break;
-				}
-			}
-			if (success)
-				GlobalNotification.Success($"Updated metadata for:\n{path}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(5), key: "pending-tag-write");
-			else
-				GlobalNotification.Error($"Failed to update metadata for:\n{path}", subTitle: "Tag Editor", key: "pending-tag-write");
+			if (anyDeleted)
+				await DatabaseHelper.Instance.ClearExternalSongsAsync(includePlaySession: false);
 
-			await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+			if (!isExiting && anyUpdated)
+				MainPage._instance?.RefreshVisibleLibraryPage();
+
+			return isExiting || anyUpdated;
 		}
-
-		return true;
+		finally
+		{
+			_pendingTagWriteLock.Release();
+		}
 	}
 
 	/// <summary>
@@ -1256,13 +1376,15 @@ public class MusicPlayer
 	{
 		var DB = DatabaseHelper.Instance;
 		using var audioModel = TagLib.File.Create(path);
+		string? tempCoverToDelete = null;
+		bool invalidateMainPlayerThumb = false;
 
 		if (await DB.PendingTagWritesExist(path, "Cover") is int pendingTrack && pendingTrack > 0)
 		{
 			if (pendingTrack == 1)
 			{
 				var coverArtTempPath = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(track.Cover));
-				if (System.IO.File.Exists(coverArtTempPath))
+				if (File.Exists(coverArtTempPath))
 				{
 					var picture = new TagLib.Picture(coverArtTempPath)
 					{
@@ -1270,9 +1392,9 @@ public class MusicPlayer
 					};
 
 					audioModel.Tag.Pictures = new IPicture[] { picture };
-
-					System.IO.File.Delete(coverArtTempPath);
+					tempCoverToDelete = coverArtTempPath;
 				}
+				invalidateMainPlayerThumb = CoverArtHelper.HasRealCover(track.Cover);
 			}
 			else
 				audioModel.Tag.Pictures = Array.Empty<IPicture>();
@@ -1291,7 +1413,7 @@ public class MusicPlayer
 			audioModel.Tag.Genres = pendingGenre == 1 ? new[] { track.Genre } : Array.Empty<string>();
 
 		if (await DB.PendingTagWritesExist(path, "Year") is int pendingYear && pendingYear > 0)
-			audioModel.Tag.Year = pendingYear == 1 ? uint.Parse(track.Year) : 0;
+			audioModel.Tag.Year = pendingYear == 1 && uint.TryParse(track.Year, out var parsedYear) ? parsedYear : 0;
 
 		if (await DB.PendingTagWritesExist(path, "Track") is int pendingTrackTag && pendingTrackTag > 0)
 			audioModel.Tag.Track = pendingTrackTag == 1 ? (uint)(track.Track ?? 0) : 0;
@@ -1299,7 +1421,37 @@ public class MusicPlayer
 		if (await DB.PendingTagWritesExist(path, "Lyrics") > 0)
 			audioModel.Tag.Lyrics = track.Lyrics;
 
-		audioModel.Save();
+		LibraryWatcherService.MarkSelfInitiated(path);
+		try
+		{
+			audioModel.Save();
+		}
+		catch
+		{
+			LibraryWatcherService.ClearSelfInitiated(path);
+			throw;
+		}
+
+		if (tempCoverToDelete != null)
+		{
+			try
+			{
+				if (File.Exists(tempCoverToDelete))
+					File.Delete(tempCoverToDelete);
+			}
+			catch (Exception) { }
+		}
+
+		if (invalidateMainPlayerThumb)
+		{
+			try
+			{
+				var mainPlayerThumbPath = Path.Combine(Constants.ThumbnailsFolder, ThumbnailFolder.MainPlayer.ToString(), Path.GetFileName(track.Cover));
+				if (File.Exists(mainPlayerThumbPath))
+					File.Delete(mainPlayerThumbPath);
+			}
+			catch (Exception) { }
+		}
 	}
 
 	// ─────────────────────────────────────────────────────────
@@ -1323,6 +1475,8 @@ public class MusicPlayer
 			ActualPlaylist = null;
 			OriginalPlaylist = null;
 			ActualPlaylist = OriginalPlaylist = new List<string>();
+			var previousConfirmedSong = _lastConfirmedSong;
+			_lastConfirmedSong = string.Empty;
 			CurrentSong = "";
 			Interlocked.Increment(ref _loadGeneration);
 			_activeBackend.Stop();
@@ -1333,6 +1487,9 @@ public class MusicPlayer
 			currentIndex = 0;
 
 			MusicControl._instance?.ViewModel?.ResetCurrentSongFloatingWindow();
+
+			if (!string.IsNullOrEmpty(previousConfirmedSong))
+				TrackChanged?.Invoke(this, string.Empty);
 		}
 		else
 		{
