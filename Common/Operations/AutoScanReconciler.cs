@@ -72,12 +72,14 @@ public static class AutoScanReconciler
 		var matchResult = RenameDetector.DetectRenamesAndMoves(disappeared, appeared);
 
 		int failedChanges = 0;
+		int updatedCount = 0;
 
 		foreach (var (oldPath, newPath) in matchResult.Renames)
 		{
 			try
 			{
 				await FileChangeProcessor.ProcessFileChange(oldPath, FileChangeType.Renamed, newPath);
+				updatedCount++;
 			}
 			catch (Exception ex)
 			{
@@ -94,6 +96,7 @@ public static class AutoScanReconciler
 			{
 				await DatabaseHelper.Instance.DeleteSongsFromDB(matchResult.UnmatchedDisappeared);
 				await DatabaseHelper.Instance.DeleteFileScanMeta(matchResult.UnmatchedDisappeared);
+				updatedCount += matchResult.UnmatchedDisappeared.Count;
 			}
 			catch (Exception ex)
 			{
@@ -110,7 +113,9 @@ public static class AutoScanReconciler
 		var deferredPaths = new List<string>();
 		try
 		{
-			deferredPaths = await BatchProcessCreatedAndModified(matchResult.UnmatchedAppeared, modifiedPaths);
+			int batchAppliedCount;
+			(batchAppliedCount, deferredPaths) = await BatchProcessCreatedAndModified(matchResult.UnmatchedAppeared, modifiedPaths);
+			updatedCount += batchAppliedCount;
 		}
 		catch (Exception ex)
 		{
@@ -123,7 +128,6 @@ public static class AutoScanReconciler
 		await LibraryScanner.RefreshAutoScanResultMessage(LibraryScanner.CountFoldersFromPaths(onDisk.Keys));
 
 		int deferredCount = deferredPaths.Count;
-		int totalChanges = Math.Max(0, matchResult.Renames.Count + matchResult.UnmatchedDisappeared.Count + matchResult.UnmatchedAppeared.Count + modifiedPaths.Count - deferredCount);
 		int unresolvedChanges = failedChanges + deferredCount;
 
 		if (showNotification)
@@ -145,14 +149,14 @@ public static class AutoScanReconciler
 		}
 		else if (deferredCount > 0)
 		{
-			string summary = totalChanges > 0
-				? $"Auto Sync updated {totalChanges} track(s); {deferredCount} track(s) deferred due to concurrent tag updates."
+			string summary = updatedCount > 0
+				? $"Auto Sync updated {updatedCount} track(s); {deferredCount} track(s) deferred due to concurrent tag updates."
 				: $"{deferredCount} track(s) were deferred due to concurrent tag updates and will sync on the next scan.";
 			GlobalNotification.Warning(summary, subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(6), key: "auto-scan-summary");
 		}
-		else if (totalChanges > 0 && failedChanges == 0)
+		else if (updatedCount > 0 && failedChanges == 0)
 		{
-			GlobalNotification.Success($"Auto Sync updated {totalChanges} track(s).", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(4), key: "auto-scan-summary");
+			GlobalNotification.Success($"Auto Sync updated {updatedCount} track(s).", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(4), key: "auto-scan-summary");
 		}
 	}
 
@@ -168,16 +172,17 @@ public static class AutoScanReconciler
 	/// <param name="createdPaths">Paths that appeared since the previous scan.</param>
 	/// <param name="modifiedPaths">Tracked paths whose size or last write time changed.</param>
 	/// <returns>A task that represents the asynchronous operation.</returns>
-	private static async Task<List<string>> BatchProcessCreatedAndModified(List<string> createdPaths, List<string> modifiedPaths)
+	private static async Task<(int AppliedCount, List<string> DeferredPaths)> BatchProcessCreatedAndModified(List<string> createdPaths, List<string> modifiedPaths)
 	{
 		var remainingPaths = createdPaths.Concat(modifiedPaths).ToList();
 		if (remainingPaths.Count == 0)
-			return [];
+			return (0, []);
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var ignoreTrackDuration = double.Parse(localSettings.Values[nameof(LocalSave.IgnoreTracksBelowDuration)]?.ToString() ?? "0");
 		var ignoreDuplicates = bool.Parse(localSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)]?.ToString() ?? "false");
 
+		int appliedCount = 0;
 		const int maxAttempts = 2;
 		for (int attempt = 0; attempt < maxAttempts && remainingPaths.Count > 0; attempt++)
 		{
@@ -230,14 +235,17 @@ public static class AutoScanReconciler
 				var deleteList = pathsToDelete.ToList();
 				await DatabaseHelper.Instance.DeleteSongsFromDB(deleteList);
 				await DatabaseHelper.Instance.DeleteFileScanMeta(deleteList);
+				appliedCount += deleteList.Count;
 			}
 
 			if (staged.IsEmpty)
-				return [];
+				return (appliedCount, []);
 
-			remainingPaths = await DatabaseHelper.Instance.UpsertSongsAndMetaIfVersionMatchesAsync(staged.ToList());
+			var stagedList = staged.ToList();
+			remainingPaths = await DatabaseHelper.Instance.UpsertSongsAndMetaIfVersionMatchesAsync(stagedList);
+			appliedCount += Math.Max(0, stagedList.Count - remainingPaths.Count);
 		}
 
-		return remainingPaths;
+		return (appliedCount, remainingPaths);
 	}
 }
