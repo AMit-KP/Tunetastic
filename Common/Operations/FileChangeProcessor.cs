@@ -102,7 +102,8 @@ public static class FileChangeProcessor
 			if (ignoreDuplicates && await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: existingSong?.Path ?? path))
 				return;
 
-			await DatabaseHelper.Instance.ImportSongAndMetaAlreadyLockedAsync(song, LibraryScanner.BuildFileScanMeta(path));
+			if (!await DatabaseHelper.Instance.ImportSongAndMetaAlreadyLockedAsync(song, LibraryScanner.BuildFileScanMeta(path)))
+				throw new IOException($"Tags could not be read after '{path}' changed during import.");
 		});
 	}
 
@@ -148,7 +149,8 @@ public static class FileChangeProcessor
 			song.PlayCount = existingSong?.PlayCount ?? 0;
 			song.DateLastPlayed = existingSong?.DateLastPlayed;
 
-			await DatabaseHelper.Instance.ImportSongAndMetaAlreadyLockedAsync(song, LibraryScanner.BuildFileScanMeta(path));
+			if (!await DatabaseHelper.Instance.ImportSongAndMetaAlreadyLockedAsync(song, LibraryScanner.BuildFileScanMeta(path)))
+				throw new IOException($"Tags could not be read after '{path}' changed during refresh.");
 		});
 	}
 }

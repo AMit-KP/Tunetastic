@@ -877,13 +877,19 @@ public partial class DatabaseHelper
 	/// the per-path pending-write lock, merging any pending <c>PendingTagWrites</c> /
 	/// <c>ExternalPendingTagWrites</c> values and transferring external ownership transactionally.
 	/// </summary>
-	public async Task ImportSongAndMetaAlreadyLockedAsync(Song song, FileScanMeta meta)
+	/// <returns>
+	/// <see langword="true"/> if the song and scan metadata were committed; <see langword="false"/> if the file
+	/// changed after initial extraction and re-reading its tags failed (leaving existing data untouched).
+	/// </returns>
+	public async Task<bool> ImportSongAndMetaAlreadyLockedAsync(Song song, FileScanMeta meta)
 	{
 		if (HasFileChangedSinceExtraction(song, song.Path))
 		{
 			var (refreshed, succeeded) = await LibraryScanner.ExtractSongMetadata(song.Path, 0);
-			if (succeeded)
-				CopyExtractedMetadataFields(song, refreshed);
+			if (!succeeded)
+				return false;
+
+			CopyExtractedMetadataFields(song, refreshed);
 			meta = LibraryScanner.BuildFileScanMeta(song.Path);
 		}
 
@@ -895,6 +901,7 @@ public partial class DatabaseHelper
 		});
 		await PruneUnusedArtists();
 		await RebuildFts();
+		return true;
 	}
 
 	/// <summary>
