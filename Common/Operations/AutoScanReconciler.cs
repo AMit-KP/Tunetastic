@@ -202,21 +202,7 @@ public static class AutoScanReconciler
 			await DatabaseHelper.Instance.DeleteFileScanMeta(deleteList);
 		}
 
-		var songsToUpsert = new List<Song>();
-		var metaToUpsert = new List<FileScanMeta>();
-		foreach (var item in staged)
-		{
-			if (DatabaseHelper.Instance.GetPathTagVersion(item.Song.Path) == item.Version)
-			{
-				songsToUpsert.Add(item.Song);
-				metaToUpsert.Add(item.Meta);
-			}
-		}
-
-		if (songsToUpsert.Count > 0)
-		{
-			await DatabaseHelper.Instance.InsertMultipleSongs(songsToUpsert);
-			await DatabaseHelper.Instance.UpdateFileScanMeta(metaToUpsert);
-		}
+		if (!staged.IsEmpty)
+			await DatabaseHelper.Instance.UpsertSongsAndMetaIfVersionMatchesAsync(staged.ToList());
 	}
 }

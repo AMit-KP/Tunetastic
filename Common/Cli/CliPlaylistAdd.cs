@@ -144,6 +144,7 @@ public static class CliPlaylistAdd
 				import.Song.PlayCount = stored.PlayCount;
 				import.Song.DateLastPlayed = stored.DateLastPlayed;
 				import.Song.Path = stored.Path;
+				await DatabaseHelper.Instance.PreservePendingTagsAsync(import.Song, stored);
 			}
 
 			if (import.Song.Duration <= ignoreDuration)
@@ -209,7 +210,7 @@ public static class CliPlaylistAdd
 
 			try
 			{
-				await WithBusyRetry(() => DatabaseHelper.Instance.InsertMultipleSongs(songs));
+				await WithBusyRetry(() => DatabaseHelper.Instance.ImportSongsPreservingPendingWritesAsync(songs));
 				await WithBusyRetry(() => DatabaseHelper.Instance.UpdateFileScanMeta(metas));
 				await WithBusyRetry(() => DatabaseHelper.Instance.AddSongsToPlaylist(playlistName, songs.Select(s => s.Path).ToList()));
 			}
