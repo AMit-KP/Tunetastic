@@ -955,61 +955,85 @@ public partial class DatabaseHelper
 	/// <returns>A task representing the asynchronous operation of updating the songs database.</returns>
 	public async Task UpdateSongsDatabase(List<Song> songs)
 	{
-		var existingSongData = await _database.QueryAsync<Song>("SELECT Path, PlayCount, DateLastPlayed FROM Songs");
 		var existingPlaylistLinks = await _database.QueryAsync<(int PlaylistId, string SongPath, int Position)>("SELECT PlaylistId, SongPath, Position FROM PlaylistSongs");
+		var lockPaths = await _database.QueryAsync<PendingTagWriteRow>("SELECT Path FROM PendingTagWrites UNION SELECT Path FROM ExternalPendingTagWrites");
 
-		await DeleteAllSongsFromDB();
-
-		await _database.RunInTransactionAsync(conn =>
+		await RunWithPendingTagWriteLocksAsync(lockPaths.Select(p => p.Path), async () =>
 		{
-			foreach (var song in songs)
+			await _database.RunInTransactionAsync(conn =>
 			{
-				int existingPlayCount = existingSongData.FirstOrDefault(s => s.Path == song.Path)?.PlayCount ?? 0;
-				DateTime? lastPlayed = existingSongData.FirstOrDefault(s => s.Path == song.Path)?.DateLastPlayed;
+				var existingHistory = conn.Query<Song>("SELECT Path, PlayCount, DateLastPlayed FROM Songs")
+					.GroupBy(s => s.Path, StringComparer.Ordinal)
+					.ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
-				conn.Execute(@"INSERT OR REPLACE INTO Songs
-							   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioCodecDescription, AudioSampleRate, Lyrics, FileSize, PlayerType, Track)
-							   VALUES
-							   (?,	  ?,	 ?,		  ?,	 ?,		?,	  ?,		 ?,		?,		  ?,		 ?,				 ?,			?,			  ?,			 ?,						?,				 ?,		 ?,		   ?,		   ?)
-							   ON CONFLICT(Path) DO UPDATE SET
-							   Title = excluded.Title,
-							   Artists = excluded.Artists,
-							   Album = excluded.Album,
-							   Genre = excluded.Genre,
-							   Year = excluded.Year,
-							   PlayCount = excluded.PlayCount,
-							   Cover = excluded.Cover,
-							   Duration = excluded.Duration,
-							   DateAdded = excluded.DateAdded,
-							   DateLastPlayed = excluded.DateLastPlayed,
-							   Extension = excluded.Extension,
-							   AudioBitrate = excluded.AudioBitrate,
-							   AudioChannels = excluded.AudioChannels,
-							   AudioCodecDescription = excluded.AudioCodecDescription,
-							   AudioSampleRate = excluded.AudioSampleRate,
-							   Lyrics = excluded.Lyrics,
-							   FileSize = excluded.FileSize,
-							   PlayerType = excluded.PlayerType,
-							   Track = excluded.Track;",
-							   song.Path, song.Title, song.Artists, song.Album, song.Genre, song.Year,
-							   existingPlayCount, song.Cover, song.Duration, song.DateAdded, lastPlayed,
-							   song.Extension, song.AudioBitrate, song.AudioChannels, song.AudioCodecDescription, song.AudioSampleRate, song.Lyrics, song.FileSize, song.PlayerType, song.Track);
+				var pendingByPath = conn.Query<PendingTagWriteRow>("SELECT * FROM PendingTagWrites")
+					.ToDictionary(p => p.Path, p => p, StringComparer.Ordinal);
+				var pendingSongsByPath = pendingByPath.Count > 0
+					? conn.Query<Song>("SELECT * FROM Songs WHERE Path IN (SELECT Path FROM PendingTagWrites)")
+						.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
+					: new Dictionary<string, Song>(StringComparer.Ordinal);
 
-				SyncSongArtistsForSong(conn, song);
-			}
-		});
+				var extPendingByPath = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites")
+					.ToDictionary(p => p.Path, p => p, StringComparer.Ordinal);
+				var pendingExtSongsByPath = extPendingByPath.Count > 0
+					? conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path IN (SELECT Path FROM ExternalPendingTagWrites)")
+						.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
+					: new Dictionary<string, Song>(StringComparer.Ordinal);
 
-		await _database.RunInTransactionAsync(conn =>
-		{
-			var restoredPaths = new HashSet<string>(songs.Select(s => s.Path));
-			foreach (var link in existingPlaylistLinks)
-			{
-				// Only restore links whose song survived the rescan; the CLI can link tracks that live
-				// outside the libraries, and restoring those would violate the foreign key and wipe the DB.
-				// Position is restored too, so playlist order survives a re-scan.
-				if (restoredPaths.Contains(link.SongPath))
-					conn.Execute("INSERT OR IGNORE INTO PlaylistSongs (PlaylistId, SongPath, Position) VALUES (?, ?, ?)", link.PlaylistId, link.SongPath, link.Position);
-			}
+				conn.Execute("DELETE FROM Songs");
+
+				var restoredPaths = new HashSet<string>(StringComparer.Ordinal);
+				foreach (var song in songs)
+				{
+					restoredPaths.Add(song.Path);
+					existingHistory.TryGetValue(song.Path, out var history);
+					song.PlayCount = history?.PlayCount ?? 0;
+					song.DateLastPlayed = history?.DateLastPlayed;
+
+					if (pendingExtSongsByPath.TryGetValue(song.Path, out var extSong) &&
+						extPendingByPath.TryGetValue(song.Path, out var extPending))
+					{
+						ApplyPendingTagFields(song, extSong, extPending);
+					}
+					if (pendingSongsByPath.TryGetValue(song.Path, out var pendingSong) &&
+						pendingByPath.TryGetValue(song.Path, out var libPending))
+					{
+						ApplyPendingTagFields(song, pendingSong, libPending);
+					}
+
+					UpsertSongCore(conn, song);
+					SyncSongArtistsForSong(conn, song);
+				}
+
+				foreach (var pending in pendingByPath.Values)
+				{
+					if (!restoredPaths.Contains(pending.Path))
+						continue;
+
+					conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"),
+								 pending.Path, pending.Cover, pending.Title, pending.Artist, pending.Album,
+								 pending.Genre, pending.Year, pending.Lyrics, pending.Track);
+					BumpPathTagVersion(pending.Path);
+				}
+
+				foreach (var extPending in extPendingByPath.Values)
+				{
+					if (!restoredPaths.Contains(extPending.Path))
+						continue;
+
+					MigrateExternalPendingToSongsCore(conn, extPending.Path, extPending);
+					BumpPathTagVersion(extPending.Path);
+				}
+
+				foreach (var link in existingPlaylistLinks)
+				{
+					// Only restore links whose song survived the rescan; the CLI can link tracks that live
+					// outside the libraries, and restoring those would violate the foreign key and wipe the DB.
+					// Position is restored too, so playlist order survives a re-scan.
+					if (restoredPaths.Contains(link.SongPath))
+						conn.Execute("INSERT OR IGNORE INTO PlaylistSongs (PlaylistId, SongPath, Position) VALUES (?, ?, ?)", link.PlaylistId, link.SongPath, link.Position);
+				}
+			});
 		});
 
 		await PruneUnusedArtists();
