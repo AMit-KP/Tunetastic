@@ -1382,6 +1382,7 @@ public class MusicPlayer
 		var DB = DatabaseHelper.Instance;
 		using var audioModel = TagLib.File.Create(path);
 		string? tempCoverToDelete = null;
+		bool invalidateMainPlayerThumb = false;
 
 		if (await DB.PendingTagWritesExist(path, "Cover") is int pendingTrack && pendingTrack > 0)
 		{
@@ -1398,6 +1399,7 @@ public class MusicPlayer
 					audioModel.Tag.Pictures = new IPicture[] { picture };
 					tempCoverToDelete = coverArtTempPath;
 				}
+				invalidateMainPlayerThumb = CoverArtHelper.HasRealCover(track.Cover);
 			}
 			else
 				audioModel.Tag.Pictures = Array.Empty<IPicture>();
@@ -1441,6 +1443,17 @@ public class MusicPlayer
 			{
 				if (File.Exists(tempCoverToDelete))
 					File.Delete(tempCoverToDelete);
+			}
+			catch (Exception) { }
+		}
+
+		if (invalidateMainPlayerThumb)
+		{
+			try
+			{
+				var mainPlayerThumbPath = Path.Combine(Constants.ThumbnailsFolder, ThumbnailFolder.MainPlayer.ToString(), Path.GetFileName(track.Cover));
+				if (File.Exists(mainPlayerThumbPath))
+					File.Delete(mainPlayerThumbPath);
 			}
 			catch (Exception) { }
 		}
