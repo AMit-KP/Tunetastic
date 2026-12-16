@@ -5,6 +5,7 @@
                         xmlns:behaviors="using:CommunityToolkit.WinUI.Behaviors"
                         xmlns:common="using:Tunetastic.Common"
                         xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+                        xmlns:customControls="using:Tunetastic.Common.Controls"
                         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
                         xmlns:dev="using:DevWinUI"
                         xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
@@ -297,7 +298,7 @@
 				          ItemClick="ListView_ItemClick"
 				          ItemsSource="{x:Bind RecentlyPlayedSongs}"
 				          ScrollViewer.CanContentRenderOutsideBounds="False"
-				          ScrollViewer.VerticalScrollBarVisibility="Visible"
+				          ScrollViewer.VerticalScrollBarVisibility="Hidden"
 				          ScrollViewer.VerticalScrollMode="Enabled"
 				          SelectionChanged="ListView_SelectionChanged"
 				          SelectionMode="Single">
@@ -491,7 +492,7 @@
 				          ItemClick="ListView_ItemClick"
 				          ItemsSource="{x:Bind RecentlyPlayedSongs}"
 				          ScrollViewer.CanContentRenderOutsideBounds="False"
-				          ScrollViewer.VerticalScrollBarVisibility="Visible"
+				          ScrollViewer.VerticalScrollBarVisibility="Hidden"
 				          ScrollViewer.VerticalScrollMode="Enabled"
 				          SelectionChanged="ListView_SelectionChanged"
 				          SelectionMode="Single">
@@ -700,6 +701,7 @@
 
 				</ListView>
 			</Grid>
+			<customControls:CustomScrollbar x:Name="CustomScrollbar" />
 		</Grid>
 	</Grid>
 </views:SongListPageBase>
