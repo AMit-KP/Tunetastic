@@ -129,6 +129,7 @@ public sealed partial class AlphabetScrubber : UserControl
 				_targetList.SizeChanged += OnTargetListSizeChanged;
 				_targetList.ContainerContentChanging += OnTargetContainerContentChanging;
 			}
+			FallbackScrollbar.TargetList = value;
 			ResolveScrollViewer();
 		}
 	}
@@ -212,15 +213,26 @@ public sealed partial class AlphabetScrubber : UserControl
 
 		_railVisible = railVisible && _letters.Count > 0;
 		Rail.Visibility = _railVisible ? Visibility.Visible : Visibility.Collapsed;
+		FallbackScrollbar.Visibility = _railVisible ? Visibility.Collapsed : Visibility.Visible;
+		Root.Width = _railVisible ? 44 : 26;
+		if (!_railVisible)
+		{
+			_pressed = false;
+			_moved = false;
+			_pointerY = double.NaN;
+			_waveYValid = false;
+		}
 		ApplyTheme();
 		_dispatcherQueue.TryEnqueue(ApplyLetterGeometry);
 		_dispatcherQueue.TryEnqueue(PublishScrollProgress);   // refresh highlights after a rail rebuild
-		EnsureTicking();
+		if (_railVisible)
+			EnsureTicking();
 	}
 
 	/// <summary>Lights up every letter that currently has items on screen (computed by the host).</summary>
 	public void SetHighlightedLetters(IEnumerable<string> letters)
 	{
+		if (!_railVisible) return;
 		_highlighted.Clear();
 		foreach (var letter in letters)
 			_highlighted.Add(letter);

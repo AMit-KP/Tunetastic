@@ -156,6 +156,7 @@ public sealed partial class MostPlayed : SongListPageBase
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MostPlayedSongViewStyle)] = viewStyle;
 		ViewButton.Content = new FontIcon() { Glyph = glyph };
 		ToolTipService.SetToolTip(ViewButton, viewStyle);
+		SyncCustomScrollbar();
 		await ScrollToSong(selectedSong);       //somehow this doesn't work
 		await Task.Delay(500);
 		await ScrollToSong(selectedSong);

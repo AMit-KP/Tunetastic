@@ -1389,13 +1389,12 @@ ShowEditSongInfo:
 										Text = $"The following change{(changes.Count > 1 ? "s" : "")} will be written to the file:",
 										TextWrapping = TextWrapping.WrapWholeWords
 									},
-									new ScrollViewer
+									CustomScrollbar.Wrap(new ScrollViewer
 									{
 										MaxHeight = 340,
-										VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
 										Padding = new Thickness(0, 0, 16, 0),
 										Content = BuildTagChangesTable(changes)
-									}
+									})
 							}
 						}
 						: (object)new TextBlock { Text = "Are you sure you want to make these changes?" };

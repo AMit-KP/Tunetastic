@@ -5,6 +5,7 @@
                         xmlns:behaviors="using:CommunityToolkit.WinUI.Behaviors"
                         xmlns:common="using:Tunetastic.Common"
                         xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+                        xmlns:customControls="using:Tunetastic.Common.Controls"
                         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
                         xmlns:dev="using:DevWinUI"
                         xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
@@ -227,6 +228,7 @@
 			          IsRightTapEnabled="True"
 			          ItemClick="YearTileView_ItemClick"
 			          ItemsSource="{x:Bind YearsGroup}"
+			          ScrollViewer.VerticalScrollBarVisibility="Hidden"
 			          SelectionChanged="ListView_SelectionChanged"
 			          SelectionMode="Single">
 				<ListView.ItemsPanel>
@@ -338,6 +340,9 @@
 					</DataTemplate>
 				</ListView.ItemTemplate>
 			</ListView>
+			<customControls:CustomScrollbar x:Name="CustomScrollbar"
+			                                Margin="0,10,0,10"
+			                                TargetList="{x:Bind YearTileView}" />
 		</Grid>
 	</Grid>
 </views:TileListPageBase>

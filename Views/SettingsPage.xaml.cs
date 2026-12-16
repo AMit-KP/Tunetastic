@@ -438,10 +438,10 @@ public sealed partial class SettingsPage : Page
 		var itemsControl = new ItemsControl { ItemsSource = category.Items };
 		itemsControl.ItemTemplate = (DataTemplate)Resources["ExtensionCardTemplate"];
 
-		ExtensionsDialog.Content = new ScrollViewer
+		ExtensionsDialog.Content = CustomScrollbar.Wrap(new ScrollViewer
 		{
 			Content = itemsControl
-		};
+		});
 
 		MainWindow._instance?.WindowResizePermission(false);
 		await ExtensionsDialog.ShowAsync();

@@ -32,10 +32,12 @@
 		</DataTemplate>
 	</Page.Resources>
 
-	<ScrollView Margin="{ThemeResource ContentPageMargin}"
-	            Padding="{ThemeResource ContentPagePadding}"
-	            HorizontalAlignment="Stretch"
-	            VerticalScrollBarVisibility="Auto">
+	<Grid>
+		<ScrollView x:Name="SettingsScrollView"
+		            Margin="{ThemeResource ContentPageMargin}"
+		            Padding="{ThemeResource ContentPagePadding}"
+		            HorizontalAlignment="Stretch"
+		            VerticalScrollBarVisibility="Hidden">
 		<StackPanel Margin="20"
 		            Spacing="15">
 
@@ -795,6 +797,10 @@
 				</Button>
 			</dev:SettingsCard>
 		</StackPanel>
-	</ScrollView>
+		</ScrollView>
+		<controls:CustomScrollbar x:Name="SettingsScrollbar"
+		                          Margin="0,10,4,10"
+		                          TargetScrollView="{x:Bind SettingsScrollView}" />
+	</Grid>
 </Page>
 

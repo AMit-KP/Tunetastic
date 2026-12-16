@@ -864,10 +864,12 @@
 			               IsPrimaryButtonEnabled="False"
 			               PrimaryButtonText="Save">
 
-				<ScrollViewer Width="550"
-				              HorizontalAlignment="Stretch"
-				              VerticalScrollBarVisibility="Visible">
-					<StackPanel Width="530"
+				<Grid>
+					<ScrollViewer x:Name="EditSongInfoScrollViewer"
+					              Width="550"
+					              HorizontalAlignment="Stretch"
+					              VerticalScrollBarVisibility="Hidden">
+						<StackPanel Width="530"
 					            Margin="8"
 					            HorizontalAlignment="Stretch"
 					            Spacing="15">
@@ -1132,6 +1134,9 @@
 
 					</StackPanel>
 				</ScrollViewer>
+					<controls:CustomScrollbar Margin="0,4,0,4"
+					                          TargetScrollViewer="{x:Bind EditSongInfoScrollViewer}" />
+				</Grid>
 				<ContentDialog.Resources>
 					<x:Double x:Key="ContentDialogMaxWidth">600</x:Double>
 					<x:Double x:Key="ContentDialogMinWidth">550</x:Double>

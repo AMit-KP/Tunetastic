@@ -176,7 +176,7 @@ public sealed partial class SettingsPage
 			DefaultButton = ContentDialogButton.Primary,
 			RequestedTheme = App.Current.ThemeService.ActualTheme,
 			XamlRoot = this.Content.XamlRoot,
-			Content = new ScrollViewer { MaxHeight = 500, Content = panel }
+			Content = CustomScrollbar.Wrap(new ScrollViewer { MaxHeight = 500, Content = panel })
 		};
 
 		void UpdateSaveState(object? _, RoutedEventArgs __)
@@ -654,7 +654,7 @@ public sealed partial class SettingsPage
 			DefaultButton = ContentDialogButton.Primary,
 			RequestedTheme = App.Current.ThemeService.ActualTheme,
 			XamlRoot = this.Content.XamlRoot,
-			Content = content
+			Content = CustomScrollbar.Wrap(content)
 		};
 
 		void UpdateContinueState(object? _, RoutedEventArgs __)
@@ -1021,7 +1021,7 @@ public sealed partial class SettingsPage
 			DefaultButton = ContentDialogButton.Primary,
 			RequestedTheme = App.Current.ThemeService.ActualTheme,
 			XamlRoot = this.Content.XamlRoot,
-			Content = new ScrollViewer { MaxHeight = 480, Content = panel }
+			Content = CustomScrollbar.Wrap(new ScrollViewer { MaxHeight = 480, Content = panel })
 		};
 
 		void UpdateRestoreState(object? _, RoutedEventArgs __)
