@@ -120,26 +120,31 @@ public static class FileChangeProcessor
 	/// <returns>A task that represents the asynchronous operation.</returns>
 	private static async Task HandleModified(string path, double ignoreTrackDuration, bool ignoreDuplicates)
 	{
-		var (song, succeeded) = await LibraryScanner.ExtractSongMetadata(path, ignoreTrackDuration);
-		if (!succeeded) return;
-
-		if (song.Duration <= ignoreTrackDuration)
+		await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(path, async () =>
 		{
-			// re-encoded/edited below threshold — treat like the file went away
-			await DatabaseHelper.Instance.DeleteSongFromDB(path);
-			await DatabaseHelper.Instance.DeleteFileScanMeta(new List<string> { path });
-			return;
-		}
+			var (song, succeeded) = await LibraryScanner.ExtractSongMetadata(path, ignoreTrackDuration);
+			if (!succeeded) return;
 
-		if (ignoreDuplicates && await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: path))
-			return;
+			if (song.Duration <= ignoreTrackDuration)
+			{
+				// re-encoded/edited below threshold — treat like the file went away
+				await DatabaseHelper.Instance.DeleteSongFromDB(path);
+				await DatabaseHelper.Instance.DeleteFileScanMeta(new List<string> { path });
+				return;
+			}
 
-		// preserve PlayCount/DateLastPlayed — this is a metadata refresh, not a new song
-		var existingSong = await DatabaseHelper.Instance.GetSongByPath(path);
-		song.PlayCount = existingSong?.PlayCount ?? 0;
-		song.DateLastPlayed = existingSong?.DateLastPlayed;
+			// preserve PlayCount/DateLastPlayed and any still-pending tag edits not yet flushed to disk
+			var existingSong = await DatabaseHelper.Instance.GetSongByPath(path);
+			await DatabaseHelper.Instance.PreservePendingTagsAsync(song, existingSong);
 
-		await DatabaseHelper.Instance.InsertMultipleSongs([song]);
-		await DatabaseHelper.Instance.UpdateFileScanMeta([LibraryScanner.BuildFileScanMeta(path)]);
+			if (ignoreDuplicates && await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: path))
+				return;
+
+			song.PlayCount = existingSong?.PlayCount ?? 0;
+			song.DateLastPlayed = existingSong?.DateLastPlayed;
+
+			await DatabaseHelper.Instance.InsertMultipleSongs([song]);
+			await DatabaseHelper.Instance.UpdateFileScanMeta([LibraryScanner.BuildFileScanMeta(path)]);
+		});
 	}
 }

@@ -1269,6 +1269,7 @@ public class MusicPlayer
 			}
 
 			bool anyUpdated = false;
+			bool anyDeleted = false;
 			const int maxAttempts = 3;
 			int retryDelayMs = isExiting ? 500 : 250;
 
@@ -1282,7 +1283,10 @@ public class MusicPlayer
 					if (!File.Exists(path))
 					{
 						if (isExiting)
+						{
 							await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+							anyDeleted = true;
+						}
 						return;
 					}
 
@@ -1290,37 +1294,33 @@ public class MusicPlayer
 					if (track == null)
 					{
 						if (isExiting)
+						{
 							await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+							anyDeleted = true;
+						}
 						return;
 					}
 
 					bool success = false;
-					bool isFileInUse = false;
 
 					for (int attempt = 0; attempt < maxAttempts; attempt++)
 					{
 						if (!isExiting && string.Equals(path, CurrentSong, StringComparison.OrdinalIgnoreCase))
-						{
-							isFileInUse = true;
 							break;
-						}
 
 						try
 						{
 							await AudioTagSaveToFile(path, track);
 							success = true;
-							isFileInUse = false;
 							break;
 						}
 						catch (IOException)
 						{
-							isFileInUse = true;
 							if (attempt < maxAttempts - 1)
 								await Task.Delay(retryDelayMs);
 						}
 						catch (Exception)
 						{
-							isFileInUse = false;
 							break;
 						}
 					}
@@ -1338,18 +1338,23 @@ public class MusicPlayer
 
 						GlobalNotification.Success($"Updated metadata for:\n{path}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(5), key: "pending-tag-write");
 						await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+						anyDeleted = true;
 					}
-					else if (isFileInUse && !isExiting)
+					else if (!isExiting)
 					{
-						// Leave queued silently so the next track change or app close retries without notification spam.
+						// Leave queued silently during live playback so recoverable write errors can retry on later track changes or app exit.
 					}
 					else
 					{
 						GlobalNotification.Error($"Failed to update metadata for:\n{path}", subTitle: "Tag Editor", key: "pending-tag-write");
 						await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+						anyDeleted = true;
 					}
 				});
 			}
+
+			if (anyDeleted)
+				await DatabaseHelper.Instance.ClearExternalSongsAsync(includePlaySession: false);
 
 			if (!isExiting && anyUpdated)
 				MainPage._instance?.RefreshVisibleLibraryPage();

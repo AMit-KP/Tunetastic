@@ -164,6 +164,14 @@ public class PlaylistName
 public class PendingTagWriteRow
 {
 	public string Path { get; set; } = string.Empty;
+	public int Cover { get; set; }
+	public int Title { get; set; }
+	public int Artist { get; set; }
+	public int Album { get; set; }
+	public int Genre { get; set; }
+	public int Year { get; set; }
+	public int Lyrics { get; set; }
+	public int Track { get; set; }
 }
 
 /// <summary>

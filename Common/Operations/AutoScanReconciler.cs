@@ -161,13 +161,13 @@ public static class AutoScanReconciler
 		var existingSongs = (await DatabaseHelper.Instance.LoadSongsFromDB())
 			.ToDictionary(s => s.Path, s => s, StringComparer.OrdinalIgnoreCase);
 
-		var songsToUpsert = new ConcurrentBag<Song>();
-		var metaToUpsert = new ConcurrentBag<FileScanMeta>();
+		var staged = new ConcurrentBag<(Song Song, FileScanMeta Meta, long Version)>();
 		var pathsToDelete = new ConcurrentBag<string>();
 		var uniqueMetadata = new ConcurrentDictionary<(string Title, string Artist, string Album), byte>();
 
 		await Parallel.ForEachAsync(allPaths, async (filePath, ct) =>
 		{
+			long versionBefore = DatabaseHelper.Instance.GetPathTagVersion(filePath);
 			var (song, succeeded) = await LibraryScanner.ExtractSongMetadata(filePath, ignoreTrackDuration);
 			if (!succeeded) return;
 
@@ -178,6 +178,13 @@ public static class AutoScanReconciler
 				return;
 			}
 
+			if (existingSongs.TryGetValue(filePath, out var existingSong))
+			{
+				await DatabaseHelper.Instance.PreservePendingTagsAsync(song, existingSong);
+				song.PlayCount = existingSong.PlayCount;
+				song.DateLastPlayed = existingSong.DateLastPlayed;
+			}
+
 			if (ignoreDuplicates)
 			{
 				bool dupInDb = await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: filePath);
@@ -185,14 +192,7 @@ public static class AutoScanReconciler
 				if (dupInDb || dupInBatch) return;
 			}
 
-			if (existingSongs.TryGetValue(filePath, out var existingSong))
-			{
-				song.PlayCount = existingSong.PlayCount;
-				song.DateLastPlayed = existingSong.DateLastPlayed;
-			}
-
-			songsToUpsert.Add(song);
-			metaToUpsert.Add(LibraryScanner.BuildFileScanMeta(filePath));
+			staged.Add((song, LibraryScanner.BuildFileScanMeta(filePath), versionBefore));
 		});
 
 		if (pathsToDelete.Count > 0)
@@ -202,10 +202,21 @@ public static class AutoScanReconciler
 			await DatabaseHelper.Instance.DeleteFileScanMeta(deleteList);
 		}
 
+		var songsToUpsert = new List<Song>();
+		var metaToUpsert = new List<FileScanMeta>();
+		foreach (var item in staged)
+		{
+			if (DatabaseHelper.Instance.GetPathTagVersion(item.Song.Path) == item.Version)
+			{
+				songsToUpsert.Add(item.Song);
+				metaToUpsert.Add(item.Meta);
+			}
+		}
+
 		if (songsToUpsert.Count > 0)
 		{
-			await DatabaseHelper.Instance.InsertMultipleSongs([.. songsToUpsert]);
-			await DatabaseHelper.Instance.UpdateFileScanMeta([.. metaToUpsert]);
+			await DatabaseHelper.Instance.InsertMultipleSongs(songsToUpsert);
+			await DatabaseHelper.Instance.UpdateFileScanMeta(metaToUpsert);
 		}
 	}
 }
