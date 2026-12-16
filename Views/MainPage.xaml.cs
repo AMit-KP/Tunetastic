@@ -1438,10 +1438,12 @@ ShowEditSongInfo:
 							int PendingTrack = 0;
 
 							string? previousCover = null;
+							string? oldCoverToDelete = null;
+							byte[]? stagedCoverBytes = null;
 							if (CoverArtChanged.Visibility == Visibility.Visible)
 							{
 								previousCover = (await DatabaseHelper.Instance.GetSongByPath(songData.Path))?.Cover ?? songData.Cover;
-								var oldCover = previousCover;
+								oldCoverToDelete = previousCover;
 								if (_frontCoverArtPath is not null)
 								{
 									if (!File.Exists(_frontCoverArtPath))
@@ -1452,6 +1454,7 @@ ShowEditSongInfo:
 										Type = TagLib.PictureType.FrontCover,
 									};
 
+									stagedCoverBytes = picture.Data.Data;
 									audioModel.Tag.Pictures = new IPicture[] { picture };
 									PendingCover = 1;
 									songData.Cover = CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.AllSongView, audioModel.Tag.Pictures, 300);
@@ -1462,7 +1465,6 @@ ShowEditSongInfo:
 									PendingCover = 2;
 									songData.Cover = CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300);
 								}
-								CoverArtHelper.DeleteThumbnailFiles(oldCover);
 							}
 							if (TitleChanged.Visibility == Visibility.Visible)
 							{
@@ -1554,22 +1556,43 @@ ShowEditSongInfo:
 							}
 							catch (IOException)
 							{
-								if (_frontCoverArtPath is not null)
+								if (PendingCover == 1)
 								{
-									var coverArtTempPath = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(songData.Cover));
-									var directoryName = Path.GetDirectoryName(coverArtTempPath);
-									if (directoryName != null) Directory.CreateDirectory(directoryName);
-									File.Copy(_frontCoverArtPath, coverArtTempPath, overwrite: true);
+									try
+									{
+										var coverArtTempPath = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(songData.Cover));
+										var directoryName = Path.GetDirectoryName(coverArtTempPath);
+										if (directoryName != null) Directory.CreateDirectory(directoryName);
+
+										if (stagedCoverBytes is { Length: > 0 })
+											await File.WriteAllBytesAsync(coverArtTempPath, stagedCoverBytes);
+										else if (_frontCoverArtPath is not null)
+											File.Copy(_frontCoverArtPath, coverArtTempPath, overwrite: true);
+										else
+											throw new FileNotFoundException("Cover art image data is unavailable.");
+									}
+									catch (Exception ex)
+									{
+										PendingCover = 0;
+										CoverArtHelper.DeleteThumbnailFiles(songData.Cover);
+										GlobalNotification.Error($"Could not stage cover art changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit-cover");
+									}
 								}
 
-								await DatabaseHelper.Instance.AddPendingTagWrite(songData.Path, PendingCover, PendingTitle, PendingArtist, PendingAlbum, PendingGenre, PendingYear, PendingLyrics, PendingTrack);
-
-								GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
+								bool hasAnyPending = PendingCover > 0 || PendingTitle > 0 || PendingArtist > 0 || PendingAlbum > 0 || PendingGenre > 0 || PendingYear > 0 || PendingLyrics > 0 || PendingTrack > 0;
+								if (hasAnyPending)
+								{
+									await DatabaseHelper.Instance.AddPendingTagWrite(songData.Path, PendingCover, PendingTitle, PendingArtist, PendingAlbum, PendingGenre, PendingYear, PendingLyrics, PendingTrack);
+									GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
+								}
 							}
 							catch (Exception ex)
 							{
 								GlobalNotification.Error($"Could not save tag changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
 							}
+
+							if ((savedToFile || PendingCover > 0) && oldCoverToDelete != null)
+								CoverArtHelper.DeleteThumbnailFiles(oldCoverToDelete);
 
 							string? updatedFileSize = null;
 							DateTime? updatedDateAdded = null;
