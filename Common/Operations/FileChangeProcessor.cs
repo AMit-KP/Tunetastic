@@ -142,14 +142,13 @@ public static class FileChangeProcessor
 			var existingSong = await DatabaseHelper.Instance.GetSongByPath(path);
 			await DatabaseHelper.Instance.PreservePendingTagsAsync(song, existingSong);
 
-			if (ignoreDuplicates && await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: path))
+			if (ignoreDuplicates && await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: existingSong?.Path ?? path))
 				return;
 
 			song.PlayCount = existingSong?.PlayCount ?? 0;
 			song.DateLastPlayed = existingSong?.DateLastPlayed;
 
-			await DatabaseHelper.Instance.InsertMultipleSongs([song]);
-			await DatabaseHelper.Instance.UpdateFileScanMeta([LibraryScanner.BuildFileScanMeta(path)]);
+			await DatabaseHelper.Instance.ImportSongAndMetaAlreadyLockedAsync(song, LibraryScanner.BuildFileScanMeta(path));
 		});
 	}
 }

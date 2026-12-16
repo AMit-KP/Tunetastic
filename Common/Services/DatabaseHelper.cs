@@ -1331,8 +1331,9 @@ public partial class DatabaseHelper
 			conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"),
 						 path, extPending.Cover, extPending.Title, extPending.Artist, extPending.Album,
 						 extPending.Genre, extPending.Year, extPending.Lyrics, extPending.Track);
+			conn.Execute("DELETE FROM ExternalPendingTagWrites WHERE Path = ?", path);
 		}
-		conn.Execute("DELETE FROM ExternalSongs WHERE Path = ?", path);
+		conn.Execute("DELETE FROM ExternalSongs WHERE Path = ? AND InPlaySession = 0", path);
 		conn.Execute("UPDATE QueuedPlayingList SET IsExternal = 0 WHERE Path = ?", path);
 	}
 
