@@ -1270,88 +1270,91 @@ public class MusicPlayer
 
 			foreach (var path in pendingPaths)
 			{
-				if (!isExiting && string.Equals(path, CurrentSong, StringComparison.OrdinalIgnoreCase))
-					continue;
-
-				if (!File.Exists(path))
-				{
-					if (isExiting)
-						await DatabaseHelper.Instance.DeletePendingTagWrite(path);
-					continue;
-				}
-
-				var track = await DatabaseHelper.Instance.GetSongByPath(path);
-				if (track == null)
-				{
-					if (isExiting)
-						await DatabaseHelper.Instance.DeletePendingTagWrite(path);
-					continue;
-				}
-
-				bool success = false;
-				bool isFileInUse = false;
-
-				for (int attempt = 0; attempt < maxAttempts; attempt++)
+				await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(path, async () =>
 				{
 					if (!isExiting && string.Equals(path, CurrentSong, StringComparison.OrdinalIgnoreCase))
+						return;
+
+					if (!File.Exists(path))
 					{
-						isFileInUse = true;
-						break;
+						if (isExiting)
+							await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+						return;
 					}
 
-					try
+					var track = await DatabaseHelper.Instance.GetSongByPath(path);
+					if (track == null)
 					{
-						await AudioTagSaveToFile(path, track);
-						success = true;
-						isFileInUse = false;
-						break;
+						if (isExiting)
+							await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+						return;
 					}
-					catch (IOException)
-					{
-						isFileInUse = true;
-						if (attempt < maxAttempts - 1)
-							await Task.Delay(retryDelayMs);
-					}
-					catch (Exception)
-					{
-						isFileInUse = false;
-						break;
-					}
-				}
 
-				if (success)
-				{
-					anyUpdated = true;
-					try
+					bool success = false;
+					bool isFileInUse = false;
+
+					for (int attempt = 0; attempt < maxAttempts; attempt++)
 					{
-						var fileInfo = new FileInfo(path);
-						if (fileInfo.Exists)
+						if (!isExiting && string.Equals(path, CurrentSong, StringComparison.OrdinalIgnoreCase))
 						{
-							string fileSize = fileInfo.Length switch
-							{
-								>= 1L << 40 => $"{fileInfo.Length / Math.Pow(1024, 4):0.##} TB",
-								>= 1L << 30 => $"{fileInfo.Length / Math.Pow(1024, 3):0.##} GB",
-								>= 1L << 20 => $"{fileInfo.Length / Math.Pow(1024, 2):0.##} MB",
-								>= 1L << 10 => $"{fileInfo.Length / 1024d:0.##} KB",
-								_ => $"{fileInfo.Length} B"
-							};
-							await DatabaseHelper.Instance.UpdateSongFileInfo(path, fileSize, fileInfo.LastWriteTime);
+							isFileInUse = true;
+							break;
+						}
+
+						try
+						{
+							await AudioTagSaveToFile(path, track);
+							success = true;
+							isFileInUse = false;
+							break;
+						}
+						catch (IOException)
+						{
+							isFileInUse = true;
+							if (attempt < maxAttempts - 1)
+								await Task.Delay(retryDelayMs);
+						}
+						catch (Exception)
+						{
+							isFileInUse = false;
+							break;
 						}
 					}
-					catch (Exception) { }
 
-					GlobalNotification.Success($"Updated metadata for:\n{path}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(5), key: "pending-tag-write");
-					await DatabaseHelper.Instance.DeletePendingTagWrite(path);
-				}
-				else if (isFileInUse && !isExiting)
-				{
-					// Leave queued silently so the next track change or app close retries without notification spam.
-				}
-				else
-				{
-					GlobalNotification.Error($"Failed to update metadata for:\n{path}", subTitle: "Tag Editor", key: "pending-tag-write");
-					await DatabaseHelper.Instance.DeletePendingTagWrite(path);
-				}
+					if (success)
+					{
+						anyUpdated = true;
+						try
+						{
+							var fileInfo = new FileInfo(path);
+							if (fileInfo.Exists)
+							{
+								string fileSize = fileInfo.Length switch
+								{
+									>= 1L << 40 => $"{fileInfo.Length / Math.Pow(1024, 4):0.##} TB",
+									>= 1L << 30 => $"{fileInfo.Length / Math.Pow(1024, 3):0.##} GB",
+									>= 1L << 20 => $"{fileInfo.Length / Math.Pow(1024, 2):0.##} MB",
+									>= 1L << 10 => $"{fileInfo.Length / 1024d:0.##} KB",
+									_ => $"{fileInfo.Length} B"
+								};
+								await DatabaseHelper.Instance.UpdateSongFileInfo(path, fileSize, fileInfo.LastWriteTime);
+							}
+						}
+						catch (Exception) { }
+
+						GlobalNotification.Success($"Updated metadata for:\n{path}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(5), key: "pending-tag-write");
+						await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+					}
+					else if (isFileInUse && !isExiting)
+					{
+						// Leave queued silently so the next track change or app close retries without notification spam.
+					}
+					else
+					{
+						GlobalNotification.Error($"Failed to update metadata for:\n{path}", subTitle: "Tag Editor", key: "pending-tag-write");
+						await DatabaseHelper.Instance.DeletePendingTagWrite(path);
+					}
+				});
 			}
 
 			if (!isExiting && anyUpdated)

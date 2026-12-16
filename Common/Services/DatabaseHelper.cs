@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using SQLite;
 using Tunetastic.Common.Services.SettingsBackup;
 
@@ -27,6 +28,7 @@ public partial class DatabaseHelper
 	private static partial Regex FourDigitYearRegex();
 	private static DatabaseHelper _instance = null!;
 	private SQLiteAsyncConnection _database = null!;
+	private readonly ConcurrentDictionary<string, SemaphoreSlim> _pendingTagWritePathLocks = new(StringComparer.OrdinalIgnoreCase);
 
 	private DatabaseHelper() { }
 
@@ -1260,6 +1262,27 @@ public partial class DatabaseHelper
 		await _database.ExecuteAsync("UPDATE Songs SET PlayCount = 0, DateLastPlayed = NULL");
 		OnPlayCountUpdated?.Invoke();
 		OnDateLastPlayedUpdated?.Invoke();
+	}
+
+	/// <summary>
+	/// Serializes tag edits, staged cover-art/metadata updates, and deferred tag-write flushes
+	/// for the same song path so a flush never overwrites or removes a newer concurrent edit.
+	/// </summary>
+	/// <param name="path">The file path of the song being updated or flushed.</param>
+	/// <param name="operation">The asynchronous operation to execute exclusively for <paramref name="path"/>.</param>
+	/// <returns>A task representing the coordinated operation.</returns>
+	public async Task RunWithPendingTagWriteLockAsync(string path, Func<Task> operation)
+	{
+		var pathLock = _pendingTagWritePathLocks.GetOrAdd(path, static _ => new SemaphoreSlim(1, 1));
+		await pathLock.WaitAsync();
+		try
+		{
+			await operation();
+		}
+		finally
+		{
+			pathLock.Release();
+		}
 	}
 
 	/// <summary>
