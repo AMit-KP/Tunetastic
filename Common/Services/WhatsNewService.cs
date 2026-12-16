@@ -276,11 +276,11 @@ public static partial class WhatsNewService
 				CloseButtonText = "Close",
 				DefaultButton = ContentDialogButton.Close,
 				Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AcrylicBackgroundFillColorBaseBrush"],
-				Content = new ScrollViewer
+				Content = CustomScrollbar.Wrap(new ScrollViewer
 				{
 					MaxHeight = 420,
 					Content = mainStack
-				},
+				}),
 				XamlRoot = App.MainWindow.Content.XamlRoot
 			};
 

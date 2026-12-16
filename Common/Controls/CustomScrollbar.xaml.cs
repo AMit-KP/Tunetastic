@@ -176,6 +176,8 @@ public sealed partial class CustomScrollbar : UserControl
 	public static Grid Wrap(ScrollViewer viewer, Thickness? scrollbarMargin = null)
 	{
 		viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+		if (viewer.Padding.Right < 16)
+			viewer.Padding = new Thickness(viewer.Padding.Left, viewer.Padding.Top, 16, viewer.Padding.Bottom);
 
 		var scrollbar = new CustomScrollbar
 		{
