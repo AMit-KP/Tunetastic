@@ -214,7 +214,7 @@ public sealed partial class AlphabetScrubber : UserControl
 		_railVisible = railVisible && _letters.Count > 0;
 		Rail.Visibility = _railVisible ? Visibility.Visible : Visibility.Collapsed;
 		FallbackScrollbar.Visibility = _railVisible ? Visibility.Collapsed : Visibility.Visible;
-		Root.Width = _railVisible ? 44 : 18;
+		Root.Width = _railVisible ? 44 : 26;
 		if (!_railVisible)
 		{
 			_pressed = false;

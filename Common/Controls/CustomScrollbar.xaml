@@ -7,30 +7,34 @@
              mc:Ignorable="d">
 
 	<Grid x:Name="Root"
-	      Width="18"
+	      Width="26"
 	      Background="Transparent"
 	      Visibility="Collapsed">
 
 		<Border x:Name="Track"
-		        Width="8"
+		        Width="16"
 		        Margin="0,0,3,0"
 		        HorizontalAlignment="Right"
 		        VerticalAlignment="Stretch"
-		        CornerRadius="4"
+		        CornerRadius="8"
 		        Opacity="0" />
 
 		<Border x:Name="Thumb"
-		        Width="4"
-		        Height="32"
-		        Margin="0,0,3,0"
+		        Width="14"
+		        Height="40"
+		        Margin="0,0,4,0"
 		        HorizontalAlignment="Right"
 		        VerticalAlignment="Top"
-		        CornerRadius="2"
-		        Opacity="0.38">
+		        CornerRadius="7"
+		        Opacity="0.44">
 			<Border.RenderTransform>
-				<TranslateTransform x:Name="ThumbTransform" />
+				<TransformGroup>
+					<ScaleTransform x:Name="ThumbScale"
+					                CenterX="7"
+					                ScaleX="0.65" />
+					<TranslateTransform x:Name="ThumbTransform" />
+				</TransformGroup>
 			</Border.RenderTransform>
 		</Border>
 	</Grid>
 </UserControl>
-

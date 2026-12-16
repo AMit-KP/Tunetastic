@@ -13,16 +13,16 @@ namespace Tunetastic.Common.Controls;
 /// </summary>
 public sealed partial class CustomScrollbar : UserControl
 {
-	private const double MinThumbHeight = 32.0;
-	private const double RestThumbWidth = 4.0;
-	private const double HoverThumbWidth = 7.0;
-	private const double DragThumbWidth = 8.0;
-	private const double RestThumbOpacity = 0.38;
-	private const double HoverThumbOpacity = 0.72;
+	private const double MinThumbHeight = 40.0;
+	private const double RestScaleX = 0.65;         // ~9px of 14px thumb width
+	private const double HoverScaleX = 0.9;         // ~12.6px
+	private const double DragScaleX = 1.0;          // 14px
+	private const double RestThumbOpacity = 0.44;
+	private const double HoverThumbOpacity = 0.78;
 	private const double DragThumbOpacity = 1.0;
 	private const double HoverTrackOpacity = 0.12;
 	private const double DragTrackOpacity = 0.18;
-	private const double VisualEaseTau = 65.0;      // ms — smooth hover/drag/color transitions
+	private const double VisualEaseTau = 55.0;      // ms — smooth hover/drag/color transitions
 	private const double DragThreshold = 2.0;       // px before a track-press becomes a drag
 
 	private readonly DispatcherQueue _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
@@ -40,19 +40,23 @@ public sealed partial class CustomScrollbar : UserControl
 	private FrameworkElement? _scrollViewContent;
 
 	private bool _ticking;
+	private bool _containerRefreshScheduled;
 	private long _lastTickTimestamp;
 
-	private double _currentWidth = RestThumbWidth;
+	private double _currentScaleX = RestScaleX;
 	private double _currentThumbOpacity = RestThumbOpacity;
 	private double _currentTrackOpacity;
 	private double _currentAccentBlend;
 
 	private double _thumbY;
 	private double _thumbHeight = MinThumbHeight;
+	private double _appliedThumbHeight = -1;
 
 	private bool _hovered;
 	private bool _pressed;
 	private bool _dragMoved;
+	private bool _pendingDragScroll;
+	private double _pendingDragFraction;
 	private double _pressY;
 	private double _dragOffsetY;
 
@@ -176,8 +180,8 @@ public sealed partial class CustomScrollbar : UserControl
 	public static Grid Wrap(ScrollViewer viewer, Thickness? scrollbarMargin = null)
 	{
 		viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
-		if (viewer.Padding.Right < 16)
-			viewer.Padding = new Thickness(viewer.Padding.Left, viewer.Padding.Top, 16, viewer.Padding.Bottom);
+		if (viewer.Padding.Right < 22)
+			viewer.Padding = new Thickness(viewer.Padding.Left, viewer.Padding.Top, 22, viewer.Padding.Bottom);
 
 		var scrollbar = new CustomScrollbar
 		{
@@ -297,7 +301,15 @@ public sealed partial class CustomScrollbar : UserControl
 	}
 
 	private void OnTargetContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
-		=> _dispatcherQueue.TryEnqueue(UpdateThumbGeometry);
+	{
+		if (_containerRefreshScheduled) return;
+		_containerRefreshScheduled = true;
+		_dispatcherQueue.TryEnqueue(() =>
+		{
+			_containerRefreshScheduled = false;
+			UpdateThumbGeometry();
+		});
+	}
 
 	private void OnScrollViewerViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
 		=> UpdateThumbGeometry();
@@ -360,6 +372,7 @@ public sealed partial class CustomScrollbar : UserControl
 			Root.Visibility = Visibility.Collapsed;
 			_pressed = false;
 			_dragMoved = false;
+			_pendingDragScroll = false;
 			_hovered = false;
 			return;
 		}
@@ -371,10 +384,17 @@ public sealed partial class CustomScrollbar : UserControl
 
 		var contentHeight = viewport + scrollable;
 		_thumbHeight = Math.Clamp(viewport / contentHeight * trackHeight, MinThumbHeight, trackHeight);
+		if (Math.Abs(_thumbHeight - _appliedThumbHeight) > 0.25)
+		{
+			_appliedThumbHeight = _thumbHeight;
+			Thumb.Height = _thumbHeight;
+		}
+
+		// While actively dragging, PointerMoved positions ThumbTransform directly for zero visual lag.
+		if (_pressed && _dragMoved) return;
+
 		var maxThumbY = Math.Max(0, trackHeight - _thumbHeight);
 		_thumbY = maxThumbY > 0 ? Math.Clamp(offset / scrollable, 0, 1) * maxThumbY : 0;
-
-		Thumb.Height = _thumbHeight;
 		ThumbTransform.Y = _thumbY;
 	}
 
@@ -403,6 +423,7 @@ public sealed partial class CustomScrollbar : UserControl
 
 		_pressed = true;
 		_dragMoved = false;
+		_pendingDragScroll = false;
 		_pressY = y;
 		Root.CapturePointer(e.Pointer);
 
@@ -437,7 +458,13 @@ public sealed partial class CustomScrollbar : UserControl
 			var trackHeight = Math.Max(1, Root.ActualHeight);
 			var maxThumbY = Math.Max(1, trackHeight - _thumbHeight);
 			var targetThumbY = Math.Clamp(y - _dragOffsetY, 0, maxThumbY);
-			ScrollToOffset((targetThumbY / maxThumbY) * scrollable, animate: false);
+
+			// Move the thumb immediately with the cursor and coalesce the scroll call per rendered frame.
+			_thumbY = targetThumbY;
+			ThumbTransform.Y = _thumbY;
+			_pendingDragFraction = targetThumbY / maxThumbY;
+			_pendingDragScroll = true;
+			EnsureTicking();
 		}
 
 		e.Handled = true;
@@ -446,9 +473,15 @@ public sealed partial class CustomScrollbar : UserControl
 	private void Root_PointerReleased(object sender, PointerRoutedEventArgs e)
 	{
 		if (!_pressed) return;
+		if (_pendingDragScroll && TryGetMetrics(out _, out var scrollable, out _) && scrollable > 0.5)
+		{
+			_pendingDragScroll = false;
+			ScrollToOffset(_pendingDragFraction * scrollable, animate: false);
+		}
 		_pressed = false;
 		_dragMoved = false;
 		Root.ReleasePointerCapture(e.Pointer);
+		UpdateThumbGeometry();
 		EnsureTicking();
 		e.Handled = true;
 	}
@@ -458,6 +491,8 @@ public sealed partial class CustomScrollbar : UserControl
 		if (!_pressed) return;
 		_pressed = false;
 		_dragMoved = false;
+		_pendingDragScroll = false;
+		UpdateThumbGeometry();
 		EnsureTicking();
 	}
 
@@ -489,6 +524,12 @@ public sealed partial class CustomScrollbar : UserControl
 		var deltaMs = Math.Min(100.0, (now - _lastTickTimestamp) * 1000.0 / Stopwatch.Frequency);
 		_lastTickTimestamp = now;
 
+		if (_pendingDragScroll && TryGetMetrics(out _, out var scrollable, out _) && scrollable > 0.5)
+		{
+			_pendingDragScroll = false;
+			ScrollToOffset(_pendingDragFraction * scrollable, animate: false);
+		}
+
 		if (Tick(deltaMs)) return;
 		_ticking = false;
 		CompositionTarget.Rendering -= OnRenderingTick;
@@ -496,33 +537,33 @@ public sealed partial class CustomScrollbar : UserControl
 
 	private bool Tick(double deltaMs)
 	{
-		var targetWidth = _pressed ? DragThumbWidth : _hovered ? HoverThumbWidth : RestThumbWidth;
+		var targetScaleX = _pressed ? DragScaleX : _hovered ? HoverScaleX : RestScaleX;
 		var targetThumbOpacity = _pressed ? DragThumbOpacity : _hovered ? HoverThumbOpacity : RestThumbOpacity;
 		var targetTrackOpacity = _pressed ? DragTrackOpacity : _hovered ? HoverTrackOpacity : 0.0;
 		var targetAccentBlend = _pressed ? 1.0 : 0.0;
 
 		var move = 1 - Math.Exp(-deltaMs / VisualEaseTau);
-		_currentWidth += (targetWidth - _currentWidth) * move;
+		_currentScaleX += (targetScaleX - _currentScaleX) * move;
 		_currentThumbOpacity += (targetThumbOpacity - _currentThumbOpacity) * move;
 		_currentTrackOpacity += (targetTrackOpacity - _currentTrackOpacity) * move;
 		_currentAccentBlend += (targetAccentBlend - _currentAccentBlend) * move;
 
 		var active =
-			Math.Abs(targetWidth - _currentWidth) > 0.03 ||
+			_pendingDragScroll ||
+			Math.Abs(targetScaleX - _currentScaleX) > 0.003 ||
 			Math.Abs(targetThumbOpacity - _currentThumbOpacity) > 0.005 ||
 			Math.Abs(targetTrackOpacity - _currentTrackOpacity) > 0.005 ||
 			Math.Abs(targetAccentBlend - _currentAccentBlend) > 0.005;
 
 		if (!active)
 		{
-			_currentWidth = targetWidth;
+			_currentScaleX = targetScaleX;
 			_currentThumbOpacity = targetThumbOpacity;
 			_currentTrackOpacity = targetTrackOpacity;
 			_currentAccentBlend = targetAccentBlend;
 		}
 
-		Thumb.Width = _currentWidth;
-		Thumb.CornerRadius = new CornerRadius(_currentWidth / 2.0);
+		ThumbScale.ScaleX = _currentScaleX;
 		Thumb.Opacity = _currentThumbOpacity;
 		Track.Opacity = _currentTrackOpacity;
 		_thumbBrush.Color = LerpColor(_neutralColor, _accentColor, _currentAccentBlend);
@@ -539,6 +580,7 @@ public sealed partial class CustomScrollbar : UserControl
 		}
 		_pressed = false;
 		_dragMoved = false;
+		_pendingDragScroll = false;
 		_hovered = false;
 	}
 
@@ -574,4 +616,3 @@ public sealed partial class CustomScrollbar : UserControl
 			(byte)Math.Round(from.B + (to.B - from.B) * clamped));
 	}
 }
-
