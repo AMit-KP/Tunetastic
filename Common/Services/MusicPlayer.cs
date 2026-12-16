@@ -1418,7 +1418,15 @@ public class MusicPlayer
 			audioModel.Tag.Lyrics = track.Lyrics;
 
 		LibraryWatcherService.MarkSelfInitiated(path);
-		audioModel.Save();
+		try
+		{
+			audioModel.Save();
+		}
+		catch
+		{
+			LibraryWatcherService.ClearSelfInitiated(path);
+			throw;
+		}
 
 		if (tempCoverToDelete != null)
 		{
