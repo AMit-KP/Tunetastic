@@ -182,7 +182,8 @@ public class LibraryScanner
 
 			// Thread-safe collections for parallel processing
 			var songsContainer = new ConcurrentBag<Song>();
-			var scanMetaContainer = new ConcurrentBag<FileScanMeta>();
+			var expectedTagVersions = new ConcurrentDictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+			var scanMetaByPath = new ConcurrentDictionary<string, FileScanMeta>(StringComparer.OrdinalIgnoreCase);
 
 			// ConcurrentDictionary used as a concurrent HashSet for duplicate detection
 			var uniqueMetadata = new ConcurrentDictionary<(string Title, string Artist, string Album), byte>();
@@ -209,6 +210,7 @@ public class LibraryScanner
 				new ParallelOptions { MaxDegreeOfParallelism = dop },
 				async (filePath, ct) =>
 				{
+					long versionBefore = DatabaseHelper.Instance.GetPathTagVersion(filePath);
 					var (song, succeeded) = await ExtractSongMetadata(filePath, ignoreTrackDuration);
 
 					if (!succeeded)
@@ -219,7 +221,8 @@ public class LibraryScanner
 					if (song.Duration > ignoreTrackDuration && (!ignoreDuplicates || uniqueMetadata.TryAdd((song.Title, song.Artists, song.Album), 0)))
 					{
 						songsContainer.Add(song);
-						scanMetaContainer.Add(BuildFileScanMeta(filePath));
+						expectedTagVersions[filePath] = versionBefore;
+						scanMetaByPath[filePath] = BuildFileScanMeta(filePath);
 					}
 
 					// Atomically increment counter; update taskbar every 10 files to
@@ -249,10 +252,10 @@ public class LibraryScanner
 			try
 			{
 				SetScanState(99, "Updating library database...");
-				await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList(), thumbnailSession);
+				await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath);
 				await DatabaseHelper.Instance.ClearExternalSongsAsync();
 				await DatabaseHelper.Instance.WipeFileScanMeta();
-				await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaContainer.ToList());
+				await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaByPath.Values.ToList());
 				thumbnailSession.Commit();
 				CoverImageConverter.ClearCache();
 			}

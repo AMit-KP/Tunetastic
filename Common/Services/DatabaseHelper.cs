@@ -987,101 +987,176 @@ public partial class DatabaseHelper
 	/// </summary>
 	/// <param name="songs">A collection of song objects to be saved into or updated within the database.</param>
 	/// <param name="thumbnailSession">Optional thumbnail backup session used to restore pending cover thumbnails before commit.</param>
+	/// <param name="expectedTagVersions">Optional per-path tag versions sampled before metadata extraction.</param>
+	/// <param name="scanMetas">Optional scan metadata map updated in place if any track is re-extracted.</param>
 	/// <returns>A task representing the asynchronous operation of updating the songs database.</returns>
-	public async Task UpdateSongsDatabase(List<Song> songs, CoverArtHelper.ThumbnailBackupSession? thumbnailSession = null)
+	public async Task UpdateSongsDatabase(
+		List<Song> songs,
+		CoverArtHelper.ThumbnailBackupSession? thumbnailSession = null,
+		IReadOnlyDictionary<string, long>? expectedTagVersions = null,
+		IDictionary<string, FileScanMeta>? scanMetas = null)
 	{
 		var existingPlaylistLinks = await _database.QueryAsync<(int PlaylistId, string SongPath, int Position)>("SELECT PlaylistId, SongPath, Position FROM PlaylistSongs");
 		var lockPaths = await _database.QueryAsync<PendingTagWriteRow>("SELECT Path FROM PendingTagWrites UNION SELECT Path FROM ExternalPendingTagWrites");
 		var coversToEnsure = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-		await RunWithPendingTagWriteLocksAsync(lockPaths.Select(p => p.Path), async () =>
+		var trackedVersions = expectedTagVersions != null
+			? new Dictionary<string, long>(expectedTagVersions, StringComparer.OrdinalIgnoreCase)
+			: null;
+
+		var pathsToLock = new HashSet<string>(lockPaths.Select(p => p.Path), StringComparer.OrdinalIgnoreCase);
+		foreach (var song in songs)
 		{
-			await _database.RunInTransactionAsync(conn =>
+			if ((trackedVersions != null && trackedVersions.TryGetValue(song.Path, out var expected) && GetPathTagVersion(song.Path) != expected) ||
+				HasFileChangedSinceExtraction(song, song.Path))
 			{
-				var existingHistory = conn.Query<Song>("SELECT Path, PlayCount, DateLastPlayed FROM Songs")
-					.GroupBy(s => s.Path, StringComparer.Ordinal)
-					.ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+				pathsToLock.Add(song.Path);
+			}
+		}
 
-				var pendingByPath = conn.Query<PendingTagWriteRow>("SELECT * FROM PendingTagWrites")
-					.ToDictionary(p => p.Path, p => p, StringComparer.Ordinal);
-				var pendingSongsByPath = pendingByPath.Count > 0
-					? conn.Query<Song>("SELECT * FROM Songs WHERE Path IN (SELECT Path FROM PendingTagWrites)")
-						.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
-					: new Dictionary<string, Song>(StringComparer.Ordinal);
+		for (int attempt = 0; attempt < 3; attempt++)
+		{
+			bool needsReconcileRetry = false;
+			coversToEnsure.Clear();
 
-				var extPendingByPath = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites")
-					.ToDictionary(p => p.Path, p => p, StringComparer.Ordinal);
-				var pendingExtSongsByPath = extPendingByPath.Count > 0
-					? conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path IN (SELECT Path FROM ExternalPendingTagWrites)")
-						.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
-					: new Dictionary<string, Song>(StringComparer.Ordinal);
-
-				conn.Execute("DELETE FROM Songs");
-
-				var restoredPaths = new HashSet<string>(StringComparer.Ordinal);
+			await RunWithPendingTagWriteLocksAsync(pathsToLock, async () =>
+			{
 				foreach (var song in songs)
 				{
-					restoredPaths.Add(song.Path);
-					existingHistory.TryGetValue(song.Path, out var history);
-					song.PlayCount = history?.PlayCount ?? 0;
-					song.DateLastPlayed = history?.DateLastPlayed;
-
-					if (pendingExtSongsByPath.TryGetValue(song.Path, out var extSong) &&
-						extPendingByPath.TryGetValue(song.Path, out var extPending))
-					{
-						ApplyPendingTagFields(song, extSong, extPending);
-						if (extPending.Cover > 0 && !string.IsNullOrEmpty(extSong.Cover))
-							coversToEnsure.Add(extSong.Cover);
-					}
-					if (pendingSongsByPath.TryGetValue(song.Path, out var pendingSong) &&
-						pendingByPath.TryGetValue(song.Path, out var libPending))
-					{
-						ApplyPendingTagFields(song, pendingSong, libPending);
-						if (libPending.Cover > 0 && !string.IsNullOrEmpty(pendingSong.Cover))
-							coversToEnsure.Add(pendingSong.Cover);
-					}
-
-					UpsertSongCore(conn, song);
-					SyncSongArtistsForSong(conn, song);
-				}
-
-				foreach (var pending in pendingByPath.Values)
-				{
-					if (!restoredPaths.Contains(pending.Path))
+					if (!pathsToLock.Contains(song.Path))
 						continue;
 
-					conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"),
-								 pending.Path, pending.Cover, pending.Title, pending.Artist, pending.Album,
-								 pending.Genre, pending.Year, pending.Lyrics, pending.Track);
-					BumpPathTagVersion(pending.Path);
-				}
+					bool versionChanged = trackedVersions != null &&
+						trackedVersions.TryGetValue(song.Path, out var expected) &&
+						GetPathTagVersion(song.Path) != expected;
 
-				foreach (var extPending in extPendingByPath.Values)
-				{
-					if (!restoredPaths.Contains(extPending.Path))
+					if (versionChanged || HasFileChangedSinceExtraction(song, song.Path))
 					{
-						if (pendingExtSongsByPath.TryGetValue(extPending.Path, out var survivingExt) &&
-							!string.IsNullOrEmpty(survivingExt.Cover))
+						long currentVersion = GetPathTagVersion(song.Path);
+						var (refreshed, succeeded) = await LibraryScanner.ExtractSongMetadata(song.Path, 0);
+						if (succeeded)
 						{
-							coversToEnsure.Add(survivingExt.Cover);
+							CopyExtractedMetadataFields(song, refreshed);
+							if (scanMetas != null && scanMetas.ContainsKey(song.Path))
+								scanMetas[song.Path] = LibraryScanner.BuildFileScanMeta(song.Path);
 						}
-						continue;
+						if (trackedVersions != null)
+							trackedVersions[song.Path] = currentVersion;
+					}
+				}
+
+				await _database.RunInTransactionAsync(conn =>
+				{
+					if (attempt < 2)
+					{
+						foreach (var song in songs)
+						{
+							if (pathsToLock.Contains(song.Path))
+								continue;
+
+							bool versionChanged = trackedVersions != null &&
+								trackedVersions.TryGetValue(song.Path, out var expected) &&
+								GetPathTagVersion(song.Path) != expected;
+
+							if (versionChanged || HasFileChangedSinceExtraction(song, song.Path))
+							{
+								pathsToLock.Add(song.Path);
+								needsReconcileRetry = true;
+							}
+						}
+
+						if (needsReconcileRetry)
+							return;
 					}
 
-					MigrateExternalPendingToSongsCore(conn, extPending.Path, extPending);
-					BumpPathTagVersion(extPending.Path);
-				}
+					var existingHistory = conn.Query<Song>("SELECT Path, PlayCount, DateLastPlayed FROM Songs")
+						.GroupBy(s => s.Path, StringComparer.Ordinal)
+						.ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
-				foreach (var link in existingPlaylistLinks)
-				{
-					// Only restore links whose song survived the rescan; the CLI can link tracks that live
-					// outside the libraries, and restoring those would violate the foreign key and wipe the DB.
-					// Position is restored too, so playlist order survives a re-scan.
-					if (restoredPaths.Contains(link.SongPath))
-						conn.Execute("INSERT OR IGNORE INTO PlaylistSongs (PlaylistId, SongPath, Position) VALUES (?, ?, ?)", link.PlaylistId, link.SongPath, link.Position);
-				}
+					var pendingByPath = conn.Query<PendingTagWriteRow>("SELECT * FROM PendingTagWrites")
+						.ToDictionary(p => p.Path, p => p, StringComparer.Ordinal);
+					var pendingSongsByPath = pendingByPath.Count > 0
+						? conn.Query<Song>("SELECT * FROM Songs WHERE Path IN (SELECT Path FROM PendingTagWrites)")
+							.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
+						: new Dictionary<string, Song>(StringComparer.Ordinal);
+
+					var extPendingByPath = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites")
+						.ToDictionary(p => p.Path, p => p, StringComparer.Ordinal);
+					var pendingExtSongsByPath = extPendingByPath.Count > 0
+						? conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path IN (SELECT Path FROM ExternalPendingTagWrites)")
+							.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
+						: new Dictionary<string, Song>(StringComparer.Ordinal);
+
+					conn.Execute("DELETE FROM Songs");
+
+					var restoredPaths = new HashSet<string>(StringComparer.Ordinal);
+					foreach (var song in songs)
+					{
+						restoredPaths.Add(song.Path);
+						existingHistory.TryGetValue(song.Path, out var history);
+						song.PlayCount = history?.PlayCount ?? 0;
+						song.DateLastPlayed = history?.DateLastPlayed;
+
+						if (pendingExtSongsByPath.TryGetValue(song.Path, out var extSong) &&
+							extPendingByPath.TryGetValue(song.Path, out var extPending))
+						{
+							ApplyPendingTagFields(song, extSong, extPending);
+							if (extPending.Cover > 0 && !string.IsNullOrEmpty(extSong.Cover))
+								coversToEnsure.Add(extSong.Cover);
+						}
+						if (pendingSongsByPath.TryGetValue(song.Path, out var pendingSong) &&
+							pendingByPath.TryGetValue(song.Path, out var libPending))
+						{
+							ApplyPendingTagFields(song, pendingSong, libPending);
+							if (libPending.Cover > 0 && !string.IsNullOrEmpty(pendingSong.Cover))
+								coversToEnsure.Add(pendingSong.Cover);
+						}
+
+						UpsertSongCore(conn, song);
+						SyncSongArtistsForSong(conn, song);
+					}
+
+					foreach (var pending in pendingByPath.Values)
+					{
+						if (!restoredPaths.Contains(pending.Path))
+							continue;
+
+						conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"),
+									 pending.Path, pending.Cover, pending.Title, pending.Artist, pending.Album,
+									 pending.Genre, pending.Year, pending.Lyrics, pending.Track);
+						BumpPathTagVersion(pending.Path);
+					}
+
+					foreach (var extPending in extPendingByPath.Values)
+					{
+						if (!restoredPaths.Contains(extPending.Path))
+						{
+							if (pendingExtSongsByPath.TryGetValue(extPending.Path, out var survivingExt) &&
+								!string.IsNullOrEmpty(survivingExt.Cover))
+							{
+								coversToEnsure.Add(survivingExt.Cover);
+							}
+							continue;
+						}
+
+						MigrateExternalPendingToSongsCore(conn, extPending.Path, extPending);
+						BumpPathTagVersion(extPending.Path);
+					}
+
+					foreach (var link in existingPlaylistLinks)
+					{
+						// Only restore links whose song survived the rescan; the CLI can link tracks that live
+						// outside the libraries, and restoring those would violate the foreign key and wipe the DB.
+						// Position is restored too, so playlist order survives a re-scan.
+						if (restoredPaths.Contains(link.SongPath))
+							conn.Execute("INSERT OR IGNORE INTO PlaylistSongs (PlaylistId, SongPath, Position) VALUES (?, ?, ?)", link.PlaylistId, link.SongPath, link.Position);
+					}
+				});
 			});
-		});
+
+			if (!needsReconcileRetry)
+				break;
+		}
 
 		foreach (var coverPath in coversToEnsure)
 		{
