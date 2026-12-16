@@ -1982,7 +1982,11 @@ public partial class DatabaseHelper
 	/// Persists only the song metadata fields modified in the Tag Editor, preserving untouched columns
 	/// (such as <c>PlayCount</c>, <c>DateLastPlayed</c>, <c>FileSize</c>, and <c>DateAdded</c> when deferred).
 	/// </summary>
-	public async Task UpdateSongEditedTags(
+	/// <returns>
+	/// <see langword="true"/> when an owning <c>Songs</c> or <c>ExternalSongs</c> row was updated (and any
+	/// requested pending flags were queued); <see langword="false"/> when no owning row exists or nothing changed.
+	/// </returns>
+	public async Task<bool> UpdateSongEditedTags(
 		string path,
 		string? cover = null, bool updateCover = false,
 		string? title = null, bool updateTitle = false,
@@ -2013,7 +2017,7 @@ public partial class DatabaseHelper
 
 		bool hasAnyPending = queuePending && (pendingCover > 0 || pendingTitle > 0 || pendingArtist > 0 || pendingAlbum > 0 || pendingGenre > 0 || pendingYear > 0 || pendingLyrics > 0 || pendingTrack > 0);
 		if (setClauses.Count == 0 && !hasAnyPending)
-			return;
+			return false;
 
 		var setClause = string.Join(", ", setClauses);
 		var songsSql = $"UPDATE Songs SET {setClause} WHERE Path = ?";
@@ -2022,6 +2026,7 @@ public partial class DatabaseHelper
 		var paramArray = args.ToArray();
 
 		bool updatedSongs = false;
+		bool persisted = false;
 		await _database.RunInTransactionAsync(conn =>
 		{
 			int songsUpdated = setClauses.Count > 0
@@ -2035,17 +2040,25 @@ public partial class DatabaseHelper
 				if (hasAnyPending)
 					conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"),
 								 path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
+				persisted = true;
 			}
 			else
 			{
 				int extUpdated = setClauses.Count > 0
 					? conn.Execute(externalSql, paramArray)
 					: conn.ExecuteScalar<int>("SELECT COUNT(*) FROM ExternalSongs WHERE Path = ?", path);
-				if (extUpdated > 0 && hasAnyPending)
-					conn.Execute(BuildPendingTagWriteUpsertSql("ExternalPendingTagWrites"),
-								 path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
+				if (extUpdated > 0)
+				{
+					if (hasAnyPending)
+						conn.Execute(BuildPendingTagWriteUpsertSql("ExternalPendingTagWrites"),
+									 path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
+					persisted = true;
+				}
 			}
 		});
+
+		if (!persisted)
+			return false;
 
 		if (updatedSongs && updateArtists)
 			await PruneUnusedArtists();
@@ -2054,6 +2067,7 @@ public partial class DatabaseHelper
 			await RebuildFts();
 
 		BumpPathTagVersion(path);
+		return true;
 	}
 
 	/// <summary>

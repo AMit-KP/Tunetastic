@@ -1033,8 +1033,10 @@ public sealed partial class MainPlayerPage : Page
 						}
 						catch (IOException)
 						{
-							await DatabaseHelper.Instance.UpdateSongLyricsAndQueuePendingAsync(songPath, editedLyrics);
-							GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+							if (await DatabaseHelper.Instance.UpdateSongLyricsAndQueuePendingAsync(songPath, editedLyrics))
+								GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+							else
+								GlobalNotification.Error("Could not queue lyrics changes because this track is no longer in your library or active queue. Reopen or re-add the track and try again.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
 						}
 						catch (Exception ex)
 						{
@@ -1154,6 +1156,8 @@ public sealed partial class MainPlayerPage : Page
 		{
 			if (await DatabaseHelper.Instance.UpdateSongLyricsAndQueuePendingAsync(songPath, newlyricsText))
 				GlobalNotification.Warning(pendingMessage, subTitle: subTitle, duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+			else
+				GlobalNotification.Error("Could not queue lyrics changes because this track is no longer in your library or active queue. Reopen or re-add the track and try again.", subTitle: subTitle, duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
 		});
 	}
 

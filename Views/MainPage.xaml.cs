@@ -1582,18 +1582,12 @@ ShowEditSongInfo:
 
 								bool hasAnyPending = PendingCover > 0 || PendingTitle > 0 || PendingArtist > 0 || PendingAlbum > 0 || PendingGenre > 0 || PendingYear > 0 || PendingLyrics > 0 || PendingTrack > 0;
 								if (hasAnyPending)
-								{
 									queuePendingOnError = true;
-									GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
-								}
 							}
 							catch (Exception ex)
 							{
 								GlobalNotification.Error($"Could not save tag changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
 							}
-
-							if ((savedToFile || PendingCover > 0) && oldCoverToDelete != null)
-								CoverArtHelper.DeleteThumbnailFiles(oldCoverToDelete);
 
 							string? updatedFileSize = null;
 							DateTime? updatedDateAdded = null;
@@ -1607,7 +1601,7 @@ ShowEditSongInfo:
 								}
 							}
 
-							await DatabaseHelper.Instance.UpdateSongEditedTags(
+							bool persistedChanges = await DatabaseHelper.Instance.UpdateSongEditedTags(
 								songData.Path,
 								cover: songData.Cover, updateCover: PendingCover > 0,
 								title: songData.Title, updateTitle: PendingTitle > 0,
@@ -1621,6 +1615,32 @@ ShowEditSongInfo:
 								queuePending: queuePendingOnError,
 								pendingCover: PendingCover, pendingTitle: PendingTitle, pendingArtist: PendingArtist, pendingAlbum: PendingAlbum,
 								pendingGenre: PendingGenre, pendingYear: PendingYear, pendingTrack: PendingTrack, pendingLyrics: PendingLyrics);
+
+							if (queuePendingOnError)
+							{
+								if (persistedChanges)
+								{
+									GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
+								}
+								else
+								{
+									if (PendingCover == 1)
+									{
+										CoverArtHelper.DeleteThumbnailFiles(songData.Cover);
+										try
+										{
+											var tempCover = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(songData.Cover));
+											if (File.Exists(tempCover))
+												File.Delete(tempCover);
+										}
+										catch (Exception) { }
+									}
+									GlobalNotification.Error("Could not queue tag changes because this track is no longer in your library or active queue. Reopen or re-add the track and try again.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
+								}
+							}
+
+							if ((savedToFile || (persistedChanges && PendingCover > 0)) && oldCoverToDelete != null)
+								CoverArtHelper.DeleteThumbnailFiles(oldCoverToDelete);
 						});
 					}
 					// Refresh the visible library/playlist page's song list so the edited metadata is reflected immediately
