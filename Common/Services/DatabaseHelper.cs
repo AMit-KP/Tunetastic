@@ -1276,13 +1276,23 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Returns external tracks from the active Explorer play session in play order.
+	/// Returns external tracks from the active Explorer play session in play order,
+	/// resolving metadata from <c>Songs</c> for any session track that has been promoted.
 	/// </summary>
 	public async Task<List<Song>> GetExternalPlaySessionSongs()
 	{
 		try
 		{
-			return await _database.QueryAsync<Song>("SELECT * FROM ExternalSongs WHERE InPlaySession = 1 ORDER BY PlayOrder ASC");
+			var sessionRows = await _database.QueryAsync<Song>("SELECT * FROM ExternalSongs WHERE InPlaySession = 1 ORDER BY PlayOrder ASC");
+			if (sessionRows.Count == 0)
+				return sessionRows;
+
+			var promoted = await _database.QueryAsync<Song>("SELECT * FROM Songs WHERE Path IN (SELECT Path FROM ExternalSongs WHERE InPlaySession = 1)");
+			if (promoted.Count == 0)
+				return sessionRows;
+
+			var byPath = promoted.ToDictionary(s => s.Path, StringComparer.Ordinal);
+			return sessionRows.Select(s => byPath.TryGetValue(s.Path, out var lib) ? lib : s).ToList();
 		}
 		catch
 		{
