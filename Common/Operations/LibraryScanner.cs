@@ -314,6 +314,8 @@ public class LibraryScanner
 		try
 		{
 			var fileInfo = new FileInfo(filePath);
+			long extractedFileSizeBytes = fileInfo.Exists ? fileInfo.Length : 0;
+			long extractedLastWriteUtcTicks = fileInfo.Exists ? fileInfo.LastWriteTimeUtc.Ticks : 0;
 			using var audioModel = TagLib.File.Create(filePath);
 
 			var song = new Song
@@ -354,7 +356,9 @@ public class LibraryScanner
 					>= 1L << 20 => $"{fileInfo.Length / Math.Pow(1024, 2):0.##} MB",
 					>= 1L << 10 => $"{fileInfo.Length / 1024d:0.##} KB",
 					_ => $"{fileInfo.Length} B"
-				}
+				},
+				ExtractedFileSizeBytes = extractedFileSizeBytes,
+				ExtractedLastWriteTimeUtcTicks = extractedLastWriteUtcTicks
 			};
 
 			song.PlayerType = DeterminePlayerType(song.AudioCodecDescription, filePath);
@@ -394,7 +398,9 @@ public class LibraryScanner
 				Genre = "Unknown Genre",
 				Cover = CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300),
 				DateAdded = fileInfo.LastWriteTime,
-				Extension = fileInfo.Extension
+				Extension = fileInfo.Extension,
+				ExtractedFileSizeBytes = fileInfo.Exists ? fileInfo.Length : 0,
+				ExtractedLastWriteTimeUtcTicks = fileInfo.Exists ? fileInfo.LastWriteTimeUtc.Ticks : 0
 			};
 			return (song, false);
 		}

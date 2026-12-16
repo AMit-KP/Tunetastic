@@ -39,6 +39,12 @@ public class Song
 
 	[Ignore]
 	public int FolderSongCount { get; set; }
+
+	[Ignore]
+	public long? ExtractedFileSizeBytes { get; set; }
+
+	[Ignore]
+	public long? ExtractedLastWriteTimeUtcTicks { get; set; }
 }
 
 /// <summary>
