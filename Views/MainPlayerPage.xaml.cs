@@ -1010,22 +1010,24 @@ public sealed partial class MainPlayerPage : Page
 					var editedLyrics = LyricsTextBox.Text;
 					await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songPath, async () =>
 					{
-						track.Lyrics = editedLyrics;
-						await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { track });
+						await DatabaseHelper.Instance.UpdateSongLyrics(songPath, editedLyrics);
 						using var audioModel = TagLib.File.Create(songPath);
 						audioModel.Tag.Lyrics = editedLyrics;
 						try
 						{
-							LibraryWatcherService.MarkSelfInitiated(track.Path);
+							LibraryWatcherService.MarkSelfInitiated(songPath);
 							try
 							{
 								audioModel.Save();
 							}
 							catch
 							{
-								LibraryWatcherService.ClearSelfInitiated(track.Path);
+								LibraryWatcherService.ClearSelfInitiated(songPath);
 								throw;
 							}
+							var fileInfo = new FileInfo(songPath);
+							if (fileInfo.Exists)
+								await DatabaseHelper.Instance.UpdateSongFileInfo(songPath, DatabaseHelper.FormatFileSize(fileInfo.Length), fileInfo.LastWriteTime);
 							GlobalNotification.Success("Lyrics updated.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(3.5), key: "lyrics-action");
 						}
 						catch (IOException)
@@ -1149,12 +1151,9 @@ public sealed partial class MainPlayerPage : Page
 
 		await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songPath, async () =>
 		{
-			var songData = await DatabaseHelper.Instance.GetSongByPath(songPath);
-			if (songData != null)
+			if (await DatabaseHelper.Instance.UpdateSongLyrics(songPath, newlyricsText))
 			{
-				songData.Lyrics = newlyricsText;
-				await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { songData });
-				await DatabaseHelper.Instance.AddPendingTagWrite(songData.Path, pendingLyrics: 1);
+				await DatabaseHelper.Instance.AddPendingTagWrite(songPath, pendingLyrics: 1);
 				GlobalNotification.Warning(pendingMessage, subTitle: subTitle, duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
 			}
 		});

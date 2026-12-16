@@ -1439,7 +1439,7 @@ ShowEditSongInfo:
 
 							if (CoverArtChanged.Visibility == Visibility.Visible)
 							{
-								var oldCover = songData.Cover;
+								var oldCover = (await DatabaseHelper.Instance.GetSongByPath(songData.Path))?.Cover ?? songData.Cover;
 								if (_frontCoverArtPath is not null)
 								{
 									if (!File.Exists(_frontCoverArtPath))
@@ -1512,6 +1512,7 @@ ShowEditSongInfo:
 								PendingLyrics = 1;
 							}
 
+							bool savedToFile = false;
 							try
 							{
 								LibraryWatcherService.MarkSelfInitiated(songData.Path);
@@ -1524,6 +1525,7 @@ ShowEditSongInfo:
 									LibraryWatcherService.ClearSelfInitiated(songData.Path);
 									throw;
 								}
+								savedToFile = true;
 								GlobalNotification.Success($"Updated metadata for \"{songData.Title}\".", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(4), key: "tag-edit");
 							}
 							catch (IOException)
@@ -1545,8 +1547,29 @@ ShowEditSongInfo:
 								GlobalNotification.Error($"Could not save tag changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
 							}
 
-							songData.DateAdded = new FileInfo(songData.Path).LastWriteTime;
-							await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { songData });
+							string? updatedFileSize = null;
+							DateTime? updatedDateAdded = null;
+							if (savedToFile)
+							{
+								var fileInfo = new FileInfo(songData.Path);
+								if (fileInfo.Exists)
+								{
+									updatedFileSize = DatabaseHelper.FormatFileSize(fileInfo.Length);
+									updatedDateAdded = fileInfo.LastWriteTime;
+								}
+							}
+
+							await DatabaseHelper.Instance.UpdateSongEditedTags(
+								songData.Path,
+								cover: songData.Cover, updateCover: PendingCover > 0,
+								title: songData.Title, updateTitle: PendingTitle > 0,
+								artists: songData.Artists, updateArtists: PendingArtist > 0,
+								album: songData.Album, updateAlbum: PendingAlbum > 0,
+								genre: songData.Genre, updateGenre: PendingGenre > 0,
+								year: songData.Year, updateYear: PendingYear > 0,
+								track: songData.Track, updateTrack: PendingTrack > 0,
+								lyrics: songData.Lyrics, updateLyrics: PendingLyrics > 0,
+								fileSize: updatedFileSize, dateAdded: updatedDateAdded);
 						});
 					}
 					// Refresh the visible library/playlist page's song list so the edited metadata is reflected immediately

@@ -1332,17 +1332,7 @@ public class MusicPlayer
 						{
 							var fileInfo = new FileInfo(path);
 							if (fileInfo.Exists)
-							{
-								string fileSize = fileInfo.Length switch
-								{
-									>= 1L << 40 => $"{fileInfo.Length / Math.Pow(1024, 4):0.##} TB",
-									>= 1L << 30 => $"{fileInfo.Length / Math.Pow(1024, 3):0.##} GB",
-									>= 1L << 20 => $"{fileInfo.Length / Math.Pow(1024, 2):0.##} MB",
-									>= 1L << 10 => $"{fileInfo.Length / 1024d:0.##} KB",
-									_ => $"{fileInfo.Length} B"
-								};
-								await DatabaseHelper.Instance.UpdateSongFileInfo(path, fileSize, fileInfo.LastWriteTime);
-							}
+								await DatabaseHelper.Instance.UpdateSongFileInfo(path, DatabaseHelper.FormatFileSize(fileInfo.Length), fileInfo.LastWriteTime);
 						}
 						catch (Exception) { }
 

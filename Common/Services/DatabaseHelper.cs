@@ -1317,6 +1317,83 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
+	/// Formats a byte count into a human-readable file size string matching library scan entries.
+	/// </summary>
+	/// <param name="bytes">The file length in bytes.</param>
+	/// <returns>The formatted size string (B, KB, MB, GB, or TB).</returns>
+	public static string FormatFileSize(long bytes) => bytes switch
+	{
+		>= 1L << 40 => $"{bytes / Math.Pow(1024, 4):0.##} TB",
+		>= 1L << 30 => $"{bytes / Math.Pow(1024, 3):0.##} GB",
+		>= 1L << 20 => $"{bytes / Math.Pow(1024, 2):0.##} MB",
+		>= 1L << 10 => $"{bytes / 1024d:0.##} KB",
+		_ => $"{bytes} B"
+	};
+
+	/// <summary>
+	/// Updates only the <c>Lyrics</c> column for a song without overwriting other fields from a stale snapshot.
+	/// </summary>
+	/// <param name="path">The file path of the song to update.</param>
+	/// <param name="lyrics">The updated lyrics text, or <c>null</c> to clear.</param>
+	/// <returns><c>true</c> if a matching song row was updated; otherwise <c>false</c>.</returns>
+	public async Task<bool> UpdateSongLyrics(string path, string? lyrics)
+	{
+		int updated = await _database.ExecuteAsync("UPDATE Songs SET Lyrics = ? WHERE Path = ?", lyrics, path);
+		updated += await _database.ExecuteAsync("UPDATE ExternalSongs SET Lyrics = ? WHERE Path = ?", lyrics, path);
+		return updated > 0;
+	}
+
+	/// <summary>
+	/// Persists only the song metadata fields modified in the Tag Editor, preserving untouched columns
+	/// (such as <c>PlayCount</c>, <c>DateLastPlayed</c>, <c>FileSize</c>, and <c>DateAdded</c> when deferred).
+	/// </summary>
+	public async Task UpdateSongEditedTags(
+		string path,
+		string? cover = null, bool updateCover = false,
+		string? title = null, bool updateTitle = false,
+		string? artists = null, bool updateArtists = false,
+		string? album = null, bool updateAlbum = false,
+		string? genre = null, bool updateGenre = false,
+		string? year = null, bool updateYear = false,
+		int? track = null, bool updateTrack = false,
+		string? lyrics = null, bool updateLyrics = false,
+		string? fileSize = null, DateTime? dateAdded = null)
+	{
+		var setClauses = new List<string>();
+		var args = new List<object?>();
+
+		if (updateCover)   { setClauses.Add("Cover = ?");     args.Add(cover); }
+		if (updateTitle)   { setClauses.Add("Title = ?");     args.Add(title); }
+		if (updateArtists) { setClauses.Add("Artists = ?");   args.Add(artists); }
+		if (updateAlbum)   { setClauses.Add("Album = ?");     args.Add(album); }
+		if (updateGenre)   { setClauses.Add("Genre = ?");     args.Add(genre); }
+		if (updateYear)    { setClauses.Add("Year = ?");      args.Add(year); }
+		if (updateTrack)   { setClauses.Add("Track = ?");     args.Add(track); }
+		if (updateLyrics)  { setClauses.Add("Lyrics = ?");    args.Add(lyrics); }
+		if (fileSize != null)   { setClauses.Add("FileSize = ?");  args.Add(fileSize); }
+		if (dateAdded.HasValue) { setClauses.Add("DateAdded = ?"); args.Add(dateAdded.Value); }
+
+		if (setClauses.Count == 0)
+			return;
+
+		var sql = $"UPDATE Songs SET {string.Join(", ", setClauses)} WHERE Path = ?";
+		args.Add(path);
+
+		await _database.RunInTransactionAsync(conn =>
+		{
+			conn.Execute(sql, args.ToArray());
+			if (updateArtists)
+				SyncSongArtistsForSong(conn, path, artists ?? "Unknown Artist");
+		});
+
+		if (updateArtists)
+			await PruneUnusedArtists();
+
+		if (updateTitle || updateArtists || updateAlbum || updateGenre || updateYear)
+			await RebuildFts();
+	}
+
+	/// <summary>
 	/// Updates the stored <c>FileSize</c> and <c>DateAdded</c> fields for an existing song after its tags
 	/// are written to disk.
 	/// </summary>
