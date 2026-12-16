@@ -1,4 +1,19 @@
-﻿## 1.82.27
+﻿## 1.90.28
+- Sleep timer added
+  - Clock style
+  - Timer style
+- Backup & restore
+- Auto-backup
+- Improved notifications
+- Pending tag writes on track change
+- Custom scrollbar
+   - Fix: scrollbar added back to places under specific conditions
+- Better Windows File Explorer context menu for Tunetastic
+- Minor fixes
+- Minor UI changes
+- Minor improvements
+
+## 1.82.27
 - Add dynamic system tray icon style option
 - Add CLI command to import local music files into playlists by [@MikaKrul](https://github.com/MikaKrul)
 - Playlist Re-arrange options added
