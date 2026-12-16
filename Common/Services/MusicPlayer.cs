@@ -60,6 +60,7 @@ public class MusicPlayer
 	private readonly SemaphoreSlim _pendingTagWriteLock = new(1, 1);
 	private readonly Lock _trackChangeTagDebounceLock = new();
 	private CancellationTokenSource? _trackChangeTagDebounceCts;
+	private string _lastConfirmedSong = string.Empty;
 
 	// ── public surface replacing direct MediaPlayer access ───
 
@@ -596,11 +597,14 @@ public class MusicPlayer
 				return false;
 			}
 
+			var previousConfirmedSong = _lastConfirmedSong;
+			_lastConfirmedSong = capturedSong;
+
 			localSettings.Values[nameof(LocalSave.LastPlayedTrack)] = CurrentSong;
 
 			if (capturedPlay) Play(capturedPosition);
 
-			if (!string.Equals(capturedSong, previousSong, StringComparison.OrdinalIgnoreCase))
+			if (!string.Equals(capturedSong, previousConfirmedSong, StringComparison.OrdinalIgnoreCase))
 				TrackChanged?.Invoke(this, capturedSong);
 
 			return true;
@@ -1463,7 +1467,8 @@ public class MusicPlayer
 			ActualPlaylist = null;
 			OriginalPlaylist = null;
 			ActualPlaylist = OriginalPlaylist = new List<string>();
-			var previousSong = CurrentSong;
+			var previousConfirmedSong = _lastConfirmedSong;
+			_lastConfirmedSong = string.Empty;
 			CurrentSong = "";
 			Interlocked.Increment(ref _loadGeneration);
 			_activeBackend.Stop();
@@ -1475,7 +1480,7 @@ public class MusicPlayer
 
 			MusicControl._instance?.ViewModel?.ResetCurrentSongFloatingWindow();
 
-			if (!string.IsNullOrEmpty(previousSong))
+			if (!string.IsNullOrEmpty(previousConfirmedSong))
 				TrackChanged?.Invoke(this, string.Empty);
 		}
 		else
