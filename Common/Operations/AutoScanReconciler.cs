@@ -158,6 +158,10 @@ public static class AutoScanReconciler
 		var ignoreTrackDuration = double.Parse(localSettings.Values[nameof(LocalSave.IgnoreTracksBelowDuration)]?.ToString() ?? "0");
 		var ignoreDuplicates = bool.Parse(localSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)]?.ToString() ?? "false");
 
+		var baselineVersions = allPaths
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.ToDictionary(p => p, DatabaseHelper.Instance.GetPathTagVersion, StringComparer.OrdinalIgnoreCase);
+
 		var existingSongs = (await DatabaseHelper.Instance.LoadSongsFromDB())
 			.ToDictionary(s => s.Path, s => s, StringComparer.OrdinalIgnoreCase);
 
@@ -167,7 +171,7 @@ public static class AutoScanReconciler
 
 		await Parallel.ForEachAsync(allPaths, async (filePath, ct) =>
 		{
-			long versionBefore = DatabaseHelper.Instance.GetPathTagVersion(filePath);
+			long versionBefore = baselineVersions[filePath];
 			var (song, succeeded) = await LibraryScanner.ExtractSongMetadata(filePath, ignoreTrackDuration);
 			if (!succeeded) return;
 
