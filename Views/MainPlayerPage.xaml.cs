@@ -1017,7 +1017,15 @@ public sealed partial class MainPlayerPage : Page
 						try
 						{
 							LibraryWatcherService.MarkSelfInitiated(track.Path);
-							audioModel.Save();
+							try
+							{
+								audioModel.Save();
+							}
+							catch
+							{
+								LibraryWatcherService.ClearSelfInitiated(track.Path);
+								throw;
+							}
 							GlobalNotification.Success("Lyrics updated.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(3.5), key: "lyrics-action");
 						}
 						catch (IOException)

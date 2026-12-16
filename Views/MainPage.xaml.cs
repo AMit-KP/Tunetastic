@@ -1515,7 +1515,15 @@ ShowEditSongInfo:
 							try
 							{
 								LibraryWatcherService.MarkSelfInitiated(songData.Path);
-								audioModel.Save();
+								try
+								{
+									audioModel.Save();
+								}
+								catch
+								{
+									LibraryWatcherService.ClearSelfInitiated(songData.Path);
+									throw;
+								}
 								GlobalNotification.Success($"Updated metadata for \"{songData.Title}\".", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(4), key: "tag-edit");
 							}
 							catch (IOException)
