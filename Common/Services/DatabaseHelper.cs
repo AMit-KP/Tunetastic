@@ -986,11 +986,13 @@ public partial class DatabaseHelper
 	/// - Cleaning up unused artist records and rebuilding the full-text search (FTS) indexing.
 	/// </summary>
 	/// <param name="songs">A collection of song objects to be saved into or updated within the database.</param>
+	/// <param name="thumbnailSession">Optional thumbnail backup session used to restore pending cover thumbnails before commit.</param>
 	/// <returns>A task representing the asynchronous operation of updating the songs database.</returns>
-	public async Task UpdateSongsDatabase(List<Song> songs)
+	public async Task UpdateSongsDatabase(List<Song> songs, CoverArtHelper.ThumbnailBackupSession? thumbnailSession = null)
 	{
 		var existingPlaylistLinks = await _database.QueryAsync<(int PlaylistId, string SongPath, int Position)>("SELECT PlaylistId, SongPath, Position FROM PlaylistSongs");
 		var lockPaths = await _database.QueryAsync<PendingTagWriteRow>("SELECT Path FROM PendingTagWrites UNION SELECT Path FROM ExternalPendingTagWrites");
+		var coversToEnsure = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
 		await RunWithPendingTagWriteLocksAsync(lockPaths.Select(p => p.Path), async () =>
 		{
@@ -1028,11 +1030,15 @@ public partial class DatabaseHelper
 						extPendingByPath.TryGetValue(song.Path, out var extPending))
 					{
 						ApplyPendingTagFields(song, extSong, extPending);
+						if (extPending.Cover > 0 && !string.IsNullOrEmpty(extSong.Cover))
+							coversToEnsure.Add(extSong.Cover);
 					}
 					if (pendingSongsByPath.TryGetValue(song.Path, out var pendingSong) &&
 						pendingByPath.TryGetValue(song.Path, out var libPending))
 					{
 						ApplyPendingTagFields(song, pendingSong, libPending);
+						if (libPending.Cover > 0 && !string.IsNullOrEmpty(pendingSong.Cover))
+							coversToEnsure.Add(pendingSong.Cover);
 					}
 
 					UpsertSongCore(conn, song);
@@ -1053,7 +1059,14 @@ public partial class DatabaseHelper
 				foreach (var extPending in extPendingByPath.Values)
 				{
 					if (!restoredPaths.Contains(extPending.Path))
+					{
+						if (pendingExtSongsByPath.TryGetValue(extPending.Path, out var survivingExt) &&
+							!string.IsNullOrEmpty(survivingExt.Cover))
+						{
+							coversToEnsure.Add(survivingExt.Cover);
+						}
 						continue;
+					}
 
 					MigrateExternalPendingToSongsCore(conn, extPending.Path, extPending);
 					BumpPathTagVersion(extPending.Path);
@@ -1069,6 +1082,14 @@ public partial class DatabaseHelper
 				}
 			});
 		});
+
+		foreach (var coverPath in coversToEnsure)
+		{
+			if (thumbnailSession != null)
+				thumbnailSession.RestoreThumbnail(coverPath);
+			else
+				CoverArtHelper.EnsureThumbnailExists(coverPath);
+		}
 
 		await PruneUnusedArtists();
 		await RebuildFts();

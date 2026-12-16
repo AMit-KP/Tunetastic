@@ -249,7 +249,7 @@ public class LibraryScanner
 			try
 			{
 				SetScanState(99, "Updating library database...");
-				await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList());
+				await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList(), thumbnailSession);
 				await DatabaseHelper.Instance.ClearExternalSongsAsync();
 				await DatabaseHelper.Instance.WipeFileScanMeta();
 				await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaContainer.ToList());
