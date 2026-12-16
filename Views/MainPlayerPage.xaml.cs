@@ -1033,7 +1033,7 @@ public sealed partial class MainPlayerPage : Page
 						}
 						catch (IOException)
 						{
-							await DatabaseHelper.Instance.AddPendingTagWrite(songPath, pendingLyrics: 1);
+							await DatabaseHelper.Instance.UpdateSongLyricsAndQueuePendingAsync(songPath, editedLyrics);
 							GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
 						}
 						catch (Exception ex)
@@ -1152,11 +1152,8 @@ public sealed partial class MainPlayerPage : Page
 
 		await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songPath, async () =>
 		{
-			if (await DatabaseHelper.Instance.UpdateSongLyrics(songPath, newlyricsText))
-			{
-				await DatabaseHelper.Instance.AddPendingTagWrite(songPath, pendingLyrics: 1);
+			if (await DatabaseHelper.Instance.UpdateSongLyricsAndQueuePendingAsync(songPath, newlyricsText))
 				GlobalNotification.Warning(pendingMessage, subTitle: subTitle, duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
-			}
 		});
 	}
 

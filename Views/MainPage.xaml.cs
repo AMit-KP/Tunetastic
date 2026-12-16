@@ -1517,6 +1517,7 @@ ShowEditSongInfo:
 							}
 
 							bool savedToFile = false;
+							bool queuePendingOnError = false;
 							try
 							{
 								LibraryWatcherService.MarkSelfInitiated(songData.Path);
@@ -1582,7 +1583,7 @@ ShowEditSongInfo:
 								bool hasAnyPending = PendingCover > 0 || PendingTitle > 0 || PendingArtist > 0 || PendingAlbum > 0 || PendingGenre > 0 || PendingYear > 0 || PendingLyrics > 0 || PendingTrack > 0;
 								if (hasAnyPending)
 								{
-									await DatabaseHelper.Instance.AddPendingTagWrite(songData.Path, PendingCover, PendingTitle, PendingArtist, PendingAlbum, PendingGenre, PendingYear, PendingLyrics, PendingTrack);
+									queuePendingOnError = true;
 									GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
 								}
 							}
@@ -1616,7 +1617,10 @@ ShowEditSongInfo:
 								year: songData.Year, updateYear: PendingYear > 0,
 								track: songData.Track, updateTrack: PendingTrack > 0,
 								lyrics: songData.Lyrics, updateLyrics: PendingLyrics > 0,
-								fileSize: updatedFileSize, dateAdded: updatedDateAdded);
+								fileSize: updatedFileSize, dateAdded: updatedDateAdded,
+								queuePending: queuePendingOnError,
+								pendingCover: PendingCover, pendingTitle: PendingTitle, pendingArtist: PendingArtist, pendingAlbum: PendingAlbum,
+								pendingGenre: PendingGenre, pendingYear: PendingYear, pendingTrack: PendingTrack, pendingLyrics: PendingLyrics);
 						});
 					}
 					// Refresh the visible library/playlist page's song list so the edited metadata is reflected immediately

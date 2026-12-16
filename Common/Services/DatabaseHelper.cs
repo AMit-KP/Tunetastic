@@ -1944,6 +1944,34 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
+	/// Atomically updates <c>Lyrics</c> on whichever table currently owns <paramref name="path"/>
+	/// (<c>Songs</c> or <c>ExternalSongs</c>) and queues its pending lyrics write flag in the same
+	/// SQLite transaction so external promotion cannot separate the replacement value from its queue flag.
+	/// </summary>
+	public async Task<bool> UpdateSongLyricsAndQueuePendingAsync(string path, string? lyrics)
+	{
+		bool updated = false;
+		await _database.RunInTransactionAsync(conn =>
+		{
+			if (conn.Execute("UPDATE Songs SET Lyrics = ? WHERE Path = ?", lyrics, path) > 0)
+			{
+				conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"), path, 0, 0, 0, 0, 0, 0, 1, 0);
+				updated = true;
+			}
+			else if (conn.Execute("UPDATE ExternalSongs SET Lyrics = ? WHERE Path = ?", lyrics, path) > 0)
+			{
+				conn.Execute(BuildPendingTagWriteUpsertSql("ExternalPendingTagWrites"), path, 0, 0, 0, 0, 0, 0, 1, 0);
+				updated = true;
+			}
+		});
+
+		if (updated)
+			BumpPathTagVersion(path);
+
+		return updated;
+	}
+
+	/// <summary>
 	/// Persists only the song metadata fields modified in the Tag Editor, preserving untouched columns
 	/// (such as <c>PlayCount</c>, <c>DateLastPlayed</c>, <c>FileSize</c>, and <c>DateAdded</c> when deferred).
 	/// </summary>
@@ -1957,7 +1985,10 @@ public partial class DatabaseHelper
 		string? year = null, bool updateYear = false,
 		int? track = null, bool updateTrack = false,
 		string? lyrics = null, bool updateLyrics = false,
-		string? fileSize = null, DateTime? dateAdded = null)
+		string? fileSize = null, DateTime? dateAdded = null,
+		bool queuePending = false,
+		int pendingCover = 0, int pendingTitle = 0, int pendingArtist = 0, int pendingAlbum = 0,
+		int pendingGenre = 0, int pendingYear = 0, int pendingTrack = 0, int pendingLyrics = 0)
 	{
 		var setClauses = new List<string>();
 		var args = new List<object?>();
@@ -1973,7 +2004,8 @@ public partial class DatabaseHelper
 		if (fileSize != null)   { setClauses.Add("FileSize = ?");  args.Add(fileSize); }
 		if (dateAdded.HasValue) { setClauses.Add("DateAdded = ?"); args.Add(dateAdded.Value); }
 
-		if (setClauses.Count == 0)
+		bool hasAnyPending = queuePending && (pendingCover > 0 || pendingTitle > 0 || pendingArtist > 0 || pendingAlbum > 0 || pendingGenre > 0 || pendingYear > 0 || pendingLyrics > 0 || pendingTrack > 0);
+		if (setClauses.Count == 0 && !hasAnyPending)
 			return;
 
 		var setClause = string.Join(", ", setClauses);
@@ -1985,16 +2017,26 @@ public partial class DatabaseHelper
 		bool updatedSongs = false;
 		await _database.RunInTransactionAsync(conn =>
 		{
-			int songsUpdated = conn.Execute(songsSql, paramArray);
+			int songsUpdated = setClauses.Count > 0
+				? conn.Execute(songsSql, paramArray)
+				: conn.ExecuteScalar<int>("SELECT COUNT(*) FROM Songs WHERE Path = ?", path);
 			if (songsUpdated > 0)
 			{
-				updatedSongs = true;
+				updatedSongs = setClauses.Count > 0;
 				if (updateArtists)
 					SyncSongArtistsForSong(conn, path, artists ?? "Unknown Artist");
+				if (hasAnyPending)
+					conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"),
+								 path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
 			}
 			else
 			{
-				conn.Execute(externalSql, paramArray);
+				int extUpdated = setClauses.Count > 0
+					? conn.Execute(externalSql, paramArray)
+					: conn.ExecuteScalar<int>("SELECT COUNT(*) FROM ExternalSongs WHERE Path = ?", path);
+				if (extUpdated > 0 && hasAnyPending)
+					conn.Execute(BuildPendingTagWriteUpsertSql("ExternalPendingTagWrites"),
+								 path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
 			}
 		});
 
