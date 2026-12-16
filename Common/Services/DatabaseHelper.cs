@@ -201,9 +201,9 @@ public partial class DatabaseHelper
 	/// </description>
 	/// </item>
 	/// </list>
-	/// The method also creates the supporting indexes (<c>idx_Songs_*</c>, <c>idx_PlaylistSongs_*</c>,
-	/// <c>idx_QueuedPlayingList_*</c>, <c>idx_SongArtists_*</c> and <c>idx_ArtistSplitRules_*</c>) and rebuilds both
-	/// FTS tables.
+	/// The method also creates the supporting indexes (<c>idx_Songs_*</c>, <c>idx_ExternalSongs_*</c>,
+	/// <c>idx_PlaylistSongs_*</c>, <c>idx_QueuedPlayingList_*</c>, <c>idx_SongArtists_*</c> and
+	/// <c>idx_ArtistSplitRules_*</c>) and rebuilds both FTS tables.
 	/// </summary>
 	/// <returns>A <see cref="Task"/> that completes once schema creation, migration, and seeding have finished.</returns>
 	public async Task InitializeDatabase()
@@ -275,6 +275,7 @@ public partial class DatabaseHelper
 
 		await AddColumnIfMissing("Songs", "Track", "INTEGER");
 
+		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_Songs_Path_nocase ON Songs(Path COLLATE NOCASE)");
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_Songs_Title_nocase ON Songs(Title COLLATE NOCASE)");
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_Songs_Album_nonempty ON Songs(Album) WHERE Album IS NOT NULL AND TRIM(Album) != ''");
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_Songs_Genre_nonempty ON Songs(Genre) WHERE Genre IS NOT NULL AND TRIM(Genre) != ''");
@@ -347,6 +348,8 @@ public partial class DatabaseHelper
 									   Track INTEGER,
 									   InPlaySession INTEGER NOT NULL DEFAULT 0,
 									   PlayOrder INTEGER NOT NULL DEFAULT 0)");
+
+		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_ExternalSongs_Path_nocase ON ExternalSongs(Path COLLATE NOCASE)");
 
 		await _database.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS Artists (
 									   Id INTEGER PRIMARY KEY AUTOINCREMENT,
