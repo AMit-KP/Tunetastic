@@ -820,18 +820,25 @@ public partial class DatabaseHelper
 	/// Atomically revalidates per-path tag versions under each path's pending-write lock and upserts
 	/// only the songs and scan metadata whose tags were not modified concurrently since staging.
 	/// </summary>
-	public async Task UpsertSongsAndMetaIfVersionMatchesAsync(IReadOnlyList<(Song Song, FileScanMeta Meta, long ExpectedVersion)> items)
+	/// <returns>The paths skipped because their tag version changed after staging.</returns>
+	public async Task<List<string>> UpsertSongsAndMetaIfVersionMatchesAsync(IReadOnlyList<(Song Song, FileScanMeta Meta, long ExpectedVersion)> items)
 	{
 		if (items == null || items.Count == 0)
-			return;
+			return [];
 
 		bool anyUpserted = false;
+		var skippedPaths = new List<string>();
 
 		await RunWithPendingTagWriteLocksAsync(items.Select(i => i.Song.Path), async () =>
 		{
-			var validItems = items
-				.Where(i => GetPathTagVersion(i.Song.Path) == i.ExpectedVersion)
-				.ToList();
+			var validItems = new List<(Song Song, FileScanMeta Meta, long ExpectedVersion)>();
+			foreach (var item in items)
+			{
+				if (GetPathTagVersion(item.Song.Path) == item.ExpectedVersion)
+					validItems.Add(item);
+				else
+					skippedPaths.Add(item.Song.Path);
+			}
 
 			if (validItems.Count > 0)
 			{
@@ -853,6 +860,8 @@ public partial class DatabaseHelper
 			await PruneUnusedArtists();
 			await RebuildFts();
 		}
+
+		return skippedPaths;
 	}
 
 	/// <summary>

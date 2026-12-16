@@ -107,9 +107,10 @@ public static class AutoScanReconciler
 			.Where(p => tracked[p].FileSizeBytes != onDisk[p].FileSizeBytes || tracked[p].LastModifiedUtc != onDisk[p].LastModifiedUtc)
 			.ToList();
 
+		var deferredPaths = new List<string>();
 		try
 		{
-			await BatchProcessCreatedAndModified(matchResult.UnmatchedAppeared, modifiedPaths);
+			deferredPaths = await BatchProcessCreatedAndModified(matchResult.UnmatchedAppeared, modifiedPaths);
 		}
 		catch (Exception ex)
 		{
@@ -121,14 +122,33 @@ public static class AutoScanReconciler
 		// so the folder stat can be recounted exactly, including folders emptied by deletions.
 		await LibraryScanner.RefreshAutoScanResultMessage(LibraryScanner.CountFoldersFromPaths(onDisk.Keys));
 
-		int totalChanges = matchResult.Renames.Count + matchResult.UnmatchedDisappeared.Count + matchResult.UnmatchedAppeared.Count + modifiedPaths.Count;
+		int deferredCount = deferredPaths.Count;
+		int totalChanges = Math.Max(0, matchResult.Renames.Count + matchResult.UnmatchedDisappeared.Count + matchResult.UnmatchedAppeared.Count + modifiedPaths.Count - deferredCount);
+		int unresolvedChanges = failedChanges + deferredCount;
 
 		if (showNotification)
 		{
-			if (failedChanges > 0)
-				GlobalNotification.CompleteProgress(reconcileHandle, GrowlCardSeverity.Warning, $"{failedChanges} change(s) could not be applied. See the messages above.", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(8), key: "auto-scan-reconcile");
+			if (unresolvedChanges > 0)
+			{
+				string message = (failedChanges, deferredCount) switch
+				{
+					( > 0, > 0) => $"{failedChanges} change(s) could not be applied and {deferredCount} track(s) were deferred due to concurrent tag updates.",
+					( > 0, 0) => $"{failedChanges} change(s) could not be applied. See the messages above.",
+					_ => $"{deferredCount} track(s) were skipped due to concurrent tag updates and will sync on the next scan."
+				};
+				GlobalNotification.CompleteProgress(reconcileHandle, GrowlCardSeverity.Warning, message, subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(8), key: "auto-scan-reconcile");
+			}
 			else
+			{
 				GlobalNotification.CompleteProgress(reconcileHandle, GrowlCardSeverity.Success, "All libraries are in sync", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(4), key: "auto-scan-reconcile");
+			}
+		}
+		else if (deferredCount > 0)
+		{
+			string summary = totalChanges > 0
+				? $"Auto Sync updated {totalChanges} track(s); {deferredCount} track(s) deferred due to concurrent tag updates."
+				: $"{deferredCount} track(s) were deferred due to concurrent tag updates and will sync on the next scan.";
+			GlobalNotification.Warning(summary, subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(6), key: "auto-scan-summary");
 		}
 		else if (totalChanges > 0 && failedChanges == 0)
 		{
@@ -148,68 +168,76 @@ public static class AutoScanReconciler
 	/// <param name="createdPaths">Paths that appeared since the previous scan.</param>
 	/// <param name="modifiedPaths">Tracked paths whose size or last write time changed.</param>
 	/// <returns>A task that represents the asynchronous operation.</returns>
-	private static async Task BatchProcessCreatedAndModified(List<string> createdPaths, List<string> modifiedPaths)
+	private static async Task<List<string>> BatchProcessCreatedAndModified(List<string> createdPaths, List<string> modifiedPaths)
 	{
-		var allPaths = createdPaths.Concat(modifiedPaths).ToList();
-		if (allPaths.Count == 0)
-			return;
+		var remainingPaths = createdPaths.Concat(modifiedPaths).ToList();
+		if (remainingPaths.Count == 0)
+			return [];
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var ignoreTrackDuration = double.Parse(localSettings.Values[nameof(LocalSave.IgnoreTracksBelowDuration)]?.ToString() ?? "0");
 		var ignoreDuplicates = bool.Parse(localSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)]?.ToString() ?? "false");
 
-		var baselineVersions = allPaths
-			.Distinct(StringComparer.OrdinalIgnoreCase)
-			.ToDictionary(p => p, DatabaseHelper.Instance.GetPathTagVersion, StringComparer.OrdinalIgnoreCase);
-
-		var existingSongs = (await DatabaseHelper.Instance.LoadSongsFromDB())
-			.ToDictionary(s => s.Path, s => s, StringComparer.OrdinalIgnoreCase);
-
-		var staged = new ConcurrentBag<(Song Song, FileScanMeta Meta, long Version)>();
-		var pathsToDelete = new ConcurrentBag<string>();
-		var uniqueMetadata = new ConcurrentDictionary<(string Title, string Artist, string Album), byte>();
-
-		await Parallel.ForEachAsync(allPaths, async (filePath, ct) =>
+		const int maxAttempts = 2;
+		for (int attempt = 0; attempt < maxAttempts && remainingPaths.Count > 0; attempt++)
 		{
-			long versionBefore = baselineVersions[filePath];
-			var (song, succeeded) = await LibraryScanner.ExtractSongMetadata(filePath, ignoreTrackDuration);
-			if (!succeeded) return;
+			var baselineVersions = remainingPaths
+				.Distinct(StringComparer.OrdinalIgnoreCase)
+				.ToDictionary(p => p, DatabaseHelper.Instance.GetPathTagVersion, StringComparer.OrdinalIgnoreCase);
 
-			if (song.Duration <= ignoreTrackDuration)
+			var existingSongs = (await DatabaseHelper.Instance.LoadSongsFromDB())
+				.ToDictionary(s => s.Path, s => s, StringComparer.OrdinalIgnoreCase);
+
+			var staged = new ConcurrentBag<(Song Song, FileScanMeta Meta, long Version)>();
+			var pathsToDelete = new ConcurrentBag<string>();
+			var uniqueMetadata = new ConcurrentDictionary<(string Title, string Artist, string Album), byte>();
+
+			await Parallel.ForEachAsync(remainingPaths, async (filePath, ct) =>
 			{
-				if (existingSongs.ContainsKey(filePath))
-					pathsToDelete.Add(filePath);
-				return;
+				long versionBefore = baselineVersions[filePath];
+				var (song, succeeded) = await LibraryScanner.ExtractSongMetadata(filePath, ignoreTrackDuration);
+				if (!succeeded) return;
+
+				if (song.Duration <= ignoreTrackDuration)
+				{
+					if (existingSongs.ContainsKey(filePath))
+						pathsToDelete.Add(filePath);
+					return;
+				}
+
+				var existingSong = existingSongs.TryGetValue(filePath, out var libSong)
+					? libSong
+					: await DatabaseHelper.Instance.GetSongByPath(filePath);
+				if (existingSong != null)
+				{
+					await DatabaseHelper.Instance.PreservePendingTagsAsync(song, existingSong);
+					song.PlayCount = existingSong.PlayCount;
+					song.DateLastPlayed = existingSong.DateLastPlayed;
+				}
+
+				if (ignoreDuplicates)
+				{
+					bool dupInDb = await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: filePath);
+					bool dupInBatch = !uniqueMetadata.TryAdd((song.Title, song.Artists, song.Album), 0);
+					if (dupInDb || dupInBatch) return;
+				}
+
+				staged.Add((song, LibraryScanner.BuildFileScanMeta(filePath), versionBefore));
+			});
+
+			if (pathsToDelete.Count > 0)
+			{
+				var deleteList = pathsToDelete.ToList();
+				await DatabaseHelper.Instance.DeleteSongsFromDB(deleteList);
+				await DatabaseHelper.Instance.DeleteFileScanMeta(deleteList);
 			}
 
-			var existingSong = existingSongs.TryGetValue(filePath, out var libSong)
-				? libSong
-				: await DatabaseHelper.Instance.GetSongByPath(filePath);
-			if (existingSong != null)
-			{
-				await DatabaseHelper.Instance.PreservePendingTagsAsync(song, existingSong);
-				song.PlayCount = existingSong.PlayCount;
-				song.DateLastPlayed = existingSong.DateLastPlayed;
-			}
+			if (staged.IsEmpty)
+				return [];
 
-			if (ignoreDuplicates)
-			{
-				bool dupInDb = await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: filePath);
-				bool dupInBatch = !uniqueMetadata.TryAdd((song.Title, song.Artists, song.Album), 0);
-				if (dupInDb || dupInBatch) return;
-			}
-
-			staged.Add((song, LibraryScanner.BuildFileScanMeta(filePath), versionBefore));
-		});
-
-		if (pathsToDelete.Count > 0)
-		{
-			var deleteList = pathsToDelete.ToList();
-			await DatabaseHelper.Instance.DeleteSongsFromDB(deleteList);
-			await DatabaseHelper.Instance.DeleteFileScanMeta(deleteList);
+			remainingPaths = await DatabaseHelper.Instance.UpsertSongsAndMetaIfVersionMatchesAsync(staged.ToList());
 		}
 
-		if (!staged.IsEmpty)
-			await DatabaseHelper.Instance.UpsertSongsAndMetaIfVersionMatchesAsync(staged.ToList());
+		return remainingPaths;
 	}
 }
