@@ -1120,46 +1120,57 @@ public partial class DatabaseHelper
 		if (songList.Count == 0)
 			return;
 
-		await _database.RunInTransactionAsync(conn =>
+		await RunWithPendingTagWriteLocksAsync(songList.Select(s => s.Path), async () =>
 		{
-			if (forPlaySession)
+			await _database.RunInTransactionAsync(conn =>
 			{
-				conn.Execute("UPDATE ExternalSongs SET InPlaySession = 0");
-				conn.Execute("DELETE FROM ExternalSongs WHERE Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
-			}
+				if (forPlaySession)
+				{
+					conn.Execute("UPDATE ExternalSongs SET InPlaySession = 0");
+					conn.Execute("DELETE FROM ExternalSongs WHERE Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)");
+				}
 
-			int order = 0;
-			foreach (var song in songList)
-			{
-				int inSession = forPlaySession ? 1 : 0;
-				int playOrder = forPlaySession ? order++ : 0;
-				conn.Execute(@"INSERT INTO ExternalSongs
-							   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioSampleRate, AudioCodecDescription, FileSize, Lyrics, PlayerType, Track, InPlaySession, PlayOrder)
-							   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-							   ON CONFLICT(Path) DO UPDATE SET
-							   Title = excluded.Title,
-							   Artists = excluded.Artists,
-							   Album = excluded.Album,
-							   Genre = excluded.Genre,
-							   Year = excluded.Year,
-							   Cover = excluded.Cover,
-							   Duration = excluded.Duration,
-							   Extension = excluded.Extension,
-							   AudioBitrate = excluded.AudioBitrate,
-							   AudioChannels = excluded.AudioChannels,
-							   AudioSampleRate = excluded.AudioSampleRate,
-							   AudioCodecDescription = excluded.AudioCodecDescription,
-							   FileSize = excluded.FileSize,
-							   Lyrics = excluded.Lyrics,
-							   PlayerType = excluded.PlayerType,
-							   Track = excluded.Track,
-							   InPlaySession = CASE WHEN excluded.InPlaySession = 1 THEN 1 ELSE ExternalSongs.InPlaySession END,
-							   PlayOrder = CASE WHEN excluded.InPlaySession = 1 THEN excluded.PlayOrder ELSE ExternalSongs.PlayOrder END;",
-							   song.Path, song.Title, song.Artists, song.Album, song.Genre, song.Year,
-							   0, song.Cover, song.Duration, song.DateAdded, song.DateLastPlayed,
-							   song.Extension, song.AudioBitrate, song.AudioChannels, song.AudioSampleRate, song.AudioCodecDescription,
-							   song.FileSize, song.Lyrics, song.PlayerType, song.Track, inSession, playOrder);
-			}
+				int order = 0;
+				foreach (var song in songList)
+				{
+					var extPending = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites WHERE Path = ?", song.Path).FirstOrDefault();
+					if (extPending != null)
+					{
+						var existingExternal = conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path = ?", song.Path).FirstOrDefault();
+						if (existingExternal != null)
+							ApplyPendingTagFields(song, existingExternal, extPending);
+					}
+
+					int inSession = forPlaySession ? 1 : 0;
+					int playOrder = forPlaySession ? order++ : 0;
+					conn.Execute(@"INSERT INTO ExternalSongs
+								   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioSampleRate, AudioCodecDescription, FileSize, Lyrics, PlayerType, Track, InPlaySession, PlayOrder)
+								   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+								   ON CONFLICT(Path) DO UPDATE SET
+								   Title = excluded.Title,
+								   Artists = excluded.Artists,
+								   Album = excluded.Album,
+								   Genre = excluded.Genre,
+								   Year = excluded.Year,
+								   Cover = excluded.Cover,
+								   Duration = excluded.Duration,
+								   Extension = excluded.Extension,
+								   AudioBitrate = excluded.AudioBitrate,
+								   AudioChannels = excluded.AudioChannels,
+								   AudioSampleRate = excluded.AudioSampleRate,
+								   AudioCodecDescription = excluded.AudioCodecDescription,
+								   FileSize = excluded.FileSize,
+								   Lyrics = excluded.Lyrics,
+								   PlayerType = excluded.PlayerType,
+								   Track = excluded.Track,
+								   InPlaySession = CASE WHEN excluded.InPlaySession = 1 THEN 1 ELSE ExternalSongs.InPlaySession END,
+								   PlayOrder = CASE WHEN excluded.InPlaySession = 1 THEN excluded.PlayOrder ELSE ExternalSongs.PlayOrder END;",
+								   song.Path, song.Title, song.Artists, song.Album, song.Genre, song.Year,
+								   0, song.Cover, song.Duration, song.DateAdded, song.DateLastPlayed,
+								   song.Extension, song.AudioBitrate, song.AudioChannels, song.AudioSampleRate, song.AudioCodecDescription,
+								   song.FileSize, song.Lyrics, song.PlayerType, song.Track, inSession, playOrder);
+				}
+			});
 		});
 	}
 
