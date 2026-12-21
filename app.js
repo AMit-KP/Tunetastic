@@ -132,7 +132,7 @@
   let sessionAdminPassword = "";
 
   // Dynamic status cache from Cloudflare
-  let liveStatus = { locks: {}, approved: {}, merged: {}, proposals: {} };
+  let liveStatus = { locks: {}, approved: {}, merged: {}, proposals: {}, contributors: [] };
   let liveStatusByLang = {};
   let homeStatusByLang = {};
   let isHomeStatusSyncing = false;
@@ -1049,7 +1049,7 @@
 
   async function openWorkspace(langCode) {
     currentLang = langCode;
-    liveStatus = liveStatusByLang[langCode] || { locks: {}, approved: {}, merged: {}, proposals: {} };
+    liveStatus = liveStatusByLang[langCode] || { locks: {}, approved: {}, merged: {}, proposals: {}, contributors: [] };
     safeStorageSet('tunetastic_last_lang', langCode);
     currentPage = getInitialWorkspacePage(langCode);
     currentFilter = 'all';
@@ -1139,7 +1139,8 @@
           locks: data?.locks || {},
           approved: data?.approved || {},
           merged: data?.merged || {},
-          proposals: data?.proposals || {}
+          proposals: data?.proposals || {},
+          contributors: Array.isArray(data?.contributors) ? data.contributors : []
         };
         liveStatusByLang[targetLang] = statusData;
         if (targetLang === currentLang) {
@@ -1200,6 +1201,7 @@
       const prevApproved = JSON.stringify(liveStatus.approved || {});
       const prevMerged = JSON.stringify(liveStatus.merged || {});
       const prevProposals = JSON.stringify(liveStatus.proposals || {});
+      const prevContributors = JSON.stringify(liveStatus.contributors || []);
 
       await fetchLiveStatus();
 
@@ -1207,8 +1209,9 @@
       const newApproved = JSON.stringify(liveStatus.approved || {});
       const newMerged = JSON.stringify(liveStatus.merged || {});
       const newProposals = JSON.stringify(liveStatus.proposals || {});
+      const newContributors = JSON.stringify(liveStatus.contributors || []);
 
-      if (prevLocks !== newLocks || prevApproved !== newApproved || prevMerged !== newMerged || prevProposals !== newProposals) {
+      if (prevLocks !== newLocks || prevApproved !== newApproved || prevMerged !== newMerged || prevProposals !== newProposals || prevContributors !== newContributors) {
         const isEditing = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
         if ((currentFilter !== 'all' || (searchQuery && searchQuery.trim())) && !isEditing) {
           renderCards();
@@ -2145,6 +2148,70 @@
 
     renderDonutChart(catData, total, completed, pct, animate);
     renderAppReadinessHud();
+    renderWorkspaceContributors();
+  }
+
+  function renderWorkspaceContributors() {
+    const bar = document.getElementById('ws-contributors-bar');
+    const listEl = document.getElementById('ws-contributors-list');
+    const countEl = document.getElementById('ws-contributors-count');
+    if (!bar || !listEl) return;
+
+    const seen = new Set();
+    const names = [];
+    const addName = (raw) => {
+      const clean = String(raw || '').replace(/^@+/, '').trim();
+      if (!clean || clean.toLowerCase() === 'unknown') return;
+      const lower = clean.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        names.push(clean);
+      }
+    };
+
+    if (liveStatus && Array.isArray(liveStatus.contributors)) {
+      liveStatus.contributors.forEach(addName);
+    }
+
+    // Fallback: also include contributors from approved/merged maps in case Worker hasn't been redeployed yet
+    const scanMap = (map) => {
+      if (!map || typeof map !== 'object') return;
+      for (const obj of Object.values(map)) {
+        if (!obj || typeof obj !== 'object') continue;
+        if (Array.isArray(obj.contributors)) {
+          obj.contributors.forEach(addName);
+        }
+        if (obj.contributor) {
+          String(obj.contributor).split(',').forEach(addName);
+        }
+      }
+    };
+    if (liveStatus) {
+      scanMap(liveStatus.approved);
+      scanMap(liveStatus.merged);
+    }
+
+    if (names.length === 0) {
+      bar.style.display = 'none';
+      if (listEl.dataset.signature !== '') {
+        listEl.innerHTML = '';
+        listEl.dataset.signature = '';
+      }
+      if (countEl) countEl.textContent = '0';
+      return;
+    }
+
+    bar.style.display = '';
+    if (countEl) countEl.textContent = String(names.length);
+
+    const signature = names.join('\u0001');
+    if (listEl.dataset.signature === signature) return;
+    listEl.dataset.signature = signature;
+
+    listEl.innerHTML = names.map(name => {
+      const initial = name.charAt(0).toUpperCase() || '?';
+      return `<span class="ws-contributor-chip" title="${escapeHtml(name)}"><span class="ws-contributor-avatar">${escapeHtml(initial)}</span><span class="ws-contributor-name">${escapeHtml(name)}</span></span>`;
+    }).join('');
   }
 
   // -------------------------------------------------------------------------

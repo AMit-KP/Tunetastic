@@ -147,6 +147,81 @@ function getSessionId(request) {
   return sid.replace(/[^a-zA-Z0-9_\-]/g, "").slice(0, 64) || "anon";
 }
 
+function normalizeContributorName(raw) {
+  const clean = String(raw || "")
+    .replace(/^@+/, "")
+    .replace(/[@\r\n`|]/g, "")
+    .trim()
+    .slice(0, 40);
+  if (!clean || clean.toLowerCase() === "unknown") return "";
+  return clean;
+}
+
+function collectContributorsFromMap(map, targetSet, displayList) {
+  if (!map || typeof map !== "object") return;
+  for (const obj of Object.values(map)) {
+    if (!obj || typeof obj !== "object") continue;
+    const candidates = [];
+    if (Array.isArray(obj.contributors)) {
+      candidates.push(...obj.contributors);
+    }
+    if (obj.contributor) {
+      String(obj.contributor).split(",").forEach(part => candidates.push(part));
+    }
+    for (const c of candidates) {
+      const clean = normalizeContributorName(c);
+      if (!clean) continue;
+      const lower = clean.toLowerCase();
+      if (!targetSet.has(lower)) {
+        targetSet.add(lower);
+        displayList.push(clean);
+      }
+    }
+  }
+}
+
+async function getLanguageContributors(env, language) {
+  if (!language) return [];
+  const raw = await env.SUBMISSIONS.get(`contributors:${language}`);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(normalizeContributorName).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function recordLanguageContributors(env, language, names) {
+  if (!language || !Array.isArray(names) || names.length === 0) return;
+  const cleaned = names.map(normalizeContributorName).filter(Boolean);
+  if (cleaned.length === 0) return;
+
+  const kvKey = `contributors:${language}`;
+  const raw = await env.SUBMISSIONS.get(kvKey);
+  let existing = [];
+  try {
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) existing = parsed;
+    }
+  } catch {}
+
+  const seen = new Set(existing.map(n => String(n).toLowerCase()));
+  let changed = false;
+  for (const name of cleaned) {
+    const lower = name.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      existing.push(name);
+      changed = true;
+    }
+  }
+  if (changed) {
+    await env.SUBMISSIONS.put(kvKey, JSON.stringify(existing));
+  }
+}
+
 function setLockSession(currentLocks, k, sId, time) {
   if (!currentLocks[k] || typeof currentLocks[k] !== 'object') {
     currentLocks[k] = { sessions: {} };
@@ -562,7 +637,23 @@ export default {
         const mergedRaw = await env.SUBMISSIONS.get(`merged:${lang}`);
         const merged = mergedRaw ? JSON.parse(mergedRaw) : {};
 
-        return jsonResponse({ locks: activeLocks, approved, merged, proposals: proposalsSummary }, 200, corsHeaders);
+        // Persistent contributors list (includes submitted, dismissed, approved, and merged)
+        const contributorsList = [];
+        const contributorsSeen = new Set();
+        try {
+          const persisted = await getLanguageContributors(env, lang);
+          for (const name of persisted) {
+            const lower = name.toLowerCase();
+            if (!contributorsSeen.has(lower)) {
+              contributorsSeen.add(lower);
+              contributorsList.push(name);
+            }
+          }
+        } catch {}
+        collectContributorsFromMap(approved, contributorsSeen, contributorsList);
+        collectContributorsFromMap(merged, contributorsSeen, contributorsList);
+
+        return jsonResponse({ locks: activeLocks, approved, merged, proposals: proposalsSummary, contributors: contributorsList }, 200, corsHeaders);
       }
 
       // Lightweight, edge-cached homepage summary (approved + merged keys only, ZERO KV list() calls)
@@ -745,7 +836,7 @@ export default {
           });
         }
 
-        // Update proposals summary index
+        // Update proposals summary index & persist contributor credit
         if (accepted.length > 0) {
           try {
             const summaryKey = `proposals_summary:${language}`;
@@ -763,6 +854,9 @@ export default {
               }
             }
             await env.SUBMISSIONS.put(summaryKey, JSON.stringify(summary));
+          } catch {}
+          try {
+            await recordLanguageContributors(env, language, [sanitizedContributor]);
           } catch {}
         }
 
@@ -912,13 +1006,16 @@ export default {
 
         await env.SUBMISSIONS.put(proposalKey, JSON.stringify(proposals));
 
-        // Update proposals summary index
+        // Update proposals summary index & persist contributor credit
         try {
           const summaryKey = `proposals_summary:${language}`;
           const existingRaw = await env.SUBMISSIONS.get(summaryKey);
           const summary = existingRaw ? JSON.parse(existingRaw) : {};
           summary[key] = { count: proposals.length, isFull: proposals.length >= 10 };
           await env.SUBMISSIONS.put(summaryKey, JSON.stringify(summary));
+        } catch {}
+        try {
+          await recordLanguageContributors(env, language, [sanitizedContributor]);
         } catch {}
 
         return jsonResponse({ success: true, count: proposals.length }, 200, corsHeaders);
@@ -1100,6 +1197,11 @@ export default {
           }
         } catch {}
 
+        // Maintain persistent per-language contributor credits
+        try {
+          await recordLanguageContributors(env, language, finalContributorsList);
+        } catch {}
+
         // Delete proposals for this key since it is now approved
         await env.SUBMISSIONS.delete(`proposals:${language}:${key}`);
 
@@ -1128,8 +1230,20 @@ export default {
           return jsonResponse({ error: "Missing language or key" }, 400, corsHeaders);
         }
 
+        // Preserve contributor credits even when dismissing/rejecting proposals
+        const proposalKey = `proposals:${language}:${key}`;
+        try {
+          const existingPropsRaw = await env.SUBMISSIONS.get(proposalKey);
+          if (existingPropsRaw) {
+            const existingProps = JSON.parse(existingPropsRaw);
+            if (Array.isArray(existingProps)) {
+              await recordLanguageContributors(env, language, existingProps.map(p => p.contributor));
+            }
+          }
+        } catch {}
+
         // Delete proposals for this key
-        await env.SUBMISSIONS.delete(`proposals:${language}:${key}`);
+        await env.SUBMISSIONS.delete(proposalKey);
 
         // Clean up proposals summary index
         try {
@@ -1153,8 +1267,26 @@ export default {
         const { language } = await request.json();
         const prefix = language ? `proposals:${language}:` : "proposals:";
         const list = await env.SUBMISSIONS.list({ prefix });
+        const contribsByLang = new Map();
         for (const item of list.keys) {
+          try {
+            const parts = item.name.split(":");
+            const itemLang = parts[1];
+            const rawProps = await env.SUBMISSIONS.get(item.name);
+            if (itemLang && rawProps) {
+              const propsArr = JSON.parse(rawProps);
+              if (Array.isArray(propsArr)) {
+                if (!contribsByLang.has(itemLang)) contribsByLang.set(itemLang, []);
+                propsArr.forEach(p => contribsByLang.get(itemLang).push(p.contributor));
+              }
+            }
+          } catch {}
           await env.SUBMISSIONS.delete(item.name);
+        }
+        for (const [cLang, names] of contribsByLang.entries()) {
+          try {
+            await recordLanguageContributors(env, cLang, names);
+          } catch {}
         }
         if (language) {
           await env.SUBMISSIONS.delete(`proposals_summary:${language}`);
@@ -1245,6 +1377,14 @@ export default {
 
         if (Object.keys(approvedPerLang).length === 0) {
           return jsonResponse({ error: targetLang ? `No approved translations found for ${targetLang}.` : "No translations found in approved queue." }, 400, corsHeaders);
+        }
+
+        // Include persisted contributors (even those whose proposals were dismissed or superseded)
+        for (const lang of Object.keys(approvedPerLang)) {
+          try {
+            const persisted = await getLanguageContributors(env, lang);
+            persisted.forEach(name => contributorsSet.add(name));
+          } catch {}
         }
 
         // 1. Get HEAD commit of base branch
