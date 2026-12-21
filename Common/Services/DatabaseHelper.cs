@@ -168,9 +168,6 @@ public partial class DatabaseHelper
 	/// </description>
 	/// </item>
 	/// <item>
-	/// <description><c>ExternalPendingTagWrites</c> — Mirror of <c>PendingTagWrites</c> with <c>Path</c> referencing <c>ExternalSongs.Path ON DELETE CASCADE</c>.</description>
-	/// </item>
-	/// <item>
 	/// <description><c>SongFTS</c> (FTS5 virtual table, content='Songs', content_rowid='Id')
 	/// <list type="bullet">
 	/// <item><description><c>Title</c> — Indexed, mirrors Songs.Title.</description></item>
@@ -397,17 +394,7 @@ public partial class DatabaseHelper
 			await AddColumnIfMissing("PendingTagWrites", col, "INTEGER NOT NULL DEFAULT 0");
 		}
 
-		await _database.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS ExternalPendingTagWrites (
-									   Path TEXT PRIMARY KEY,
-									   Cover INTEGER NOT NULL DEFAULT 0,
-									   Title INTEGER NOT NULL DEFAULT 0,
-									   Artist INTEGER NOT NULL DEFAULT 0,
-									   Album INTEGER NOT NULL DEFAULT 0,
-									   Genre INTEGER NOT NULL DEFAULT 0,
-									   Year INTEGER NOT NULL DEFAULT 0,
-									   Lyrics INTEGER NOT NULL DEFAULT 0,
-									   Track INTEGER NOT NULL DEFAULT 0,
-									   FOREIGN KEY (Path) REFERENCES ExternalSongs(Path) ON DELETE CASCADE)");
+		await _database.ExecuteAsync("DROP TABLE IF EXISTS ExternalPendingTagWrites");
 
 		var pendingTableSql = await _database.ExecuteScalarAsync<string>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'PendingTagWrites'");
 		if (!string.IsNullOrEmpty(pendingTableSql) && !pendingTableSql.Contains("FOREIGN KEY", StringComparison.OrdinalIgnoreCase))
@@ -417,12 +404,6 @@ public partial class DatabaseHelper
 			{
 				await _database.RunInTransactionAsync(conn =>
 				{
-					conn.Execute(@"INSERT OR IGNORE INTO ExternalPendingTagWrites (Path, Cover, Title, Artist, Album, Genre, Year, Lyrics, Track)
-								   SELECT Path, Cover, Title, Artist, Album, Genre, Year, Lyrics, Track
-								   FROM PendingTagWrites
-								   WHERE Path NOT IN (SELECT Path FROM Songs)
-								   AND Path IN (SELECT Path FROM ExternalSongs)");
-
 					conn.Execute("DROP TABLE IF EXISTS PendingTagWrites_new");
 					conn.Execute(@"CREATE TABLE PendingTagWrites_new (
 								   Path TEXT PRIMARY KEY,
@@ -1035,7 +1016,6 @@ public partial class DatabaseHelper
 		song.Path = canonicalPath;
 
 		var libPending = conn.Query<PendingTagWriteRow>("SELECT * FROM PendingTagWrites WHERE Path = ?", canonicalPath).FirstOrDefault();
-		var extPending = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites WHERE Path = ?", canonicalPath).FirstOrDefault();
 
 		var historySource = existingSong ?? existingExternal;
 		if (historySource != null)
@@ -1049,8 +1029,6 @@ public partial class DatabaseHelper
 			}
 		}
 
-		if (existingExternal != null && extPending != null)
-			ApplyPendingTagFields(song, existingExternal, extPending);
 		if (existingSong != null && libPending != null)
 			ApplyPendingTagFields(song, existingSong, libPending);
 
@@ -1065,7 +1043,10 @@ public partial class DatabaseHelper
 		SyncSongArtistsForSong(conn, song);
 
 		if (existingExternal != null)
-			MigrateExternalPendingToSongsCore(conn, canonicalPath, extPending);
+		{
+			conn.Execute("DELETE FROM ExternalSongs WHERE Path = ? AND InPlaySession = 0", canonicalPath);
+			conn.Execute("UPDATE QueuedPlayingList SET IsExternal = 0 WHERE Path = ?", canonicalPath);
+		}
 
 		BumpPathTagVersion(canonicalPath);
 		return true;
@@ -1104,7 +1085,7 @@ public partial class DatabaseHelper
 		IReadOnlyDictionary<string, long>? expectedTagVersions = null,
 		IDictionary<string, FileScanMeta>? scanMetas = null)
 	{
-		var lockPaths = await _database.QueryAsync<PendingTagWriteRow>("SELECT Path FROM PendingTagWrites UNION SELECT Path FROM ExternalPendingTagWrites");
+		var lockPaths = await _database.QueryAsync<PendingTagWriteRow>("SELECT Path FROM PendingTagWrites");
 		var coversToEnsure = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
 		var trackedVersions = expectedTagVersions != null
@@ -1187,13 +1168,6 @@ public partial class DatabaseHelper
 							.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
 						: new Dictionary<string, Song>(StringComparer.Ordinal);
 
-					var extPendingByPath = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites")
-						.ToDictionary(p => p.Path, p => p, StringComparer.Ordinal);
-					var pendingExtSongsByPath = extPendingByPath.Count > 0
-						? conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path IN (SELECT Path FROM ExternalPendingTagWrites)")
-							.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
-						: new Dictionary<string, Song>(StringComparer.Ordinal);
-
 					// Read PlaylistSongs inside the same transaction immediately before DELETE FROM Songs
 					// so concurrent playlist edits/restores cannot be overwritten by a stale snapshot.
 					var existingPlaylistLinks = conn.Query<PlaylistSongSnapshotRow>(
@@ -1209,13 +1183,6 @@ public partial class DatabaseHelper
 						song.PlayCount = history?.PlayCount ?? 0;
 						song.DateLastPlayed = history?.DateLastPlayed;
 
-						if (pendingExtSongsByPath.TryGetValue(song.Path, out var extSong) &&
-							extPendingByPath.TryGetValue(song.Path, out var extPending))
-						{
-							ApplyPendingTagFields(song, extSong, extPending);
-							if (extPending.Cover > 0 && !string.IsNullOrEmpty(extSong.Cover))
-								coversToEnsure.Add(extSong.Cover);
-						}
 						if (pendingSongsByPath.TryGetValue(song.Path, out var pendingSong) &&
 							pendingByPath.TryGetValue(song.Path, out var libPending))
 						{
@@ -1237,22 +1204,6 @@ public partial class DatabaseHelper
 									 pending.Path, pending.Cover, pending.Title, pending.Artist, pending.Album,
 									 pending.Genre, pending.Year, pending.Lyrics, pending.Track);
 						BumpPathTagVersion(pending.Path);
-					}
-
-					foreach (var extPending in extPendingByPath.Values)
-					{
-						if (!restoredPaths.Contains(extPending.Path))
-						{
-							if (pendingExtSongsByPath.TryGetValue(extPending.Path, out var survivingExt) &&
-								!string.IsNullOrEmpty(survivingExt.Cover))
-							{
-								coversToEnsure.Add(survivingExt.Cover);
-							}
-							continue;
-						}
-
-						MigrateExternalPendingToSongsCore(conn, extPending.Path, extPending);
-						BumpPathTagVersion(extPending.Path);
 					}
 
 					foreach (var link in existingPlaylistLinks)
@@ -1434,9 +1385,9 @@ public partial class DatabaseHelper
 					conn.Execute("UPDATE ExternalSongs SET InPlaySession = 0");
 					string? activePath = _activeExternalPlaybackPath;
 					if (!string.IsNullOrEmpty(activePath))
-						conn.Execute("DELETE FROM ExternalSongs WHERE Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)", activePath);
+						conn.Execute("DELETE FROM ExternalSongs WHERE Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)", activePath);
 					else
-						conn.Execute("DELETE FROM ExternalSongs WHERE Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)");
+						conn.Execute("DELETE FROM ExternalSongs WHERE Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
 				}
 
 				int order = 0;
@@ -1457,11 +1408,6 @@ public partial class DatabaseHelper
 									   canonicalPath, inSession, playOrder);
 						continue;
 					}
-
-					var existingExternal = conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path = ?", song.Path).FirstOrDefault();
-					var extPending = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites WHERE Path = ?", song.Path).FirstOrDefault();
-					if (existingExternal != null && extPending != null)
-						ApplyPendingTagFields(song, existingExternal, extPending);
 
 					conn.Execute(@"INSERT INTO ExternalSongs
 								   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioSampleRate, AudioCodecDescription, FileSize, Lyrics, PlayerType, Track, InPlaySession, PlayOrder)
@@ -1566,13 +1512,13 @@ public partial class DatabaseHelper
 			if (!string.IsNullOrEmpty(activePath))
 			{
 				await _database.ExecuteAsync(
-					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)",
+					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)",
 					activePath);
 			}
 			else
 			{
 				await _database.ExecuteAsync(
-					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)");
+					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
 			}
 		}
 		catch
@@ -1593,41 +1539,18 @@ public partial class DatabaseHelper
 			{
 				var existingSong = conn.Query<Song>("SELECT * FROM Songs WHERE Path = ?", song.Path).FirstOrDefault();
 				var latestExternal = conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path = ?", song.Path).FirstOrDefault();
-				var extPending = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites WHERE Path = ?", song.Path).FirstOrDefault();
 
-				Song songToPromote;
-				if (existingSong != null)
-				{
-					songToPromote = existingSong;
-					if (latestExternal != null && extPending != null)
-						ApplyPendingTagFields(songToPromote, latestExternal, extPending);
-				}
-				else
-				{
-					songToPromote = latestExternal ?? song;
-				}
+				Song songToPromote = existingSong ?? latestExternal ?? song;
 
 				UpsertSongCore(conn, songToPromote);
 				SyncSongArtistsForSong(conn, songToPromote);
-				MigrateExternalPendingToSongsCore(conn, songToPromote.Path, extPending);
+				conn.Execute("DELETE FROM ExternalSongs WHERE Path = ? AND InPlaySession = 0", songToPromote.Path);
+				conn.Execute("UPDATE QueuedPlayingList SET IsExternal = 0 WHERE Path = ?", songToPromote.Path);
 				BumpPathTagVersion(songToPromote.Path);
 			});
 			await PruneUnusedArtists();
 			await RebuildFts();
 		});
-	}
-
-	private static void MigrateExternalPendingToSongsCore(SQLiteConnection conn, string path, PendingTagWriteRow? extPending)
-	{
-		if (extPending != null)
-		{
-			conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"),
-						 path, extPending.Cover, extPending.Title, extPending.Artist, extPending.Album,
-						 extPending.Genre, extPending.Year, extPending.Lyrics, extPending.Track);
-			conn.Execute("DELETE FROM ExternalPendingTagWrites WHERE Path = ?", path);
-		}
-		conn.Execute("DELETE FROM ExternalSongs WHERE Path = ? AND InPlaySession = 0", path);
-		conn.Execute("UPDATE QueuedPlayingList SET IsExternal = 0 WHERE Path = ?", path);
 	}
 
 	public async Task<Song?> GetSongByPath(string path)
@@ -1841,11 +1764,7 @@ public partial class DatabaseHelper
 		try
 		{
 			var rows = await _database.QueryAsync<PendingTagWriteRow>("SELECT * FROM PendingTagWrites WHERE Path = ?", path);
-			if (rows.Count > 0)
-				return rows[0];
-
-			var externalRows = await _database.QueryAsync<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites WHERE Path = ?", path);
-			return externalRows.Count > 0 ? externalRows[0] : null;
+			return rows.Count > 0 ? rows[0] : null;
 		}
 		catch (Exception)
 		{
@@ -2027,15 +1946,6 @@ public partial class DatabaseHelper
 			await _database.ExecuteAsync(BuildPendingTagWriteUpsertSql("PendingTagWrites"),
 										   path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
 			BumpPathTagVersion(path);
-			return;
-		}
-
-		int inExternal = await _database.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM ExternalSongs WHERE Path = ?", path);
-		if (inExternal > 0)
-		{
-			await _database.ExecuteAsync(BuildPendingTagWriteUpsertSql("ExternalPendingTagWrites"),
-										   path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
-			BumpPathTagVersion(path);
 		}
 	}
 
@@ -2070,16 +1980,13 @@ public partial class DatabaseHelper
 		var setList = string.Join(", ", setClauses);
 		await _database.RunInTransactionAsync(conn =>
 		{
-			foreach (var tableName in new[] { "PendingTagWrites", "ExternalPendingTagWrites" })
+			int updated = conn.Execute($"UPDATE PendingTagWrites SET {setList} WHERE Path = ?", path);
+			if (updated > 0)
 			{
-				int updated = conn.Execute($"UPDATE {tableName} SET {setList} WHERE Path = ?", path);
-				if (updated > 0)
-				{
-					conn.Execute($@"DELETE FROM {tableName}
-									WHERE Path = ?
-									AND Cover = 0 AND Title = 0 AND Artist = 0 AND Album = 0
-									AND Genre = 0 AND Year = 0 AND Lyrics = 0 AND Track = 0", path);
-				}
+				conn.Execute(@"DELETE FROM PendingTagWrites
+							   WHERE Path = ?
+							   AND Cover = 0 AND Title = 0 AND Artist = 0 AND Album = 0
+							   AND Genre = 0 AND Year = 0 AND Lyrics = 0 AND Track = 0", path);
 			}
 		});
 		BumpPathTagVersion(path);
@@ -2108,15 +2015,14 @@ public partial class DatabaseHelper
 	public async Task<bool> UpdateSongLyrics(string path, string? lyrics)
 	{
 		int updated = await _database.ExecuteAsync("UPDATE Songs SET Lyrics = ? WHERE Path = ?", lyrics, path);
-		updated += await _database.ExecuteAsync("UPDATE ExternalSongs SET Lyrics = ? WHERE Path = ?", lyrics, path);
-		BumpPathTagVersion(path);
+		if (updated > 0)
+			BumpPathTagVersion(path);
 		return updated > 0;
 	}
 
 	/// <summary>
-	/// Atomically updates <c>Lyrics</c> on whichever table currently owns <paramref name="path"/>
-	/// (<c>Songs</c> or <c>ExternalSongs</c>) and queues its pending lyrics write flag in the same
-	/// SQLite transaction so external promotion cannot separate the replacement value from its queue flag.
+	/// Atomically updates <c>Lyrics</c> in <c>Songs</c> and queues its pending lyrics write flag in the same
+	/// SQLite transaction. Returns <see langword="false"/> for external or missing tracks.
 	/// </summary>
 	public async Task<bool> UpdateSongLyricsAndQueuePendingAsync(string path, string? lyrics)
 	{
@@ -2126,11 +2032,6 @@ public partial class DatabaseHelper
 			if (conn.Execute("UPDATE Songs SET Lyrics = ? WHERE Path = ?", lyrics, path) > 0)
 			{
 				conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"), path, 0, 0, 0, 0, 0, 0, 1, 0);
-				updated = true;
-			}
-			else if (conn.Execute("UPDATE ExternalSongs SET Lyrics = ? WHERE Path = ?", lyrics, path) > 0)
-			{
-				conn.Execute(BuildPendingTagWriteUpsertSql("ExternalPendingTagWrites"), path, 0, 0, 0, 0, 0, 0, 1, 0);
 				updated = true;
 			}
 		});
@@ -2146,8 +2047,8 @@ public partial class DatabaseHelper
 	/// (such as <c>PlayCount</c>, <c>DateLastPlayed</c>, <c>FileSize</c>, and <c>DateAdded</c> when deferred).
 	/// </summary>
 	/// <returns>
-	/// <see langword="true"/> when an owning <c>Songs</c> or <c>ExternalSongs</c> row was updated (and any
-	/// requested pending flags were queued); <see langword="false"/> when no owning row exists or nothing changed.
+	/// <see langword="true"/> when an owning <c>Songs</c> row was updated (and any requested pending flags
+	/// were queued); <see langword="false"/> when no library row exists or nothing changed.
 	/// </returns>
 	public async Task<bool> UpdateSongEditedTags(
 		string path,
@@ -2184,7 +2085,6 @@ public partial class DatabaseHelper
 
 		var setClause = string.Join(", ", setClauses);
 		var songsSql = $"UPDATE Songs SET {setClause} WHERE Path = ?";
-		var externalSql = $"UPDATE ExternalSongs SET {setClause} WHERE Path = ?";
 		args.Add(path);
 		var paramArray = args.ToArray();
 
@@ -2204,19 +2104,6 @@ public partial class DatabaseHelper
 					conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"),
 								 path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
 				persisted = true;
-			}
-			else
-			{
-				int extUpdated = setClauses.Count > 0
-					? conn.Execute(externalSql, paramArray)
-					: conn.ExecuteScalar<int>("SELECT COUNT(*) FROM ExternalSongs WHERE Path = ?", path);
-				if (extUpdated > 0)
-				{
-					if (hasAnyPending)
-						conn.Execute(BuildPendingTagWriteUpsertSql("ExternalPendingTagWrites"),
-									 path, pendingCover, pendingTitle, pendingArtist, pendingAlbum, pendingGenre, pendingYear, pendingLyrics, pendingTrack);
-					persisted = true;
-				}
 			}
 		});
 
@@ -2244,9 +2131,8 @@ public partial class DatabaseHelper
 	public async Task UpdateSongFileInfo(string path, string fileSize, DateTime dateAdded)
 	{
 		int updated = await _database.ExecuteAsync("UPDATE Songs SET FileSize = ?, DateAdded = ? WHERE Path = ?", fileSize, dateAdded, path);
-		if (updated == 0)
-			await _database.ExecuteAsync("UPDATE ExternalSongs SET FileSize = ?, DateAdded = ? WHERE Path = ?", fileSize, dateAdded, path);
-		BumpPathTagVersion(path);
+		if (updated > 0)
+			BumpPathTagVersion(path);
 	}
 
 	/// <summary>
@@ -2258,10 +2144,7 @@ public partial class DatabaseHelper
 	public async Task<int> PendingTagWritesExist(string path, string attribute)
 	{
 		return await _database.ExecuteScalarAsync<int>(
-			$@"SELECT COALESCE(
-				(SELECT {attribute} FROM PendingTagWrites WHERE Path = ?),
-				(SELECT {attribute} FROM ExternalPendingTagWrites WHERE Path = ?),
-				0)", path, path);
+			$"SELECT COALESCE((SELECT {attribute} FROM PendingTagWrites WHERE Path = ?), 0)", path);
 	}
 
 	/// <summary>
@@ -2272,11 +2155,7 @@ public partial class DatabaseHelper
 	{
 		try
 		{
-			var rows = await _database.QueryAsync<PendingTagWriteRow>(@"SELECT Path FROM (
-																		   SELECT Path, 0 AS IsExternal, rowid AS Ord FROM PendingTagWrites
-																		   UNION ALL
-																		   SELECT Path, 1 AS IsExternal, rowid AS Ord FROM ExternalPendingTagWrites
-																	   ) ORDER BY IsExternal ASC, Ord ASC");
+			var rows = await _database.QueryAsync<PendingTagWriteRow>("SELECT Path FROM PendingTagWrites ORDER BY rowid ASC");
 			return rows.Select(r => r.Path).ToList();
 		}
 		catch (Exception)
@@ -2291,11 +2170,7 @@ public partial class DatabaseHelper
 	/// <param name="path">The file path of the song to remove from pending writes.</param>
 	public async Task DeletePendingTagWrite(string path)
 	{
-		await _database.RunInTransactionAsync(conn =>
-		{
-			conn.Execute("DELETE FROM PendingTagWrites WHERE Path = ?", path);
-			conn.Execute("DELETE FROM ExternalPendingTagWrites WHERE Path = ?", path);
-		});
+		await _database.ExecuteAsync("DELETE FROM PendingTagWrites WHERE Path = ?", path);
 		BumpPathTagVersion(path);
 	}
 

@@ -1202,10 +1202,140 @@ public sealed partial class MainPage : Page
 		return table;
 	}
 
+	private const string ExternalEditDisabledTooltipText = "Tag editing is disabled for external tracks. Add this track to a library or playlist to edit it.";
+	private bool _songInfoIsExternal;
+	private ToolTip? _songInfoEditDisabledToolTip;
+	private FrameworkElement? _songInfoCommandSpace;
+	private Button? _songInfoPrimaryButton;
+
+	private static Button? FindDialogPrimaryButton(ContentDialog dialog)
+	{
+		static Button? SearchRoot(DependencyObject root)
+		{
+			if (DevWinUI.DependencyObjectExtensions.FindDescendant(root, "PrimaryButton") is Button byName)
+				return byName;
+
+			foreach (var item in DevWinUI.DependencyObjectExtensions.FindDescendants(root))
+			{
+				if (item is Button btn &&
+					Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(btn) == "PrimaryButton")
+				{
+					return btn;
+				}
+			}
+			return null;
+		}
+
+		if (SearchRoot(dialog) is Button direct)
+			return direct;
+
+		if (dialog.XamlRoot != null)
+		{
+			foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(dialog.XamlRoot))
+			{
+				if (popup.Child != null && SearchRoot(popup.Child) is Button popupBtn)
+					return popupBtn;
+			}
+		}
+
+		return null;
+	}
+
+	private void OnSongInfoOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
+	{
+		var primaryButton = FindDialogPrimaryButton(SongInfo);
+		if (primaryButton == null)
+		{
+			DispatcherQueue.TryEnqueue(() => ApplySongInfoPrimaryButtonState(FindDialogPrimaryButton(SongInfo)));
+			return;
+		}
+
+		ApplySongInfoPrimaryButtonState(primaryButton);
+	}
+
+	private void ApplySongInfoPrimaryButtonState(Button? primaryButton)
+	{
+		if (primaryButton == null)
+			return;
+
+		_songInfoPrimaryButton = primaryButton;
+		string? disabledTooltip = _songInfoIsExternal ? ExternalEditDisabledTooltipText : null;
+		ToolTipService.SetToolTip(primaryButton, disabledTooltip);
+		Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(primaryButton, disabledTooltip ?? string.Empty);
+
+		if (primaryButton.Parent is FrameworkElement commandSpace)
+		{
+			if (!ReferenceEquals(_songInfoCommandSpace, commandSpace))
+			{
+				if (_songInfoCommandSpace != null)
+				{
+					_songInfoCommandSpace.PointerMoved -= OnSongInfoCommandSpacePointerMoved;
+					_songInfoCommandSpace.PointerExited -= OnSongInfoCommandSpacePointerExited;
+				}
+				_songInfoCommandSpace = commandSpace;
+				_songInfoCommandSpace.PointerMoved += OnSongInfoCommandSpacePointerMoved;
+				_songInfoCommandSpace.PointerExited += OnSongInfoCommandSpacePointerExited;
+			}
+		}
+	}
+
+	private void OnSongInfoClosing(ContentDialog sender, ContentDialogClosingEventArgs args)
+	{
+		if (_songInfoEditDisabledToolTip != null)
+			_songInfoEditDisabledToolTip.IsOpen = false;
+	}
+
+	private void OnSongInfoCommandSpacePointerMoved(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+	{
+		if (!_songInfoIsExternal || _songInfoCommandSpace == null || _songInfoPrimaryButton == null)
+		{
+			if (_songInfoEditDisabledToolTip != null)
+				_songInfoEditDisabledToolTip.IsOpen = false;
+			return;
+		}
+
+		var point = e.GetCurrentPoint(_songInfoCommandSpace).Position;
+		var bounds = _songInfoPrimaryButton.TransformToVisual(_songInfoCommandSpace)
+			.TransformBounds(new Windows.Foundation.Rect(0, 0, _songInfoPrimaryButton.ActualWidth, _songInfoPrimaryButton.ActualHeight));
+
+		bool isOverPrimary = point.X >= bounds.Left && point.X <= bounds.Right &&
+							 point.Y >= bounds.Top && point.Y <= bounds.Bottom;
+
+		if (isOverPrimary)
+		{
+			_songInfoEditDisabledToolTip ??= new ToolTip
+			{
+				Content = ExternalEditDisabledTooltipText,
+				Placement = Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top
+			};
+			_songInfoEditDisabledToolTip.PlacementTarget = _songInfoPrimaryButton;
+			_songInfoEditDisabledToolTip.IsOpen = true;
+		}
+		else if (_songInfoEditDisabledToolTip != null)
+		{
+			_songInfoEditDisabledToolTip.IsOpen = false;
+		}
+	}
+
+	private void OnSongInfoCommandSpacePointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+	{
+		if (_songInfoEditDisabledToolTip != null)
+			_songInfoEditDisabledToolTip.IsOpen = false;
+	}
+
 	public async void ShowSongInfo(Song? songData)
 	{
 		if (songData != null)
 		{
+			bool isExternal = await DatabaseHelper.Instance.IsExternalSongAsync(songData.Path);
+			_songInfoIsExternal = isExternal;
+			SongInfo.PrimaryButtonText = "Edit Details";
+			SongInfo.IsPrimaryButtonEnabled = !isExternal;
+			SongInfo.Opened -= OnSongInfoOpened;
+			SongInfo.Opened += OnSongInfoOpened;
+			SongInfo.Closing -= OnSongInfoClosing;
+			SongInfo.Closing += OnSongInfoClosing;
+
 			SongTitle.Text = songData.Title;
 			SongArtists.Text = songData.Artists;
 			SongAlbum.Text = songData.Album;
@@ -1269,7 +1399,7 @@ public sealed partial class MainPage : Page
 			else
 				SongLastPlayed.Text = "Never";
 
-			ClearButton.Visibility = (SongPlayCount.Text != "0" && SongLastPlayed.Text != "Never")
+			ClearButton.Visibility = (!isExternal && SongPlayCount.Text != "0" && SongLastPlayed.Text != "Never")
 				? Visibility.Visible
 				: Visibility.Collapsed;
 
@@ -1279,6 +1409,9 @@ public sealed partial class MainPage : Page
 
 			if (result == ContentDialogResult.Primary)
 			{
+				if (isExternal)
+					return;
+
 				_songData = songData;
 				_frontCoverArtPath = null;
 

@@ -186,8 +186,9 @@ public sealed partial class MainPlayerPage : Page
 						MusicInfoButton.Visibility = Visibility.Visible;
 						AddToPlaylistButton.Visibility = Visibility.Visible;
 						_ = PopulateAddToPlaylistMenu();
+						bool isExternal = await DatabaseHelper.Instance.IsExternalSongAsync(songPath);
 						ShowLyricsButton.Visibility = string.IsNullOrEmpty(track?.Lyrics) ? Visibility.Collapsed : Visibility.Visible;
-						LyricMenuOptions(embeddedLyrics: true);
+						LyricMenuOptions(embeddedLyrics: true, canEditLyrics: !isExternal);
 						lyricsText = track?.Lyrics;
 
 						if (!LrcParser.IsSyncedLyrics(lyricsText))
@@ -198,7 +199,7 @@ public sealed partial class MainPlayerPage : Page
 								_externalLrcPath = Path.ChangeExtension(songPath, ".lrc");
 								lyricsText = externalContent;
 								ShowLyricsButton.Visibility = Visibility.Visible;
-								LyricMenuOptions(embeddedLyrics: false);
+								LyricMenuOptions(embeddedLyrics: false, canEditLyrics: !isExternal);
 								GlobalNotification.Info("Discovered external .lrc file:\n" + _externalLrcPath);
 							}
 							else
@@ -543,6 +544,7 @@ public sealed partial class MainPlayerPage : Page
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, track.Path);
 			if (isExternal)
 			{
+				LyricMenuOptions(embeddedLyrics: string.IsNullOrEmpty(_externalLrcPath), canEditLyrics: true);
 				var folderPath = Path.GetDirectoryName(track.Path);
 				MainPage.ShowExternalPlaylistAddedWarning(
 					$"\"{track.Title}\" was added to \"{playlist}\" and library views, but lives outside your configured libraries and will be removed on the next full scan unless its folder is added.",
@@ -993,6 +995,12 @@ public sealed partial class MainPlayerPage : Page
 		var songPath = _musicPlayer.CurrentSong;
 		if (!string.IsNullOrEmpty(songPath))
 		{
+			if (await DatabaseHelper.Instance.IsExternalSongAsync(songPath))
+			{
+				GlobalNotification.Info("Tag and lyrics editing is disabled for external tracks. Add this track to a library or playlist to edit it.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(5), key: "lyrics-action");
+				return;
+			}
+
 			var track = await DatabaseHelper.Instance.GetSongByPath(songPath);
 
 			if (File.Exists(track?.Path))
@@ -1066,18 +1074,19 @@ public sealed partial class MainPlayerPage : Page
 			GlobalNotification.Error("Could not find external .lrc file.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(12), key: "lyrics-action");
 	}
 
-	private void LyricMenuOptions(bool embeddedLyrics)
+	private void LyricMenuOptions(bool embeddedLyrics, bool canEditLyrics = true)
 	{
+		bool showEditOptions = embeddedLyrics && canEditLyrics;
 		CopyLyricsButton.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		Separator1.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		EditLyricsButton.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		Separator2.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		SyncLyricsButton.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
+		Separator1.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
+		EditLyricsButton.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
+		Separator2.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
+		SyncLyricsButton.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
 		//TODO
 		//Separator3.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
 		//SearchLyricsButton.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		Separator4.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		ClearLyricsButton.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
+		Separator4.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
+		ClearLyricsButton.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
 
 		OpenLyricsButton.Visibility = embeddedLyrics ? Visibility.Collapsed : Visibility.Visible;
 	}
@@ -1147,10 +1156,16 @@ public sealed partial class MainPlayerPage : Page
 
 	private async Task SaveNewLyricsToDBAndFile(string? newlyricsText, string subTitle = "Lyrics", string pendingMessage = "File is in use. Tag changes will be applied on track change or app exit.")
 	{
-		lyricsText = newlyricsText;
-
 		var songPath = _musicPlayer.CurrentSong;
 		if (string.IsNullOrEmpty(songPath)) return;
+
+		if (await DatabaseHelper.Instance.IsExternalSongAsync(songPath))
+		{
+			GlobalNotification.Info("Tag and lyrics editing is disabled for external tracks. Add this track to a library or playlist to edit it.", subTitle: subTitle, duration: TimeSpan.FromSeconds(5), key: "lyrics-action");
+			return;
+		}
+
+		lyricsText = newlyricsText;
 
 		await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songPath, async () =>
 		{
