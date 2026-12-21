@@ -600,6 +600,12 @@ public class MusicPlayer
 
 			var previousConfirmedSong = _lastConfirmedSong;
 			_lastConfirmedSong = capturedSong;
+			DatabaseHelper.Instance.SetActiveExternalPlaybackPath(capturedSong);
+			if (!string.IsNullOrEmpty(previousConfirmedSong) &&
+				!string.Equals(previousConfirmedSong, capturedSong, StringComparison.OrdinalIgnoreCase))
+			{
+				_ = DatabaseHelper.Instance.ClearExternalSongsAsync(includePlaySession: false);
+			}
 
 			localSettings.Values[nameof(LocalSave.LastPlayedTrack)] = CurrentSong;
 
@@ -825,9 +831,16 @@ public class MusicPlayer
 			if (queuedList?.Count > 0)
 			{
 				var queuedPath = queuedList[0].Path;
+				// Protect the queued track's ExternalSongs row while it is dequeued, loaded, and playing.
+				DatabaseHelper.Instance.SetActiveExternalPlaybackPath(queuedPath);
 				// Take the song off the queue before trying it, so a song that fails isn't picked again.
 				await DatabaseHelper.Instance.ClearFromQueue(queuedPath);
 				bool loaded = await TryLoadSong(queuedPath, play, fadeType);
+				if (!loaded)
+				{
+					DatabaseHelper.Instance.SetActiveExternalPlaybackPath(CurrentSong);
+					await DatabaseHelper.Instance.ClearExternalSongsAsync(includePlaySession: false);
+				}
 				if (!SongQueue) GlobalNotification.Success("Queue started.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
 				SongQueue = true;
 				return new AdvanceResult(loaded, queuedPath);

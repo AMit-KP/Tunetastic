@@ -1,4 +1,5 @@
-﻿using System.IO.Pipes;
+﻿using System.Collections.Concurrent;
+using System.IO.Pipes;
 using Tunetastic.Common.Services.SettingsBackup;
 using WinUIEx;
 
@@ -49,7 +50,14 @@ public partial class App : Application
 	/// <summary>
 	/// Gets or sets a pending external activation (from File Explorer context menu) on cold start.
 	/// </summary>
-	public static (string Action, string[] Paths)? PendingExternalActivation { get; set; }
+	private static readonly ConcurrentQueue<(string Action, string[] Paths)> _pendingExternalActivations = new();
+	private static int _instanceListenerStarted;
+
+	public static void EnqueueExternalActivation(string action, string[] paths)
+		=> _pendingExternalActivations.Enqueue((action, paths));
+
+	public static bool TryDequeueExternalActivation(out (string Action, string[] Paths) activation)
+		=> _pendingExternalActivations.TryDequeue(out activation);
 
 	/// <summary>
 	/// Gets or sets selected paths when launched solely to show the cursor playlist picker.
@@ -186,17 +194,18 @@ public partial class App : Application
 			RainbowFrame.StartRainbowFrame();
 			RainbowFrame.UpdateEffectSpeed(51 - int.Parse(localSettings.Values[nameof(LocalSave.RainbowFrameSpeed)]?.ToString() ?? "31"));
 		}
-
-		StartInstanceListener();
 	}
 
 	/// <summary>
 	/// Initiates a listener for external instances of the application communicating through
-	/// a named pipe. This ensures that only one instance of the application remains active,
-	/// and restores the main window if another instance attempts to launch.
+	/// a named pipe. Started before lengthy initialization so incoming activations are buffered
+	/// until <see cref="Views.MainPage"/> is ready.
 	/// </summary>
-	private static void StartInstanceListener()
+	internal static void StartInstanceListener()
 	{
+		if (Interlocked.CompareExchange(ref _instanceListenerStarted, 1, 0) != 0)
+			return;
+
 		_ = Task.Run(async () =>
 		{
 			while (true)
@@ -209,7 +218,7 @@ public partial class App : Application
 					using var reader = new StreamReader(server);
 					var message = await reader.ReadLineAsync().ConfigureAwait(false);
 
-					if (!string.IsNullOrWhiteSpace(message) && MainWindow is not null)
+					if (!string.IsNullOrWhiteSpace(message))
 					{
 						if (string.Equals(message, PlaylistPickerPopup.RefreshPlaylistsAction, StringComparison.Ordinal) ||
 							message.StartsWith($"{PlaylistPickerPopup.RefreshPlaylistsAction}|", StringComparison.Ordinal))
@@ -218,7 +227,7 @@ public partial class App : Application
 								? message[(PlaylistPickerPopup.RefreshPlaylistsAction.Length + 1)..]
 								: string.Empty;
 
-							MainWindow.DispatcherQueue.TryEnqueue(() =>
+							MainWindow?.DispatcherQueue.TryEnqueue(() =>
 							{
 								Views.MainPage._instance?.AddPlayLists();
 								if (PlaylistPickerPopup.TryDecodeRefreshPlaylistsPayload(payload, out var refresh) &&
@@ -236,15 +245,23 @@ public partial class App : Application
 						string action = parts.Length > 0 ? parts[0] : "PING";
 						string[] paths = parts.Length > 1 ? parts.Skip(1).ToArray() : [];
 
-						MainWindow.DispatcherQueue.TryEnqueue(() =>
+						var window = MainWindow;
+						if (window is null)
 						{
-							MainWindow.Restore();
+							if (action != "PING" && action != "OPEN")
+								EnqueueExternalActivation(action, paths);
+							continue;
+						}
+
+						window.DispatcherQueue.TryEnqueue(() =>
+						{
+							window.Restore();
 							if (action != "PING" && action != "OPEN")
 							{
 								if (Views.MainPage._instance is not null)
 									_ = Views.MainPage._instance.HandleExternalActivationAsync(action, paths);
 								else
-									PendingExternalActivation = (action, paths);
+									EnqueueExternalActivation(action, paths);
 							}
 						});
 					}

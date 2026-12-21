@@ -747,9 +747,8 @@ public sealed partial class MainPage : Page
 			ShowNewLibraryScanNotification(msg);
 		}
 
-		if (App.PendingExternalActivation is { } pending)
+		while (App.TryDequeueExternalActivation(out var pending))
 		{
-			App.PendingExternalActivation = null;
 			await HandleExternalActivationAsync(pending.Action, pending.Paths);
 		}
 	}
@@ -2605,10 +2604,18 @@ ShowEditSongInfo:
 			.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
 		var toImport = new List<Song>();
+		var librarySessionMarkers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		foreach (var path in filePaths)
 		{
 			if (existing.Contains(path))
+			{
+				if (forPlaySession)
+				{
+					librarySessionMarkers.Add(path);
+					toImport.Add(new Song { Path = path });
+				}
 				continue;
+			}
 
 			try
 			{
@@ -2622,7 +2629,7 @@ ShowEditSongInfo:
 		}
 
 		if (toImport.Count > 0)
-			await DatabaseHelper.Instance.UpsertExternalSongsAsync(toImport, forPlaySession);
+			await DatabaseHelper.Instance.UpsertExternalSongsAsync(toImport, forPlaySession, librarySessionMarkers);
 	}
 
 	public static async Task AddFoldersToLibraryAsync(string[] paths)

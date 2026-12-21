@@ -45,16 +45,21 @@ public static class Startup
 				? (paths.Length > 0 ? $"{action}|{string.Join('|', paths)}" : action)
 				: "PING";
 
-			try
+			// Retry briefly in case the first instance owns the mutex but is still opening the pipe server.
+			for (int attempt = 0; attempt < 15; attempt++)
 			{
-				using var client = new NamedPipeClientStream(".", "Tunetastic.InstancePing", PipeDirection.Out);
-				client.Connect(200);
-				using var writer = new StreamWriter(client) { AutoFlush = true };
-				writer.WriteLine(message);
-			}
-			catch
-			{
-				//ignore
+				try
+				{
+					using var client = new NamedPipeClientStream(".", "Tunetastic.InstancePing", PipeDirection.Out);
+					client.Connect(200);
+					using var writer = new StreamWriter(client) { AutoFlush = true };
+					writer.WriteLine(message);
+					break;
+				}
+				catch
+				{
+					Thread.Sleep(50);
+				}
 			}
 			return;
 		}
@@ -66,8 +71,9 @@ public static class Startup
 		}
 
 		if (TryParseContextMenuArgs(args, out string coldAction, out string[] coldPaths))
-			App.PendingExternalActivation = (coldAction, coldPaths);
+			App.EnqueueExternalActivation(coldAction, coldPaths);
 
+		App.StartInstanceListener();
 		Application.Start(p => new App());
 	}
 

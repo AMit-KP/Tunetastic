@@ -305,16 +305,26 @@ public partial class DatabaseHelper
 		if (!string.IsNullOrEmpty(queueTableSql) && queueTableSql.Contains("FOREIGN KEY", StringComparison.OrdinalIgnoreCase))
 		{
 			await _database.ExecuteAsync("PRAGMA foreign_keys = OFF");
-			await _database.ExecuteAsync(@"CREATE TABLE QueuedPlayingList_new (
-										   Id INTEGER PRIMARY KEY AUTOINCREMENT,
-										   Path TEXT NOT NULL,
-										   Position INTEGER,
-										   IsExternal INTEGER NOT NULL DEFAULT 0)");
-			await _database.ExecuteAsync(@"INSERT INTO QueuedPlayingList_new (Id, Path, Position, IsExternal)
-										   SELECT Id, Path, Position, 0 FROM QueuedPlayingList");
-			await _database.ExecuteAsync("DROP TABLE QueuedPlayingList");
-			await _database.ExecuteAsync("ALTER TABLE QueuedPlayingList_new RENAME TO QueuedPlayingList");
-			await _database.ExecuteAsync("PRAGMA foreign_keys = ON");
+			try
+			{
+				await _database.RunInTransactionAsync(conn =>
+				{
+					conn.Execute("DROP TABLE IF EXISTS QueuedPlayingList_new");
+					conn.Execute(@"CREATE TABLE QueuedPlayingList_new (
+								   Id INTEGER PRIMARY KEY AUTOINCREMENT,
+								   Path TEXT NOT NULL,
+								   Position INTEGER,
+								   IsExternal INTEGER NOT NULL DEFAULT 0)");
+					conn.Execute(@"INSERT INTO QueuedPlayingList_new (Id, Path, Position, IsExternal)
+								   SELECT Id, Path, Position, 0 FROM QueuedPlayingList");
+					conn.Execute("DROP TABLE QueuedPlayingList");
+					conn.Execute("ALTER TABLE QueuedPlayingList_new RENAME TO QueuedPlayingList");
+				});
+			}
+			finally
+			{
+				await _database.ExecuteAsync("PRAGMA foreign_keys = ON");
+			}
 		}
 		else
 		{
@@ -1395,36 +1405,64 @@ public partial class DatabaseHelper
 	/// <see cref="Song"/> object if found, or null if no match is found or an error occurs.
 	/// </returns>
 	/// <summary>
-	/// Persists unindexed external tracks into the <c>ExternalSongs</c> table so they can be
-	/// played, repeated, or queued across restarts without appearing in library views.
+	/// Persists unindexed external tracks (and minimal session-order markers for library tracks when
+	/// <paramref name="sessionMarkerOnlyPaths"/> is provided) into <c>ExternalSongs</c> so mixed and
+	/// all-library Explorer play sessions restore in exact order without duplicating library metadata.
 	/// </summary>
-	public async Task UpsertExternalSongsAsync(IEnumerable<Song> songs, bool forPlaySession)
+	public async Task UpsertExternalSongsAsync(
+		IEnumerable<Song> songs,
+		bool forPlaySession,
+		IReadOnlySet<string>? sessionMarkerOnlyPaths = null)
 	{
 		var songList = songs.Where(s => !string.IsNullOrEmpty(s.Path)).ToList();
 		if (songList.Count == 0)
 			return;
 
+		var toRefresh = sessionMarkerOnlyPaths is { Count: > 0 }
+			? songList.Where(s => !sessionMarkerOnlyPaths.Contains(s.Path)).ToList()
+			: songList;
+
 		await RunWithPendingTagWriteLocksAsync(songList.Select(s => s.Path), async () =>
 		{
-			await RefreshStaleSongSnapshotsAsync(songList);
+			if (toRefresh.Count > 0)
+				await RefreshStaleSongSnapshotsAsync(toRefresh);
+
 			await _database.RunInTransactionAsync(conn =>
 			{
 				if (forPlaySession)
 				{
 					conn.Execute("UPDATE ExternalSongs SET InPlaySession = 0");
-					conn.Execute("DELETE FROM ExternalSongs WHERE Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)");
+					string? activePath = _activeExternalPlaybackPath;
+					if (!string.IsNullOrEmpty(activePath))
+						conn.Execute("DELETE FROM ExternalSongs WHERE Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)", activePath);
+					else
+						conn.Execute("DELETE FROM ExternalSongs WHERE Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)");
 				}
 
 				int order = 0;
 				foreach (var song in songList)
 				{
+					int inSession = forPlaySession ? 1 : 0;
+					int playOrder = forPlaySession ? order++ : 0;
+
+					if (sessionMarkerOnlyPaths != null && sessionMarkerOnlyPaths.Contains(song.Path))
+					{
+						string canonicalPath = conn.ExecuteScalar<string?>(
+							"SELECT Path FROM Songs WHERE Path = ? COLLATE NOCASE LIMIT 1", song.Path) ?? song.Path;
+						conn.Execute(@"INSERT INTO ExternalSongs (Path, InPlaySession, PlayOrder)
+									   VALUES (?, ?, ?)
+									   ON CONFLICT(Path) DO UPDATE SET
+									   InPlaySession = CASE WHEN excluded.InPlaySession = 1 THEN 1 ELSE ExternalSongs.InPlaySession END,
+									   PlayOrder = CASE WHEN excluded.InPlaySession = 1 THEN excluded.PlayOrder ELSE ExternalSongs.PlayOrder END;",
+									   canonicalPath, inSession, playOrder);
+						continue;
+					}
+
 					var existingExternal = conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path = ?", song.Path).FirstOrDefault();
 					var extPending = conn.Query<PendingTagWriteRow>("SELECT * FROM ExternalPendingTagWrites WHERE Path = ?", song.Path).FirstOrDefault();
 					if (existingExternal != null && extPending != null)
 						ApplyPendingTagFields(song, existingExternal, extPending);
 
-					int inSession = forPlaySession ? 1 : 0;
-					int playOrder = forPlaySession ? order++ : 0;
 					conn.Execute(@"INSERT INTO ExternalSongs
 								   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioSampleRate, AudioCodecDescription, FileSize, Lyrics, PlayerType, Track, InPlaySession, PlayOrder)
 								   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1493,7 +1531,7 @@ public partial class DatabaseHelper
 			if (promoted.Count == 0)
 				return sessionRows;
 
-			var byPath = promoted.ToDictionary(s => s.Path, StringComparer.Ordinal);
+			var byPath = promoted.ToDictionary(s => s.Path, StringComparer.OrdinalIgnoreCase);
 			return sessionRows.Select(s => byPath.TryGetValue(s.Path, out var lib) ? lib : s).ToList();
 		}
 		catch
@@ -1506,13 +1544,36 @@ public partial class DatabaseHelper
 	/// Clears external play-session tracks when switching to a library/playlist or running a full scan,
 	/// preserving any external tracks still waiting in <c>QueuedPlayingList</c> until played once.
 	/// </summary>
+	private volatile string? _activeExternalPlaybackPath;
+
+	/// <summary>
+	/// Records the track currently loading or playing so <see cref="ClearExternalSongsAsync"/>
+	/// retains its <c>ExternalSongs</c> metadata row until playback moves to another track.
+	/// </summary>
+	public void SetActiveExternalPlaybackPath(string? path)
+	{
+		_activeExternalPlaybackPath = path;
+	}
+
 	public async Task ClearExternalSongsAsync(bool includePlaySession = true)
 	{
 		try
 		{
 			if (includePlaySession)
 				await _database.ExecuteAsync("UPDATE ExternalSongs SET InPlaySession = 0");
-			await _database.ExecuteAsync("DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)");
+
+			string? activePath = _activeExternalPlaybackPath;
+			if (!string.IsNullOrEmpty(activePath))
+			{
+				await _database.ExecuteAsync(
+					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)",
+					activePath);
+			}
+			else
+			{
+				await _database.ExecuteAsync(
+					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1) AND Path NOT IN (SELECT Path FROM ExternalPendingTagWrites)");
+			}
 		}
 		catch
 		{
