@@ -3903,4 +3903,117 @@ foreignObject:focus-within {
   margin-top: 5px;
 }
 
+/* Admin Bulk Selection Checkboxes & Toolbar */
+.admin-select-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.admin-select-check input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.admin-check-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  position: relative;
+}
+
+.admin-select-check:hover .admin-check-box {
+  border-color: var(--accent-cyan);
+  background: rgba(96, 205, 255, 0.1);
+}
+
+.admin-select-check input[type="checkbox"]:focus-visible + .admin-check-box {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.admin-select-check input[type="checkbox"]:checked + .admin-check-box {
+  background: var(--accent-cyan);
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 10px rgba(96, 205, 255, 0.35);
+}
+
+.admin-select-check input[type="checkbox"]:checked + .admin-check-box::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  border: solid #08101c;
+  border-width: 0 2.2px 2.2px 0;
+  transform: rotate(45deg) translate(-0.5px, -0.5px);
+}
+
+.admin-select-check input[type="checkbox"]:indeterminate + .admin-check-box {
+  background: rgba(96, 205, 255, 0.25);
+  border-color: var(--accent-cyan);
+}
+
+.admin-select-check input[type="checkbox"]:indeterminate + .admin-check-box::after {
+  content: "";
+  width: 9px;
+  height: 2px;
+  background: var(--accent-cyan);
+  border-radius: 1px;
+}
+
+.admin-select-check input[type="checkbox"]:disabled + .admin-check-box {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.admin-select-all-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.admin-bulk-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-bulk-count {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text-tertiary);
+  margin-right: 2px;
+}
+
+.admin-bulk-count.has-selection {
+  color: var(--accent-cyan);
+}
+
+.admin-bulk-bar button:disabled {
+  opacity: 0.42 !important;
+  cursor: not-allowed !important;
+  pointer-events: none;
+}
+
+.admin-pending-container .studio-card.is-selected {
+  border-color: rgba(96, 205, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(96, 205, 255, 0.2), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
 

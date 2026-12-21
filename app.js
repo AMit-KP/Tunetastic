@@ -3460,8 +3460,13 @@
         <div class="admin-lang-content">
           <!-- SUBGROUP: Pending Review Proposals -->
           <div class="admin-subgroup" style="${langPending.length === 0 ? 'display: none;' : ''}">
-            <div class="admin-subgroup-title" style="flex-wrap: wrap; gap: 8px;">
-              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div class="admin-subgroup-title" style="flex-wrap: wrap; gap: 10px;">
+              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <label class="admin-select-check admin-select-all-label" title="Select or deselect all visible submissions in ${escapeHtml(langMeta.name || lang)}">
+                  <input type="checkbox" class="admin-select-all-checkbox" data-lang="${escapeHtml(lang)}">
+                  <span class="admin-check-box"></span>
+                  <span>Select All</span>
+                </label>
                 <span>Pending Review (${langPending.length})</span>
                 ${overwriteCount > 0 ? `
                   <div class="admin-pending-filter-tabs" id="filter-tabs-${lang}">
@@ -3470,6 +3475,15 @@
                     <button class="admin-filter-pill pill-warn" data-filter="overwrites" data-lang="${lang}">Overwrites (${overwriteCount})</button>
                   </div>
                 ` : ''}
+              </div>
+              <div class="admin-bulk-bar" id="bulk-bar-${escapeHtml(lang)}">
+                <span class="admin-bulk-count" id="bulk-count-${escapeHtml(lang)}">0 selected</span>
+                <button type="button" class="btn btn-sm btn-glass admin-clear-btn admin-bulk-dismiss-btn" data-lang="${escapeHtml(lang)}" disabled>
+                  ${ICONS.trash} Dismiss Selected
+                </button>
+                <button type="button" class="btn btn-sm btn-primary-gradient admin-bulk-approve-btn" data-lang="${escapeHtml(lang)}" disabled>
+                  ${ICONS.check} Approve Selected
+                </button>
               </div>
             </div>
             <div class="admin-pending-container" id="pending-container-${lang}" style="display: flex; flex-direction: column; gap: 14px;"></div>
@@ -3494,6 +3508,161 @@
         langSyncBtn.onclick = () => triggerSyncPr(lang, langSyncBtn);
       }
 
+      // Wire bulk selection controls for this language
+      const pendingContainer = groupCard.querySelector(`#pending-container-${lang}`);
+      const pendingItemMap = new Map();
+      const selectAllCheckbox = groupCard.querySelector('.admin-select-all-checkbox');
+      const bulkCountEl = groupCard.querySelector('.admin-bulk-count');
+      const bulkDismissBtn = groupCard.querySelector('.admin-bulk-dismiss-btn');
+      const bulkApproveBtn = groupCard.querySelector('.admin-bulk-approve-btn');
+
+      const getCardApprovalPayload = (card, item) => {
+        const tweakInput = card.querySelector('.tweak-input');
+        const selectedText = tweakInput ? tweakInput.value : '';
+        const selectedItem = card.querySelector('.proposal-item.selected');
+        const selectedContributor = selectedItem ? selectedItem.getAttribute('data-author') : 'Unknown';
+
+        const allKeyContributors = new Set();
+        if (selectedContributor && selectedContributor !== 'Unknown') {
+          allKeyContributors.add(selectedContributor);
+        }
+        (item.proposals || []).forEach(p => {
+          const pAuthor = String(p.contributor || '').replace(/^@+/, '').trim();
+          if (pAuthor && pAuthor !== 'Unknown') {
+            allKeyContributors.add(pAuthor);
+          }
+        });
+
+        return {
+          language: item.language,
+          key: item.key,
+          selectedText,
+          contributor: selectedContributor,
+          contributors: Array.from(allKeyContributors)
+        };
+      };
+
+      const syncBulkSelectionState = () => {
+        if (!pendingContainer) return;
+        const allBoxes = Array.from(pendingContainer.querySelectorAll('.admin-card-checkbox'));
+        const visibleBoxes = allBoxes.filter(cb => {
+          const card = cb.closest('.studio-card');
+          return card && card.style.display !== 'none';
+        });
+        const checkedBoxes = allBoxes.filter(cb => cb.checked);
+        const visibleCheckedCount = visibleBoxes.filter(cb => cb.checked).length;
+
+        allBoxes.forEach(cb => {
+          const card = cb.closest('.studio-card');
+          if (card) card.classList.toggle('is-selected', cb.checked);
+        });
+
+        if (selectAllCheckbox) {
+          selectAllCheckbox.disabled = visibleBoxes.length === 0;
+          selectAllCheckbox.checked = visibleBoxes.length > 0 && visibleCheckedCount === visibleBoxes.length;
+          selectAllCheckbox.indeterminate = visibleCheckedCount > 0 && visibleCheckedCount < visibleBoxes.length;
+        }
+
+        const count = checkedBoxes.length;
+        if (bulkCountEl) {
+          bulkCountEl.textContent = `${count} selected`;
+          bulkCountEl.classList.toggle('has-selection', count > 0);
+        }
+        if (bulkDismissBtn) bulkDismissBtn.disabled = count === 0;
+        if (bulkApproveBtn) bulkApproveBtn.disabled = count === 0;
+      };
+
+      if (selectAllCheckbox && pendingContainer) {
+        selectAllCheckbox.onchange = () => {
+          const shouldCheck = selectAllCheckbox.checked;
+          pendingContainer.querySelectorAll('.studio-card').forEach(card => {
+            if (card.style.display !== 'none') {
+              const cb = card.querySelector('.admin-card-checkbox');
+              if (cb) cb.checked = shouldCheck;
+            }
+          });
+          syncBulkSelectionState();
+        };
+      }
+
+      const runBulkAction = async (mode) => {
+        if (!pendingContainer) return;
+        const checkedBoxes = Array.from(pendingContainer.querySelectorAll('.admin-card-checkbox:checked'));
+        if (checkedBoxes.length === 0) return;
+
+        const langLabel = langMeta.name || lang;
+        const confirmMsg = mode === 'dismiss'
+          ? `Are you sure you want to dismiss and clear all submissions for ${checkedBoxes.length} selected string(s) in ${langLabel}? This cannot be undone.`
+          : `Approve ${checkedBoxes.length} selected string(s) in ${langLabel} using their currently selected/edited translation?`;
+        if (!confirm(confirmMsg)) return;
+
+        const originalDismissHtml = bulkDismissBtn ? bulkDismissBtn.innerHTML : '';
+        const originalApproveHtml = bulkApproveBtn ? bulkApproveBtn.innerHTML : '';
+        if (bulkDismissBtn) bulkDismissBtn.disabled = true;
+        if (bulkApproveBtn) bulkApproveBtn.disabled = true;
+        if (selectAllCheckbox) selectAllCheckbox.disabled = true;
+        checkedBoxes.forEach(cb => { cb.disabled = true; });
+        pendingContainer.querySelectorAll('.admin-clear-btn, .admin-approve-btn').forEach(b => { b.disabled = true; });
+
+        let succeeded = 0;
+        const failedKeys = [];
+
+        try {
+          for (let i = 0; i < checkedBoxes.length; i++) {
+            const cb = checkedBoxes[i];
+            const card = cb.closest('.studio-card');
+            const item = card ? pendingItemMap.get(card.id) : null;
+            if (!card || !item) continue;
+
+            if (mode === 'dismiss' && bulkDismissBtn) {
+              bulkDismissBtn.textContent = `Dismissing ${i + 1}/${checkedBoxes.length}...`;
+            } else if (mode === 'approve' && bulkApproveBtn) {
+              bulkApproveBtn.textContent = `Approving ${i + 1}/${checkedBoxes.length}...`;
+            }
+
+            try {
+              const endpoint = mode === 'dismiss' ? `${WORKER_URL}/api/reject` : `${WORKER_URL}/api/approve`;
+              const body = mode === 'dismiss'
+                ? { language: item.language, key: item.key }
+                : getCardApprovalPayload(card, item);
+
+              const resp = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${sessionAdminPassword}`
+                },
+                body: JSON.stringify(body)
+              });
+              if (resp.ok) {
+                succeeded++;
+              } else {
+                failedKeys.push(item.key);
+              }
+            } catch {
+              failedKeys.push(item.key);
+            }
+          }
+
+          if (succeeded > 0) {
+            showToast(mode === 'dismiss'
+              ? `Dismissed ${succeeded} submission(s) in ${langLabel}!`
+              : `Approved ${succeeded} submission(s) in ${langLabel}!`);
+          }
+          if (failedKeys.length > 0) {
+            alert(`Failed to ${mode} ${failedKeys.length} string(s): ${failedKeys.join(', ')}`);
+          }
+          await loadAdminQueue();
+        } finally {
+          if (bulkDismissBtn) bulkDismissBtn.innerHTML = originalDismissHtml;
+          if (bulkApproveBtn) bulkApproveBtn.innerHTML = originalApproveHtml;
+          syncBulkSelectionState();
+        }
+      };
+
+      if (bulkDismissBtn) bulkDismissBtn.onclick = () => runBulkAction('dismiss');
+      if (bulkApproveBtn) bulkApproveBtn.onclick = () => runBulkAction('approve');
+
       // Wire pending filter buttons (All / New / Overwrites)
       const filterPills = groupCard.querySelectorAll(`.admin-filter-pill[data-lang="${lang}"]`);
       filterPills.forEach(pill => {
@@ -3512,16 +3681,17 @@
               c.style.display = isOvr ? '' : 'none';
             }
           });
+          syncBulkSelectionState();
         };
       });
 
       // Render Pending Cards for this language
-      const pendingContainer = groupCard.querySelector(`#pending-container-${lang}`);
       if (pendingContainer && langPending.length > 0) {
         langPending.forEach(item => {
           const card = document.createElement('div');
           card.className = 'studio-card';
           card.id = `admin-card-${item.language}-${item.key}`;
+          pendingItemMap.set(card.id, item);
 
           const proposals = item.proposals || [];
           const catItem = catMap.get(item.key);
@@ -3627,7 +3797,11 @@
 
           card.innerHTML = `
             <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
-              <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
+              <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <label class="admin-select-check" title="Select ${escapeHtml(item.key)} for bulk action">
+                  <input type="checkbox" class="admin-card-checkbox" data-lang="${escapeHtml(item.language)}" data-key="${escapeHtml(item.key)}">
+                  <span class="admin-check-box"></span>
+                </label>
                 <span class="card-key-pill">${escapeHtml(item.key)}</span>
                 ${overwritePillHtml}
               </div>
@@ -3677,6 +3851,11 @@
           `;
 
           pendingContainer.appendChild(card);
+
+          const cardCheckbox = card.querySelector('.admin-card-checkbox');
+          if (cardCheckbox) {
+            cardCheckbox.onchange = syncBulkSelectionState;
+          }
 
           const tweakInput = card.querySelector('.tweak-input');
           const diffText = card.querySelector('.diff-text-after');
@@ -3765,22 +3944,7 @@
           // Approve selected
           const approveBtn = card.querySelector('.admin-approve-btn');
           approveBtn.onclick = async () => {
-            const selectedText = tweakInput ? tweakInput.value : '';
-            const selectedItem = card.querySelector('.proposal-item.selected');
-            const selectedContributor = selectedItem ? selectedItem.getAttribute('data-author') : 'Unknown';
-
-            // Collect all unique contributors who submitted suggestions for this key so everyone gets credit
-            const allKeyContributors = new Set();
-            if (selectedContributor && selectedContributor !== 'Unknown') {
-              allKeyContributors.add(selectedContributor);
-            }
-            (item.proposals || []).forEach(p => {
-              const pAuthor = String(p.contributor || '').replace(/^@+/, '').trim();
-              if (pAuthor && pAuthor !== 'Unknown') {
-                allKeyContributors.add(pAuthor);
-              }
-            });
-            const contributorsArray = Array.from(allKeyContributors);
+            const payload = getCardApprovalPayload(card, item);
 
             approveBtn.disabled = true;
             approveBtn.textContent = 'Approving...';
@@ -3789,13 +3953,7 @@
               const aRes = await fetch(`${WORKER_URL}/api/approve`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionAdminPassword}` },
-                body: JSON.stringify({
-                  language: item.language,
-                  key: item.key,
-                  selectedText,
-                  contributor: selectedContributor,
-                  contributors: contributorsArray
-                })
+                body: JSON.stringify(payload)
               });
 
               if (aRes.ok) {
@@ -3813,6 +3971,7 @@
             }
           };
         });
+        syncBulkSelectionState();
       }
 
       // Render Approved Translations for this language
