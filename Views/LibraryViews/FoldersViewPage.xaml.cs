@@ -592,13 +592,12 @@ public sealed partial class FoldersViewPage : TileListPageBase
 					if (await TrackFileHelper.TryDeleteTrackFileAsync(s.Path))
 						deleted++;
 				}
-				if (deleted == songs.Count)
-					FoldersGroup.Remove(folder);
 				if (deleted > 0)
 				{
 					FolderOperations.InvalidateCache();
 					MusicPlayer.Instance.HandleAfterDelete();
 					GlobalNotification.Success($"Deleted {deleted} {(deleted > 1 ? "songs" : "song")} from '{folder.Name}'.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+					await UpdateListBasedOnSorting();
 				}
 			}
 		}
@@ -652,18 +651,12 @@ public sealed partial class FoldersViewPage : TileListPageBase
 				if (await TrackFileHelper.TryDeleteTrackFileAsync(s.Path))
 					deleted++;
 			}
-			if (deleted == allSongs.Count)
-			{
-				foreach (var f in selectedFolders)
-				{
-					FoldersGroup.Remove(f);
-				}
-			}
 			if (deleted > 0)
 			{
 				FolderOperations.InvalidateCache();
 				MusicPlayer.Instance.HandleAfterDelete();
 				GlobalNotification.Success($"Deleted {deleted} {(deleted > 1 ? "songs" : "song")}.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				await UpdateListBasedOnSorting();
 			}
 		}
 	}

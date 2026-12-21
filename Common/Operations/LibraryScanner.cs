@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using Tunetastic.Common.Services.SettingsBackup;
 using Windows.Storage;
 
 namespace Tunetastic.Common.Operations;
@@ -10,6 +11,7 @@ public class LibraryScanner
 {
 	private static Task? _scanTask;
 	private static bool _isScanning = false;
+	private static int _fullScanRunning = 0;
 
 	/// <summary>
 	/// Indicates whether a music library scan is currently in progress.
@@ -36,6 +38,33 @@ public class LibraryScanner
 	/// Represents a human-readable description of the current library scanning phase.
 	/// </summary>
 	public static string ScanStatus { get; private set; } = string.Empty;
+
+	/// <summary>
+	/// Stops active file watchers, runs a full library scan, and restarts watchers if Auto Sync is enabled.
+	/// </summary>
+	public static async Task RunFullScanAsync()
+	{
+		if (IsScanning || Interlocked.CompareExchange(ref _fullScanRunning, 1, 0) != 0)
+			return;
+
+		try
+		{
+			await LibraryWatcherService.StopWatching(drainPending: false);
+			await new LibraryScanner().UpdateMetaData();
+		}
+		finally
+		{
+			try
+			{
+				if (!IsScanning)
+					await AutoScanService.ResumeIfEnabled();
+			}
+			finally
+			{
+				Volatile.Write(ref _fullScanRunning, 0);
+			}
+		}
+	}
 
 	/// <summary>
 	/// Performs an asynchronous metadata update operation on the music libraries stored in the system.
@@ -252,10 +281,14 @@ public class LibraryScanner
 			try
 			{
 				SetScanState(99, "Updating library database...");
-				await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath);
-				await DatabaseHelper.Instance.ClearExternalSongsAsync();
-				await DatabaseHelper.Instance.WipeFileScanMeta();
-				await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaByPath.Values.ToList());
+				await AutoBackupService.RunWithBackupLockAsync(async () =>
+				{
+					await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath);
+					await DatabaseHelper.Instance.ClearExternalSongsAsync();
+					await DatabaseHelper.Instance.WipeFileScanMeta();
+					await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaByPath.Values.ToList());
+					return true;
+				});
 				thumbnailSession.Commit();
 				CoverImageConverter.ClearCache();
 			}

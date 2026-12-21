@@ -454,12 +454,11 @@ public sealed partial class ArtistsViewPage : TileListPageBase
 						if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
 							deleted++;
 					}
-					if (deleted == songPaths.Count)
-						ArtistsGroup.Remove(artistModel);
 					if (deleted > 0)
 					{
 						MusicPlayer.Instance.HandleAfterDelete();
 						GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of Artist {artistModel.Artist} deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+						await UpdateListBasedOnSorting();
 					}
 				}
 				if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
@@ -594,20 +593,11 @@ public sealed partial class ArtistsViewPage : TileListPageBase
 					deleted++;
 			}
 
-			if (deleted == songPaths.Count)
-			{
-				List<ArtistModel> artistList = new();
-				foreach (var item in artistModels)
-					artistList.Add((ArtistModel)item);
-
-				foreach (var artistModel in artistList)
-					ArtistTileView.Items.Remove(artistModel);
-			}
-
 			if (deleted > 0)
 			{
 				MusicPlayer.Instance.HandleAfterDelete();
 				GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of selected artists deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				await UpdateListBasedOnSorting();
 			}
 		}
 		if (await DatabaseHelper.Instance.GetSongsCount() <= 0)

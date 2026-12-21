@@ -451,12 +451,11 @@ public sealed partial class GenresViewPage : TileListPageBase
 					if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
 						deleted++;
 				}
-				if (deleted == songPaths.Count)
-					GenresGroup.Remove(genreModel!);
 				if (deleted > 0)
 				{
 					MusicPlayer.Instance.HandleAfterDelete();
 					GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of Genre {genreModel?.Genre} deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+					await UpdateListBasedOnSorting();
 				}
 			}
 			if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
@@ -588,20 +587,11 @@ public sealed partial class GenresViewPage : TileListPageBase
 					deleted++;
 			}
 
-			if (deleted == songPaths.Count)
-			{
-				List<GenreModel> genreList = new();
-				foreach (var item in genreModels)
-					genreList.Add((GenreModel)item);
-
-				foreach (var genreModel in genreList)
-					GenreTileView.Items.Remove(genreModel);
-			}
-
 			if (deleted > 0)
 			{
 				MusicPlayer.Instance.HandleAfterDelete();
 				GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of selected genres deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				await UpdateListBasedOnSorting();
 			}
 		}
 		if (await DatabaseHelper.Instance.GetSongsCount() <= 0)

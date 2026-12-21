@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -76,6 +77,9 @@ public static class PlaylistPickerPopup
 			Environment.Exit(0);
 			return;
 		}
+
+		// Keep the dispatcher alive after hostWindow closes so CliPlaylistAdd.AddAsync and pipe notification finish.
+		Application.Current.DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
 
 		List<string> playlists;
 		try
@@ -266,6 +270,38 @@ public static class PlaylistPickerPopup
 		return tcs.Task;
 	}
 
+	internal const string RefreshPlaylistsAction = "REFRESH_PLAYLISTS";
+
+	internal sealed record RefreshPlaylistsMessage(
+		string PlaylistName,
+		int AddedCount,
+		bool HasExternal,
+		string[] ExternalFolders);
+
+	internal static string EncodeRefreshPlaylistsMessage(
+		string playlistName,
+		int addedCount,
+		bool hasExternal,
+		string[] externalFolders)
+	{
+		var payload = new RefreshPlaylistsMessage(playlistName, addedCount, hasExternal, externalFolders);
+		return $"{RefreshPlaylistsAction}|{JsonSerializer.Serialize(payload)}";
+	}
+
+	internal static bool TryDecodeRefreshPlaylistsPayload(string payload, out RefreshPlaylistsMessage? result)
+	{
+		try
+		{
+			result = JsonSerializer.Deserialize<RefreshPlaylistsMessage>(payload);
+			return result is not null;
+		}
+		catch
+		{
+			result = null;
+			return false;
+		}
+	}
+
 	private static void NotifyRunningInstanceRefreshPlaylists(string playlistName, int addedCount, bool hasExternal, string[] externalFolders)
 	{
 		try
@@ -273,8 +309,7 @@ public static class PlaylistPickerPopup
 			using var client = new NamedPipeClientStream(".", "Tunetastic.InstancePing", PipeDirection.Out);
 			client.Connect(150);
 			using var writer = new StreamWriter(client) { AutoFlush = true };
-			string foldersPayload = string.Join(';', externalFolders);
-			writer.WriteLine($"REFRESH_PLAYLISTS|{playlistName}|{addedCount}|{(hasExternal ? "EXTERNAL" : "LOCAL")}|{foldersPayload}");
+			writer.WriteLine(EncodeRefreshPlaylistsMessage(playlistName, addedCount, hasExternal, externalFolders));
 		}
 		catch
 		{

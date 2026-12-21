@@ -1586,6 +1586,12 @@ ShowEditSongInfo:
 							catch (Exception ex)
 							{
 								GlobalNotification.Error($"Could not save tag changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
+								if (!savedToFile)
+								{
+									if (PendingCover == 1 && !string.Equals(songData.Cover, previousCover, StringComparison.OrdinalIgnoreCase))
+										CoverArtHelper.DeleteThumbnailFiles(songData.Cover);
+									return;
+								}
 							}
 
 							string? updatedFileSize = null;
@@ -2556,6 +2562,12 @@ ShowEditSongInfo:
 
 		var result = new List<string>();
 		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var options = new EnumerationOptions
+		{
+			RecurseSubdirectories = true,
+			IgnoreInaccessible = true,
+			MaxRecursionDepth = 128
+		};
 
 		foreach (var raw in paths)
 		{
@@ -2569,10 +2581,17 @@ ShowEditSongInfo:
 			}
 			else if (Directory.Exists(raw))
 			{
-				foreach (var file in Directory.EnumerateFiles(raw, "*.*", SearchOption.AllDirectories))
+				try
 				{
-					if (enabledExtensions.Contains(Path.GetExtension(file)) && seen.Add(file))
-						result.Add(file);
+					foreach (var file in Directory.EnumerateFiles(raw, "*.*", options))
+					{
+						if (enabledExtensions.Contains(Path.GetExtension(file)) && seen.Add(file))
+							result.Add(file);
+					}
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+				{
+					GlobalNotification.Warning($"Skipped folder \"{raw}\": {ex.Message}", subTitle: "External Activation");
 				}
 			}
 		}
@@ -2677,7 +2696,7 @@ ShowEditSongInfo:
 			key: "full-scan-needed",
 			actions:
 			[
-				new NotificationAction("Scan Now", () => _ = new LibraryScanner().UpdateMetaData(), IsAccent: true)
+				new NotificationAction("Scan Now", () => _ = LibraryScanner.RunFullScanAsync(), IsAccent: true)
 			]);
 	}
 }

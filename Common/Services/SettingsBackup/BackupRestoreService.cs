@@ -118,7 +118,7 @@ public static class BackupRestoreService
 
 		if (sections.HasFlag(BackupSections.Libraries))
 		{
-			libraries = await db.GetAllLibraries().ConfigureAwait(false);
+			libraries = await db.GetLibrariesForBackupAsync().ConfigureAwait(false);
 			foreach (var lib in libraries)
 			{
 				payload.Libraries.Add(new LibraryBackupEntry

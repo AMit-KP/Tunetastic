@@ -997,13 +997,19 @@ public partial class DatabaseHelper
 	/// <param name="expectedTagVersions">Optional per-path tag versions sampled before metadata extraction.</param>
 	/// <param name="scanMetas">Optional scan metadata map updated in place if any track is re-extracted.</param>
 	/// <returns>A task representing the asynchronous operation of updating the songs database.</returns>
+	private sealed class PlaylistSongSnapshotRow
+	{
+		public int PlaylistId { get; set; }
+		public string SongPath { get; set; } = string.Empty;
+		public int Position { get; set; }
+	}
+
 	public async Task UpdateSongsDatabase(
 		List<Song> songs,
 		CoverArtHelper.ThumbnailBackupSession? thumbnailSession = null,
 		IReadOnlyDictionary<string, long>? expectedTagVersions = null,
 		IDictionary<string, FileScanMeta>? scanMetas = null)
 	{
-		var existingPlaylistLinks = await _database.QueryAsync<(int PlaylistId, string SongPath, int Position)>("SELECT PlaylistId, SongPath, Position FROM PlaylistSongs");
 		var lockPaths = await _database.QueryAsync<PendingTagWriteRow>("SELECT Path FROM PendingTagWrites UNION SELECT Path FROM ExternalPendingTagWrites");
 		var coversToEnsure = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1093,6 +1099,11 @@ public partial class DatabaseHelper
 						? conn.Query<Song>("SELECT * FROM ExternalSongs WHERE Path IN (SELECT Path FROM ExternalPendingTagWrites)")
 							.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
 						: new Dictionary<string, Song>(StringComparer.Ordinal);
+
+					// Read PlaylistSongs inside the same transaction immediately before DELETE FROM Songs
+					// so concurrent playlist edits/restores cannot be overwritten by a stale snapshot.
+					var existingPlaylistLinks = conn.Query<PlaylistSongSnapshotRow>(
+						"SELECT PlaylistId, SongPath, Position FROM PlaylistSongs");
 
 					conn.Execute("DELETE FROM Songs");
 
@@ -4155,6 +4166,14 @@ public partial class DatabaseHelper
 	/// Queries lightweight playback statistics (<see cref="Song.Path"/>, <see cref="Song.PlayCount"/>,
 	/// <see cref="Song.DateLastPlayed"/>) for all songs that have non-zero play count or a last-played timestamp.
 	/// </summary>
+	/// <summary>
+	/// Retrieves all saved library entries for backup creation, propagating query failures.
+	/// </summary>
+	public Task<List<LibraryModel>> GetLibrariesForBackupAsync()
+	{
+		return _database.QueryAsync<LibraryModel>("SELECT Name, Path, Scanned FROM Library ORDER BY rowid ASC");
+	}
+
 	public async Task<List<Song>> GetPlaybackStatsForBackupAsync()
 	{
 		return await _database.QueryAsync<Song>(
@@ -4394,15 +4413,15 @@ public partial class DatabaseHelper
 		List<(string Name, List<string> ResolvedSongPaths)> playlists,
 		RestoreConflictMode mode)
 	{
-		var existingPaths = await _database.QueryAsync<Song>("SELECT Path FROM Songs");
-		var songsByPath = new Dictionary<string, string>(existingPaths.Count, StringComparer.OrdinalIgnoreCase);
-		foreach (var s in existingPaths)
-			songsByPath.TryAdd(s.Path, s.Path);
-
 		var missingLinks = new List<(string PlaylistName, string SongPath)>();
 
 		await _database.RunInTransactionAsync(conn =>
 		{
+			var existingPaths = conn.Query<Song>("SELECT Path FROM Songs");
+			var songsByPath = new Dictionary<string, string>(existingPaths.Count, StringComparer.OrdinalIgnoreCase);
+			foreach (var s in existingPaths)
+				songsByPath.TryAdd(s.Path, s.Path);
+
 			if (mode == RestoreConflictMode.Replace)
 				conn.Execute("DELETE FROM Playlists");
 

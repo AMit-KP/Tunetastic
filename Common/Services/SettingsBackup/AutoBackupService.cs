@@ -263,8 +263,11 @@ public static class AutoBackupService
 		}
 	}
 
+	private static readonly TimeSpan ExitBackupTimeout = TimeSpan.FromSeconds(5);
+
 	/// <summary>
 	/// Executes an auto-backup immediately during application shutdown if enabled and set to <see cref="AutoBackupFrequency.BeforeClosing"/>.
+	/// Enforces a hard shutdown deadline and runs blocking I/O off the UI thread so stalled storage cannot prevent exit.
 	/// </summary>
 	public static async Task RunOnExitIfEnabledAsync()
 	{
@@ -273,7 +276,21 @@ public static class AutoBackupService
 		if (!IsAutoBackupEnabled() || GetFrequency() != AutoBackupFrequency.BeforeClosing)
 			return;
 
-		await RunAutoBackupAsync(showNotification: false).ConfigureAwait(false);
+		var cts = new CancellationTokenSource();
+		using var delayCts = new CancellationTokenSource();
+		var backupTask = Task.Run(() => RunAutoBackupAsync(showNotification: false, cts.Token));
+		var delayTask = Task.Delay(ExitBackupTimeout, delayCts.Token);
+		var completed = await Task.WhenAny(backupTask, delayTask).ConfigureAwait(false);
+		if (completed != backupTask)
+		{
+			cts.Cancel();
+			_ = backupTask.ContinueWith(t => { _ = t.Exception; cts.Dispose(); }, TaskScheduler.Default);
+			return;
+		}
+
+		delayCts.Cancel();
+		cts.Dispose();
+		await backupTask.ConfigureAwait(false);
 	}
 
 	/// <summary>
@@ -284,21 +301,24 @@ public static class AutoBackupService
 		await BackupLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 		try
 		{
+			string? pin = await GetStoredPinAsync().ConfigureAwait(false);
+			if (pin is null && IsPinProtectionEnabled())
+				throw new InvalidOperationException("Auto-backup PIN protection is enabled, but the stored PIN could not be recovered. Re-enter your PIN or disable PIN protection in Settings.");
+
 			string folder = GetBackupFolder();
-			Directory.CreateDirectory(folder);
+			await Task.Run(() => Directory.CreateDirectory(folder), cancellationToken).ConfigureAwait(false);
 
 			BackupSections sections = GetConfiguredSections();
 			if (sections == BackupSections.None)
 				sections = BackupSections.All;
 
-			string? pin = await GetStoredPinAsync().ConfigureAwait(false);
 			string fileName = $"Tunetastic_auto-backup_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}{BackupFileExtension}";
 			string outputPath = Path.Combine(folder, fileName);
 
 			var summary = await BackupRestoreService.CreateBackupAsync(outputPath, sections, pin, cancellationToken).ConfigureAwait(false);
 
 			int maxBackups = GetMaxBackups();
-			EnforceRetentionPolicy(folder, maxBackups);
+			await Task.Run(() => EnforceRetentionPolicy(folder, maxBackups), cancellationToken).ConfigureAwait(false);
 
 			if (showNotification)
 			{

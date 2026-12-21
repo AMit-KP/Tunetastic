@@ -310,7 +310,7 @@ public sealed partial class SettingsPage : Page
 					if (IsLoaded)
 						ScanButton_Click(null, null);
 					else
-						_ = new LibraryScanner().UpdateMetaData();
+						_ = LibraryScanner.RunFullScanAsync();
 				}, IsAccent: true)
 			]);
 	}

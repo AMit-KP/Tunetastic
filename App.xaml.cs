@@ -211,27 +211,33 @@ public partial class App : Application
 
 					if (!string.IsNullOrWhiteSpace(message) && MainWindow is not null)
 					{
+						if (string.Equals(message, PlaylistPickerPopup.RefreshPlaylistsAction, StringComparison.Ordinal) ||
+							message.StartsWith($"{PlaylistPickerPopup.RefreshPlaylistsAction}|", StringComparison.Ordinal))
+						{
+							string payload = message.Length > PlaylistPickerPopup.RefreshPlaylistsAction.Length
+								? message[(PlaylistPickerPopup.RefreshPlaylistsAction.Length + 1)..]
+								: string.Empty;
+
+							MainWindow.DispatcherQueue.TryEnqueue(() =>
+							{
+								Views.MainPage._instance?.AddPlayLists();
+								if (PlaylistPickerPopup.TryDecodeRefreshPlaylistsPayload(payload, out var refresh) &&
+									refresh is { HasExternal: true, AddedCount: > 0 })
+								{
+									Views.MainPage.ShowExternalPlaylistAddedWarning(
+										$"Added {refresh.AddedCount} external track(s) to \"{refresh.PlaylistName}\" and library views. They live outside your configured libraries and will be removed on the next full scan unless their folder is added.",
+										refresh.ExternalFolders ?? []);
+								}
+							});
+							continue;
+						}
+
 						var parts = message.Split('|', StringSplitOptions.RemoveEmptyEntries);
 						string action = parts.Length > 0 ? parts[0] : "PING";
 						string[] paths = parts.Length > 1 ? parts.Skip(1).ToArray() : [];
 
 						MainWindow.DispatcherQueue.TryEnqueue(() =>
 						{
-							if (action == "REFRESH_PLAYLISTS")
-							{
-								Views.MainPage._instance?.AddPlayLists();
-								if (paths.Length >= 3 && paths[2] == "EXTERNAL" && int.TryParse(paths[1], out int addedCount) && addedCount > 0)
-								{
-									string[] externalFolders = paths.Length >= 4
-										? paths[3].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-										: [];
-									Views.MainPage.ShowExternalPlaylistAddedWarning(
-										$"Added {addedCount} external track(s) to \"{paths[0]}\" and library views. They live outside your configured libraries and will be removed on the next full scan unless their folder is added.",
-										externalFolders);
-								}
-								return;
-							}
-
 							MainWindow.Restore();
 							if (action != "PING" && action != "OPEN")
 							{
