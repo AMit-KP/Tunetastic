@@ -513,6 +513,7 @@ public class MusicPlayer
 		{
 			if (string.IsNullOrWhiteSpace(songPath)) return true;
 			int loadId = Interlocked.Increment(ref _loadGeneration);
+			int pauseGeneration = Volatile.Read(ref _sleepTimerPauseGeneration);
 
 			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 			var position = MusicControl._instance?.ViewModel?.ProgressBarValue ?? 0;
@@ -524,7 +525,7 @@ public class MusicPlayer
 			{
 				if (dontReloadCurrent)
 				{
-					if (!IsPlaying && play) Play(playBackPosition: position);
+					if (!IsPlaying && play && pauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration)) Play(playBackPosition: position);
 					return true;
 				}
 				if (bool.Parse(localSettings.Values[nameof(LocalSave.RestartTrackOnSelectionStatus)]?.ToString() ?? "false"))
@@ -533,7 +534,7 @@ public class MusicPlayer
 				}
 				else
 				{
-					if (!IsPlaying && play) Play();
+					if (!IsPlaying && play && pauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration)) Play();
 					return true;
 				}
 			}
@@ -602,7 +603,7 @@ public class MusicPlayer
 
 			localSettings.Values[nameof(LocalSave.LastPlayedTrack)] = CurrentSong;
 
-			if (capturedPlay) Play(capturedPosition);
+			if (capturedPlay && pauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration)) Play(capturedPosition);
 
 			if (!string.Equals(capturedSong, previousConfirmedSong, StringComparison.OrdinalIgnoreCase))
 				TrackChanged?.Invoke(this, capturedSong);
@@ -786,10 +787,11 @@ public class MusicPlayer
 		try
 		{
 			CancelSkipUnplayableSongs();
+			int pauseGeneration = Volatile.Read(ref _sleepTimerPauseGeneration);
 			bool play = autoChange || IsPlaying;
 			var result = await AdvanceAndLoad(autoChange, play);
 			if (result is { Loaded: false })
-				await SkipUnplayableSongs(result.Value.Path, play);
+				await SkipUnplayableSongs(result.Value.Path, play && pauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration));
 		}
 		catch (Exception)
 		{
@@ -903,6 +905,18 @@ public class MusicPlayer
 	private readonly Lock _skipLock = new();
 	private CancellationTokenSource? _skipCts;
 	private volatile int _loadGeneration;
+	private int _sleepTimerPauseGeneration;
+
+	/// <summary>
+	/// Pauses playback if active and suppresses any in-flight track load from starting playback
+	/// after the sleep timer expires during the gap between tracks.
+	/// </summary>
+	public void PauseOrSuppressPendingLoad()
+	{
+		Interlocked.Increment(ref _sleepTimerPauseGeneration);
+		if (IsPlaying)
+			Pause();
+	}
 
 	/// <summary>
 	/// Cancels any in-flight unplayable song skip loop.

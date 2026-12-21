@@ -42,22 +42,31 @@ public static class AutoScanReconciler
 				isIndeterminate: true);
 		}
 
-		var effectiveRoots = LibraryScanner.ComputeEffectiveRoots(libraries);
-		var extensions = await LibraryScanner.GetEnabledExtensions();
-
-		var options = new EnumerationOptions { RecurseSubdirectories = true };
 		var onDisk = new Dictionary<string, (long FileSizeBytes, long LastModifiedUtc, long CreationTimeUtc)>(StringComparer.OrdinalIgnoreCase);
-
-		foreach (var folder in effectiveRoots)
+		try
 		{
-			var files = Directory.EnumerateFiles(folder, "*.*", options)
-								 .Where(file => extensions.Contains(Path.GetExtension(file).ToLower()));
+			var effectiveRoots = LibraryScanner.ComputeEffectiveRoots(libraries);
+			var extensions = await LibraryScanner.GetEnabledExtensions();
 
-			foreach (var file in files)
+			var options = new EnumerationOptions { RecurseSubdirectories = true };
+
+			foreach (var folder in effectiveRoots)
 			{
-				var fileInfo = new FileInfo(file);
-				onDisk[file] = (fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks, fileInfo.CreationTimeUtc.Ticks);
+				var files = Directory.EnumerateFiles(folder, "*.*", options)
+									 .Where(file => extensions.Contains(Path.GetExtension(file).ToLower()));
+
+				foreach (var file in files)
+				{
+					var fileInfo = new FileInfo(file);
+					onDisk[file] = (fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks, fileInfo.CreationTimeUtc.Ticks);
+				}
 			}
+		}
+		catch (Exception ex)
+		{
+			if (showNotification)
+				GlobalNotification.CompleteProgress(reconcileHandle, GrowlCardSeverity.Error, $"Couldn't scan the libraries.\n{ex.Message}", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(15), key: "auto-scan-reconcile");
+			throw;
 		}
 
 		var trackedMeta = await DatabaseHelper.Instance.GetAllFileScanMeta();

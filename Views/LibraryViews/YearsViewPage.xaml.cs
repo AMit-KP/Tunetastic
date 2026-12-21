@@ -372,6 +372,8 @@ public sealed partial class YearsViewPage : TileListPageBase
 																	 ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
 																	 whereCondition: $"{SongProperty.Year.ToString()} = '{(yearModel?.Year == "Unknown" ? "Unknown Year" : yearModel?.Year)}'");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
+		if (songPaths.Count == 0)
+			return;
 		MusicPlayer.Instance.LoadPlaylist(songPaths, songPaths[0]);
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = $"YearGroup>{yearModel?.Year}";
 		YearTileView.SelectedItem = yearModel;
@@ -439,12 +441,11 @@ public sealed partial class YearsViewPage : TileListPageBase
 					if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
 						deleted++;
 				}
-				if (deleted == songPaths.Count)
-					YearsGroup.Remove(yearModel!);
 				if (deleted > 0)
 				{
 					MusicPlayer.Instance.HandleAfterDelete();
 					GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of Year {yearModel?.Year} deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+					await UpdateListBasedOnSorting();
 				}
 			}
 			if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
@@ -572,20 +573,11 @@ public sealed partial class YearsViewPage : TileListPageBase
 					deleted++;
 			}
 
-			if (deleted == songPaths.Count)
-			{
-				List<YearModel> yearList = new();
-				foreach (var item in yearModels)
-					yearList.Add((YearModel)item);
-
-				foreach (var yearModel in yearList)
-					YearTileView.Items.Remove(yearModel);
-			}
-
 			if (deleted > 0)
 			{
 				MusicPlayer.Instance.HandleAfterDelete();
 				GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of selected years deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				await UpdateListBasedOnSorting();
 			}
 		}
 		if (await DatabaseHelper.Instance.GetSongsCount() <= 0)

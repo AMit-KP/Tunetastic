@@ -85,6 +85,7 @@ public class LibraryScanner
 		string type = "";
 		string message = "";
 		List<string> failedFiles = [];
+		List<string> scannedLibraries = [];
 
 		var scanHandle = await GlobalNotification.ShowProgressAsync(
 			"Scanning music libraries...",
@@ -95,7 +96,7 @@ public class LibraryScanner
 
 		_scanTask = Task.Run(async () =>
 		{
-			(type, message, failedFiles) = await ScanLibraries(scanHandle);
+			(type, message, failedFiles, scannedLibraries) = await ScanLibraries(scanHandle);
 		});
 
 		await _scanTask;
@@ -127,11 +128,11 @@ public class LibraryScanner
 		switch (type)
 		{
 			case "Success":
-				await DatabaseHelper.Instance.MarkAllLibrariesScannedAsync();
+				await DatabaseHelper.Instance.MarkLibrariesScannedAsync(scannedLibraries);
 				GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Success, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(8), key: "library-scan");
 				break;
 			case "Warning":
-				await DatabaseHelper.Instance.MarkAllLibrariesScannedAsync();
+				await DatabaseHelper.Instance.MarkLibrariesScannedAsync(scannedLibraries);
 				GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Warning, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(10), key: "library-scan");
 				break;
 			case "Error":
@@ -157,7 +158,7 @@ public class LibraryScanner
 	/// <returns>
 	/// A <see cref="Task"/> that represents the asynchronous operation of scanning the music libraries.
 	/// </returns>
-	private async Task<(string, string, List<string>)> ScanLibraries(GrowlHandle? scanHandle = null)
+	private async Task<(string, string, List<string>, List<string>)> ScanLibraries(GrowlHandle? scanHandle = null)
 	{
 		void SetScanState(double progress, string status, bool notify = true)
 		{
@@ -300,10 +301,11 @@ public class LibraryScanner
 				thumbnailSession.Rollback();
 				await RefreshAutoScanResultMessage(message: "Library scan failed; kept the existing library.");
 				TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.Error);
-				return ("Error", "Library scan failed; kept the existing library.", failedFiles.ToList());
+				return ("Error", "Library scan failed; kept the existing library.", failedFiles.ToList(), []);
 			}
 
 			var librariesCount = libraries.Count;
+			var scannedLibraries = libraries;
 			var songsCount = songsContainer.Count;
 			var foldersCount = foldersWithMusic.Count;
 			extensions = null!;
@@ -314,7 +316,7 @@ public class LibraryScanner
 			await RefreshAutoScanResultMessage(foldersCount);
 			SetScanState(100, "Finalizing scan...");
 			await Task.Delay(10);
-			return ("Success", "Library scan completed.\nLibraries: " + librariesCount + "\nFolders: " + foldersCount + "\nSongs/Tracks: " + songsCount, failedFiles.ToList());
+			return ("Success", "Library scan completed.\nLibraries: " + librariesCount + "\nFolders: " + foldersCount + "\nSongs/Tracks: " + songsCount, failedFiles.ToList(), scannedLibraries);
 		}
 		else
 		{
@@ -324,7 +326,7 @@ public class LibraryScanner
 			await DatabaseHelper.Instance.WipeFileScanMeta();
 			await RefreshAutoScanResultMessage(0, "No libraries found");
 			TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.Error);
-			return ("Warning", "No libraries found. Please add atleast one library.", []);
+			return ("Warning", "No libraries found. Please add atleast one library.", [], []);
 		}
 	}
 

@@ -516,11 +516,23 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Marks all currently configured libraries as scanned.
+	/// Marks only the specified library paths as scanned so libraries added during a scan remain pending.
 	/// </summary>
-	public async Task MarkAllLibrariesScannedAsync()
+	public async Task MarkLibrariesScannedAsync(IEnumerable<string> paths)
 	{
-		await _database.ExecuteAsync("UPDATE Library SET Scanned = 1 WHERE Scanned = 0");
+		var pathList = paths
+			.Where(p => !string.IsNullOrWhiteSpace(p))
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.ToList();
+
+		if (pathList.Count == 0)
+			return;
+
+		await _database.RunInTransactionAsync(conn =>
+		{
+			foreach (var path in pathList)
+				conn.Execute("UPDATE Library SET Scanned = 1 WHERE Scanned = 0 AND Path = ?", path);
+		});
 	}
 
 	/// <summary>

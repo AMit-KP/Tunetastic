@@ -194,13 +194,15 @@
 											                 Icon="{dev:FontIcon GlyphCode=E916}"
 											                 IsSelected="True"
 											                 Tag="Timer"
-											                 Text="Timer" />
+											                 Text="Timer"
+											                 ToolTipService.ToolTip="Set a countdown timer" />
 											<SelectorBarItem x:Name="SleepTimerModeClockItem"
 											                 Width="140"
 											                 HorizontalContentAlignment="Center"
 											                 Icon="{dev:FontIcon GlyphCode=E823}"
 											                 Tag="ClockTime"
-											                 Text="Clock Time" />
+											                 Text="Clock Time"
+											                 ToolTipService.ToolTip="Stop playback at a specific time" />
 										</dev:SelectorBarSegmented>
 
 										<StackPanel x:Name="SleepTimerTimerPanel"
@@ -221,37 +223,43 @@
 												        HorizontalAlignment="Stretch"
 												        Click="SleepTimerPresetButton_Click"
 												        Content="5 min"
-												        Tag="5" />
+												        Tag="5"
+												        ToolTipService.ToolTip="Set timer for 5 minutes" />
 												<Button Grid.Row="0"
 												        Grid.Column="1"
 												        HorizontalAlignment="Stretch"
 												        Click="SleepTimerPresetButton_Click"
 												        Content="15 min"
-												        Tag="15" />
+												        Tag="15"
+												        ToolTipService.ToolTip="Set timer for 15 minutes" />
 												<Button Grid.Row="0"
 												        Grid.Column="2"
 												        HorizontalAlignment="Stretch"
 												        Click="SleepTimerPresetButton_Click"
 												        Content="30 min"
-												        Tag="30" />
+												        Tag="30"
+												        ToolTipService.ToolTip="Set timer for 30 minutes" />
 												<Button Grid.Row="1"
 												        Grid.Column="0"
 												        HorizontalAlignment="Stretch"
 												        Click="SleepTimerPresetButton_Click"
 												        Content="45 min"
-												        Tag="45" />
+												        Tag="45"
+												        ToolTipService.ToolTip="Set timer for 45 minutes" />
 												<Button Grid.Row="1"
 												        Grid.Column="1"
 												        HorizontalAlignment="Stretch"
 												        Click="SleepTimerPresetButton_Click"
 												        Content="60 min"
-												        Tag="60" />
+												        Tag="60"
+												        ToolTipService.ToolTip="Set timer for 60 minutes" />
 												<Button Grid.Row="1"
 												        Grid.Column="2"
 												        HorizontalAlignment="Stretch"
 												        Click="SleepTimerPresetButton_Click"
 												        Content="90 min"
-												        Tag="90" />
+												        Tag="90"
+												        ToolTipService.ToolTip="Set timer for 90 minutes" />
 											</Grid>
 
 											<Grid ColumnSpacing="8">
@@ -267,13 +275,15 @@
 												           PlaceholderText="Minutes"
 												           SmallChange="1"
 												           SpinButtonPlacementMode="Inline"
+												           ToolTipService.ToolTip="Enter custom duration in minutes (1–1440)"
 												           Value="120" />
 												<Button x:Name="SleepTimerStartButton"
 												        Grid.Column="1"
 												        VerticalAlignment="Stretch"
 												        Click="SleepTimerStartButton_Click"
 												        Content="Start"
-												        Style="{ThemeResource AccentButtonStyle}" />
+												        Style="{ThemeResource AccentButtonStyle}"
+												        ToolTipService.ToolTip="Start countdown timer" />
 											</Grid>
 										</StackPanel>
 
@@ -283,7 +293,8 @@
 											<TimePicker x:Name="SleepTimerClockPicker"
 											            HorizontalAlignment="Stretch"
 											            MinuteIncrement="1"
-											            SelectedTimeChanged="SleepTimerClockPicker_SelectedTimeChanged" />
+											            SelectedTimeChanged="SleepTimerClockPicker_SelectedTimeChanged"
+											            ToolTipService.ToolTip="Choose the time to stop playback" />
 											<Grid ColumnSpacing="8">
 												<Grid.ColumnDefinitions>
 													<ColumnDefinition Width="*" />
@@ -300,7 +311,8 @@
 												        VerticalAlignment="Center"
 												        Click="SleepTimerClockStartButton_Click"
 												        Content="Start"
-												        Style="{ThemeResource AccentButtonStyle}" />
+												        Style="{ThemeResource AccentButtonStyle}"
+												        ToolTipService.ToolTip="Start sleep timer for the selected time" />
 											</Grid>
 										</StackPanel>
 
@@ -331,17 +343,20 @@
 													        Grid.Column="0"
 													        MinWidth="74"
 													        Click="SleepTimerReduceButton_Click"
-													        Content="-5 min" />
+													        Content="-5 min"
+													        ToolTipService.ToolTip="Reduce remaining time by 5 minutes" />
 													<Button x:Name="SleepTimerExtendButton"
 													        Grid.Column="1"
 													        MinWidth="74"
 													        Click="SleepTimerExtendButton_Click"
-													        Content="+5 min" />
+													        Content="+5 min"
+													        ToolTipService.ToolTip="Extend remaining time by 5 minutes" />
 													<Button x:Name="SleepTimerCancelButton"
 													        Grid.Column="2"
 													        HorizontalAlignment="Stretch"
 													        Click="SleepTimerCancelButton_Click"
-													        Content="Cancel" />
+													        Content="Cancel"
+													        ToolTipService.ToolTip="Cancel active sleep timer" />
 												</Grid>
 											</StackPanel>
 										</Border>
@@ -365,7 +380,8 @@
 												              VerticalAlignment="Center"
 												              OffContent=""
 												              OnContent=""
-												              Toggled="SleepTimerWaitForSongToggle_Toggled" />
+												              Toggled="SleepTimerWaitForSongToggle_Toggled"
+												              ToolTipService.ToolTip="Let the current song finish before stopping playback" />
 											</Grid>
 
 											<Grid ColumnSpacing="8">
@@ -383,7 +399,8 @@
 												              VerticalAlignment="Center"
 												              OffContent=""
 												              OnContent=""
-												              Toggled="SleepTimerCloseAppToggle_Toggled" />
+												              Toggled="SleepTimerCloseAppToggle_Toggled"
+												              ToolTipService.ToolTip="Close Tunetastic when the sleep timer finishes" />
 											</Grid>
 										</StackPanel>
 									</StackPanel>

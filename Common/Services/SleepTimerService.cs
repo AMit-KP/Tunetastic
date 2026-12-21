@@ -127,10 +127,15 @@ public sealed partial class SleepTimerService : ObservableObject
 	/// <param name="duration">The duration until the sleep timer expires. Must be greater than zero.</param>
 	public void StartTimer(TimeSpan duration)
 	{
+		StartTimerInternal(duration, clampToMax: true);
+	}
+
+	private void StartTimerInternal(TimeSpan duration, bool clampToMax)
+	{
 		if (duration <= TimeSpan.Zero)
 			return;
 
-		if (duration > MaxDuration)
+		if (clampToMax && duration > MaxDuration)
 			duration = MaxDuration;
 
 		EnsureTimerInitialized();
@@ -166,7 +171,8 @@ public sealed partial class SleepTimerService : ObservableObject
 
 		var targetOffset = new DateTimeOffset(targetLocal, TimeZoneInfo.Local.GetUtcOffset(targetLocal));
 		var duration = targetOffset - DateTimeOffset.UtcNow;
-		StartTimer(duration);
+		// Do not clamp clock-time targets to 24h, because fall-back DST transitions can span up to 25 elapsed hours.
+		StartTimerInternal(duration, clampToMax: false);
 	}
 
 	/// <summary>
@@ -179,6 +185,9 @@ public sealed partial class SleepTimerService : ObservableObject
 			return;
 
 		var maxEndTime = DateTimeOffset.UtcNow + MaxDuration;
+		if (_endTimeUtc.Value >= maxEndTime)
+			return;
+
 		var candidateEndTime = _endTimeUtc.Value + extra;
 		_endTimeUtc = candidateEndTime > maxEndTime ? maxEndTime : candidateEndTime;
 		TargetEndTime = _endTimeUtc.Value.ToLocalTime();
@@ -302,8 +311,6 @@ public sealed partial class SleepTimerService : ObservableObject
 
 		var roundedSeconds = Math.Ceiling(remaining.TotalSeconds);
 		var displaySpan = TimeSpan.FromSeconds(roundedSeconds);
-		if (displaySpan > MaxDuration)
-			displaySpan = MaxDuration;
 
 		RemainingTime = displaySpan;
 		TitleBarText = FormatTitleBarText(displaySpan);
@@ -363,10 +370,7 @@ public sealed partial class SleepTimerService : ObservableObject
 			return;
 		}
 
-		if (MusicPlayer.Instance.IsPlaying)
-		{
-			MusicPlayer.Instance.Pause();
-		}
+		MusicPlayer.Instance.PauseOrSuppressPendingLoad();
 
 		GlobalNotification.Info("Sleep timer ended. Playback paused.", subTitle: "Sleep Timer", duration: TimeSpan.FromSeconds(6), key: "sleep-timer");
 	}

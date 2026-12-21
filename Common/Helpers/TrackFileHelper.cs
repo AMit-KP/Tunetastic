@@ -26,7 +26,15 @@ public static class TrackFileHelper
 		try
 		{
 			LibraryWatcherService.MarkSelfInitiated(path);
-			File.Delete(path);
+			try
+			{
+				File.Delete(path);
+			}
+			catch
+			{
+				LibraryWatcherService.ClearSelfInitiated(path);
+				throw;
+			}
 			await DatabaseHelper.Instance.DeleteSongFromDB(path);
 			return true;
 		}

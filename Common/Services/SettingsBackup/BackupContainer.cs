@@ -65,6 +65,7 @@ public static class BackupContainer
 	internal const int TagSizeBytes = 16;
 	internal const int KeySizeBytes = 32;
 	private const int MaxAppVersionBytes = 64;
+	internal const int MaxDecompressedPayloadBytes = 64 * 1024 * 1024; // 64 MiB
 
 	/// <summary>
 	/// Reads and validates only the <c>TTBK</c> header of <paramref name="filePath"/> without decrypting or decompressing the payload.
@@ -256,13 +257,24 @@ public static class BackupContainer
 		{
 			if (header.IsCompressed)
 			{
+				ulong declaredSize = Decompressor.GetDecompressedSize(compressedBytes);
+				if (declaredSize > MaxDecompressedPayloadBytes)
+					throw new BackupFormatException($"Backup payload exceeds the maximum allowed size of {MaxDecompressedPayloadBytes / (1024 * 1024)} MB.");
+
 				using var decompressor = new Decompressor();
-				msgpackBytes = decompressor.Unwrap(compressedBytes).ToArray();
+				msgpackBytes = decompressor.Unwrap(compressedBytes, MaxDecompressedPayloadBytes).ToArray();
 			}
 			else
 			{
+				if (compressedBytes.Length > MaxDecompressedPayloadBytes)
+					throw new BackupFormatException($"Backup payload exceeds the maximum allowed size of {MaxDecompressedPayloadBytes / (1024 * 1024)} MB.");
+
 				msgpackBytes = compressedBytes;
 			}
+		}
+		catch (BackupFormatException)
+		{
+			throw;
 		}
 		catch (Exception ex) when (ex is not OperationCanceledException)
 		{
