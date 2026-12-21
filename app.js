@@ -2157,16 +2157,21 @@
     const countEl = document.getElementById('ws-contributors-count');
     if (!bar || !listEl) return;
 
-    const seen = new Set();
+    const seen = new Map();
     const names = [];
     const addName = (raw) => {
       const clean = String(raw || '').replace(/^@+/, '').trim();
       const lowerRaw = clean.toLowerCase();
       const display = (!clean || lowerRaw === 'unknown' || lowerRaw === 'anonymous') ? 'Anonymous' : clean;
-      const lower = display.toLowerCase();
-      if (!seen.has(lower)) {
-        seen.add(lower);
+      const key = display.toLowerCase().replace(/@/g, '');
+      if (!seen.has(key)) {
+        seen.set(key, names.length);
         names.push(display);
+      } else {
+        const idx = seen.get(key);
+        if (!names[idx].includes('@') && display.includes('@')) {
+          names[idx] = display;
+        }
       }
     };
 

@@ -150,14 +150,36 @@ function getSessionId(request) {
 function normalizeContributorName(raw) {
   const clean = String(raw || "")
     .replace(/^@+/, "")
-    .replace(/[@\r\n`|]/g, "")
+    .replace(/[\r\n`|]/g, "")
     .trim();
   if (!clean) return "";
   const lower = clean.toLowerCase();
   return (lower === "unknown" || lower === "anonymous") ? "Anonymous" : clean;
 }
 
-function collectContributorsFromMap(map, targetSet, displayList) {
+function contributorDedupeKey(name) {
+  return String(name || "").toLowerCase().replace(/@/g, "");
+}
+
+function upsertContributor(targetMap, displayList, rawName) {
+  const clean = normalizeContributorName(rawName);
+  if (!clean) return false;
+  const key = contributorDedupeKey(clean);
+  if (!targetMap.has(key)) {
+    targetMap.set(key, displayList.length);
+    displayList.push(clean);
+    return true;
+  }
+  const idx = targetMap.get(key);
+  const existing = displayList[idx];
+  if (!existing.includes("@") && clean.includes("@")) {
+    displayList[idx] = clean;
+    return true;
+  }
+  return false;
+}
+
+function collectContributorsFromMap(map, targetMap, displayList) {
   if (!map || typeof map !== "object") return;
   for (const obj of Object.values(map)) {
     if (!obj || typeof obj !== "object") continue;
@@ -176,15 +198,10 @@ function collectContributorsFromMap(map, targetSet, displayList) {
       const clean = normalizeContributorName(c);
       if (!clean) continue;
       addedAny = true;
-      const lower = clean.toLowerCase();
-      if (!targetSet.has(lower)) {
-        targetSet.add(lower);
-        displayList.push(clean);
-      }
+      upsertContributor(targetMap, displayList, clean);
     }
-    if (!addedAny && !targetSet.has("anonymous")) {
-      targetSet.add("anonymous");
-      displayList.push("Anonymous");
+    if (!addedAny) {
+      upsertContributor(targetMap, displayList, "Anonymous");
     }
   }
 }
@@ -216,13 +233,11 @@ async function recordLanguageContributors(env, language, names) {
     }
   } catch {}
 
-  const seen = new Set(existing.map(n => String(n).toLowerCase()));
+  const seenMap = new Map();
+  existing.forEach((n, idx) => seenMap.set(contributorDedupeKey(n), idx));
   let changed = false;
   for (const name of cleaned) {
-    const lower = name.toLowerCase();
-    if (!seen.has(lower)) {
-      seen.add(lower);
-      existing.push(name);
+    if (upsertContributor(seenMap, existing, name)) {
       changed = true;
     }
   }
@@ -648,15 +663,11 @@ export default {
 
         // Persistent contributors list (includes submitted, dismissed, approved, and merged)
         const contributorsList = [];
-        const contributorsSeen = new Set();
+        const contributorsSeen = new Map();
         try {
           const persisted = await getLanguageContributors(env, lang);
           for (const name of persisted) {
-            const lower = name.toLowerCase();
-            if (!contributorsSeen.has(lower)) {
-              contributorsSeen.add(lower);
-              contributorsList.push(name);
-            }
+            upsertContributor(contributorsSeen, contributorsList, name);
           }
         } catch {}
         collectContributorsFromMap(approved, contributorsSeen, contributorsList);
@@ -774,7 +785,8 @@ export default {
         }
 
         const sanitizedContributor = String(contributor || "Unknown")
-          .replace(/[@\r\n`|]/g, "")
+          .replace(/^@+/, "")
+          .replace(/[\r\n`|]/g, "")
           .trim()
           .slice(0, 40) || "Unknown";
 
@@ -1001,7 +1013,8 @@ export default {
         }
 
         const sanitizedContributor = String(contributor || "Unknown")
-          .replace(/[@\r\n`|]/g, "")
+          .replace(/^@+/, "")
+          .replace(/[\r\n`|]/g, "")
           .trim()
           .slice(0, 40) || "Unknown";
 
