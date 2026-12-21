@@ -545,6 +545,13 @@
       const pillsGroup = document.getElementById('hero-satellite-pills');
       if (segmentsGroup) segmentsGroup.innerHTML = '';
       if (pillsGroup) pillsGroup.innerHTML = '';
+      const contribBar = document.getElementById('ws-contributors-bar');
+      const contribList = document.getElementById('ws-contributors-list');
+      if (contribBar) contribBar.classList.remove('is-visible');
+      if (contribList) {
+        contribList.innerHTML = '';
+        contribList.dataset.signature = '';
+      }
     }
     homeView.classList.remove('active');
     workspaceView.classList.remove('active');
@@ -2208,7 +2215,7 @@
     }
 
     if (names.length === 0) {
-      bar.style.display = 'none';
+      bar.classList.remove('is-visible');
       if (listEl.dataset.signature !== '') {
         listEl.innerHTML = '';
         listEl.dataset.signature = '';
@@ -2217,16 +2224,16 @@
       return;
     }
 
-    bar.style.display = '';
     if (countEl) countEl.textContent = String(names.length);
 
     const signature = names.join('\u0001');
-    if (listEl.dataset.signature === signature) return;
-    listEl.dataset.signature = signature;
-
-    listEl.innerHTML = names.map(name =>
-      `<span class="ws-contributor-chip" title="${escapeHtml(name)}">${escapeHtml(name)}</span>`
-    ).join('');
+    if (listEl.dataset.signature !== signature) {
+      listEl.dataset.signature = signature;
+      listEl.innerHTML = names.map((name, idx) =>
+        `<span class="ws-contributor-chip" style="--i: ${Math.min(idx, 12)};" title="${escapeHtml(name)}">${escapeHtml(name)}</span>`
+      ).join('');
+    }
+    bar.classList.add('is-visible');
   }
 
   // -------------------------------------------------------------------------

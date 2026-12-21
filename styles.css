@@ -1467,17 +1467,37 @@ body.rtl-mode #nav-home-btn:hover .btn-arrow-icon {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 1px solid transparent;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateY(-6px);
+  will-change: opacity, max-height, transform;
+  transition: opacity 0.28s ease,
+              max-height 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+              margin-top 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              padding-top 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              border-top-color 0.28s ease,
+              transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ws-contributors-bar.is-visible {
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top-color: rgba(255, 255, 255, 0.08);
   max-height: 260px;
   opacity: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  transition: opacity 0.18s ease, max-height 0.2s cubic-bezier(0.16, 1, 0.3, 1), margin 0.2s ease, padding 0.2s ease, transform 0.2s ease;
+  pointer-events: auto;
+  transform: translateY(0);
 }
 
-.workspace-hero-card.is-condensed .ws-contributors-bar {
+.workspace-hero-card.is-condensed .ws-contributors-bar,
+.workspace-hero-card.is-condensed .ws-contributors-bar.is-visible {
   max-height: 0;
   opacity: 0;
   margin: 0;
@@ -1485,6 +1505,7 @@ body.rtl-mode #nav-home-btn:hover .btn-arrow-icon {
   border-top-color: transparent;
   pointer-events: none;
   transform: translateY(-6px);
+  overflow: hidden;
 }
 
 .ws-contributors-label {
@@ -1537,12 +1558,25 @@ body.rtl-mode #nav-home-btn:hover .btn-arrow-icon {
   font-weight: 600;
   line-height: 1.3;
   word-break: break-word;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  animation: contributorChipIn 0.38s var(--ease-spring) calc(var(--i, 0) * 0.04s) backwards;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
 }
 
 .ws-contributor-chip:hover {
   border-color: rgba(96, 205, 255, 0.4);
   background: rgba(96, 205, 255, 0.08);
+  transform: translateY(-1px);
+}
+
+@keyframes contributorChipIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 /* Symmetrical Circuit Visual Stage: Donut + Satellite Pills + Audio HUD */
