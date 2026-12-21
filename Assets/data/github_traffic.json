@@ -358,5 +358,131 @@
   "unique_visitors": 3,
   "clones": 86,
   "unique_cloners": 11
+ },
+ "2026-11-23": {
+  "views": 22,
+  "unique_visitors": 2,
+  "clones": 54,
+  "unique_cloners": 23
+ },
+ "2026-11-24": {
+  "views": 2,
+  "unique_visitors": 2,
+  "clones": 35,
+  "unique_cloners": 16
+ },
+ "2026-11-25": {
+  "views": 8,
+  "unique_visitors": 4,
+  "clones": 22,
+  "unique_cloners": 15
+ },
+ "2026-11-26": {
+  "views": 3,
+  "unique_visitors": 3,
+  "clones": 5,
+  "unique_cloners": 4
+ },
+ "2026-11-27": {
+  "views": 2,
+  "unique_visitors": 2,
+  "clones": 2,
+  "unique_cloners": 1
+ },
+ "2026-11-28": {
+  "views": 2,
+  "unique_visitors": 2,
+  "clones": 3,
+  "unique_cloners": 2
+ },
+ "2026-11-29": {
+  "views": 3,
+  "unique_visitors": 3,
+  "clones": 5,
+  "unique_cloners": 4
+ },
+ "2026-11-30": {
+  "views": 3,
+  "unique_visitors": 3,
+  "clones": 10,
+  "unique_cloners": 7
+ },
+ "2026-12-01": {
+  "views": 3,
+  "unique_visitors": 3,
+  "clones": 31,
+  "unique_cloners": 22
+ },
+ "2026-12-02": {
+  "views": 5,
+  "unique_visitors": 3,
+  "clones": 10,
+  "unique_cloners": 9
+ },
+ "2026-12-03": {
+  "views": 22,
+  "unique_visitors": 13,
+  "clones": 27,
+  "unique_cloners": 6
+ },
+ "2026-12-04": {
+  "views": 17,
+  "unique_visitors": 7,
+  "clones": 76,
+  "unique_cloners": 23
+ },
+ "2026-12-05": {
+  "views": 7,
+  "unique_visitors": 5,
+  "clones": 21,
+  "unique_cloners": 13
+ },
+ "2026-12-06": {
+  "views": 6,
+  "unique_visitors": 5,
+  "clones": 12,
+  "unique_cloners": 7
+ },
+ "2026-12-07": {
+  "views": 2,
+  "unique_visitors": 2,
+  "clones": 20,
+  "unique_cloners": 9
+ },
+ "2026-12-08": {
+  "views": 4,
+  "unique_visitors": 2,
+  "clones": 51,
+  "unique_cloners": 20
+ },
+ "2026-12-09": {
+  "views": 5,
+  "unique_visitors": 3,
+  "clones": 24,
+  "unique_cloners": 11
+ },
+ "2026-12-10": {
+  "views": 1,
+  "unique_visitors": 1,
+  "clones": 43,
+  "unique_cloners": 16
+ },
+ "2026-12-11": {
+  "views": 16,
+  "unique_visitors": 6,
+  "clones": 10,
+  "unique_cloners": 5
+ },
+ "2026-12-12": {
+  "views": 2,
+  "unique_visitors": 2,
+  "clones": 4,
+  "unique_cloners": 2
+ },
+ "2026-12-13": {
+  "views": 14,
+  "unique_visitors": 6,
+  "clones": 33,
+  "unique_cloners": 14
  }
 }
