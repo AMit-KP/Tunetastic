@@ -373,6 +373,21 @@ public class MusicPlayer
 		{
 			case "ExternalSelection":
 				list = (await DatabaseHelper.Instance.GetExternalPlaySessionSongs()).Select(s => s.Path).ToList();
+				if (startup && (list.Count == 0 || list.All(p => !File.Exists(p))))
+				{
+					bool hadMissingTracks = list.Count > 0;
+					list.Clear();
+					OriginalPlaylist = [];
+					ActualPlaylist = [];
+					localSettings.Values.Remove(nameof(LocalSave.CurrentPlayinglist));
+					localSettings.Values.Remove(nameof(LocalSave.LastPlayedTrack));
+					localSettings.Values.Remove(nameof(LocalSave.PlayBackPosition));
+					DatabaseHelper.Instance.SetActiveExternalPlaybackPath(null);
+					await DatabaseHelper.Instance.ClearExternalSongsAsync();
+					if (hadMissingTracks)
+						GlobalNotification.Warning("Previous external playback files are no longer available.", subTitle: "Playback", duration: TimeSpan.FromSeconds(6), key: "playback-error");
+					return;
+				}
 				break;
 			case "AllSongsViewPage":
 				list = (await DatabaseHelper.Instance.LoadSongsFromDB(
@@ -997,6 +1012,9 @@ public class MusicPlayer
 		{
 			var token = cts.Token;
 			var skipped = new List<string?> { failedPath };
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			if (!string.IsNullOrEmpty(failedPath))
+				seen.Add(failedPath);
 
 			while (true)
 			{
@@ -1042,6 +1060,12 @@ public class MusicPlayer
 				if (result.Value.Loaded) break;
 
 				failedPath = result.Value.Path;
+				if (!string.IsNullOrEmpty(failedPath) && !seen.Add(failedPath))
+				{
+					// Wrapped back to a track that already failed; stop instead of retrying the same missing file.
+					Pause();
+					break;
+				}
 				skipped.Add(failedPath);
 			}
 
