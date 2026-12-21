@@ -893,37 +893,88 @@ public partial class DatabaseHelper
 	/// <see langword="true"/> if the song and scan metadata were committed; <see langword="false"/> if the file
 	/// changed after initial extraction and re-reading its tags failed (leaving existing data untouched).
 	/// </returns>
-	public async Task<bool> ImportSongAndMetaAlreadyLockedAsync(Song song, FileScanMeta meta)
+	/// <summary>
+	/// Outcome of importing a song after checking for concurrent file changes and import policies.
+	/// </summary>
+	public enum SongImportResult
 	{
+		Imported,
+		ReadFailed,
+		SkippedBelowDuration,
+		SkippedDuplicate
+	}
+
+	public async Task<SongImportResult> ImportSongAndMetaAlreadyLockedAsync(
+		Song song,
+		FileScanMeta meta,
+		double? ignoreTrackDuration = null,
+		bool ignoreDuplicates = false)
+	{
+		string? replacedCover = null;
 		if (HasFileChangedSinceExtraction(song, song.Path))
 		{
-			var (refreshed, succeeded) = await LibraryScanner.ExtractSongMetadata(song.Path, 0);
+			var (refreshed, succeeded) = await LibraryScanner.ExtractSongMetadata(song.Path, ignoreTrackDuration ?? 0);
 			if (!succeeded)
-				return false;
+				return SongImportResult.ReadFailed;
 
-			CopyExtractedMetadataFields(song, refreshed);
+			if (ignoreTrackDuration.HasValue && refreshed.Duration <= ignoreTrackDuration.Value)
+				return SongImportResult.SkippedBelowDuration;
+
+			replacedCover = CopyExtractedMetadataFields(song, refreshed);
 			meta = LibraryScanner.BuildFileScanMeta(song.Path);
 		}
 
+		bool deleteReplacedCover = false;
+		bool skippedDuplicate = false;
 		await _database.RunInTransactionAsync(conn =>
 		{
-			MergePendingAndUpsertSongCore(conn, song);
+			if (!MergePendingAndUpsertSongCore(conn, song, ignoreDuplicates))
+			{
+				skippedDuplicate = true;
+				return;
+			}
+
 			meta.Path = song.Path;
 			UpsertFileScanMetaCore(conn, meta);
+
+			if (!string.IsNullOrEmpty(replacedCover) &&
+				!string.Equals(replacedCover, song.Cover, StringComparison.OrdinalIgnoreCase))
+			{
+				bool stillReferenced = conn.ExecuteScalar<int>(
+					@"SELECT EXISTS(
+						SELECT 1 FROM Songs WHERE Cover = ? COLLATE NOCASE
+						UNION ALL
+						SELECT 1 FROM ExternalSongs WHERE Cover = ? COLLATE NOCASE
+					  )",
+					replacedCover, replacedCover) != 0;
+				deleteReplacedCover = !stillReferenced;
+			}
 		});
+
+		if (skippedDuplicate)
+			return SongImportResult.SkippedDuplicate;
+
+		if (deleteReplacedCover)
+			CoverArtHelper.DeleteThumbnailFiles(replacedCover);
+
 		await PruneUnusedArtists();
 		await RebuildFts();
-		return true;
+		return SongImportResult.Imported;
 	}
 
 	/// <summary>
 	/// Imports or updates songs (for example from CLI playlist add) inside a transaction while
-	/// preserving any still-queued pending tag values and safely promoting matching <c>ExternalSongs</c>.
+	/// preserving any still-queued pending tag values, re-checking duration/duplicate policies after
+	/// refreshing changed files, and safely promoting matching <c>ExternalSongs</c>.
 	/// </summary>
-	public async Task ImportSongsPreservingPendingWritesAsync(List<Song> songs)
+	public async Task<Dictionary<string, SongImportResult>> ImportSongsPreservingPendingWritesAsync(
+		List<Song> songs,
+		double? ignoreTrackDuration = null,
+		bool ignoreDuplicates = false)
 	{
+		var results = new Dictionary<string, SongImportResult>(StringComparer.OrdinalIgnoreCase);
 		if (songs == null || songs.Count == 0)
-			return;
+			return results;
 
 		await RunWithPendingTagWriteLocksAsync(songs.Select(s => s.Path), async () =>
 		{
@@ -931,6 +982,7 @@ public partial class DatabaseHelper
 			{
 				await RefreshStaleSongSnapshotsAsync(songs);
 				bool changedBeforeCommit = false;
+				results.Clear();
 				await _database.RunInTransactionAsync(conn =>
 				{
 					if (attempt == 0 && songs.Any(s => HasFileChangedSinceExtraction(s, s.Path)))
@@ -940,7 +992,17 @@ public partial class DatabaseHelper
 					}
 
 					foreach (var song in songs)
-						MergePendingAndUpsertSongCore(conn, song);
+					{
+						if (ignoreTrackDuration.HasValue && song.Duration <= ignoreTrackDuration.Value)
+						{
+							results[song.Path] = SongImportResult.SkippedBelowDuration;
+							continue;
+						}
+
+						results[song.Path] = MergePendingAndUpsertSongCore(conn, song, ignoreDuplicates)
+							? SongImportResult.Imported
+							: SongImportResult.SkippedDuplicate;
+					}
 				});
 				if (!changedBeforeCommit)
 					break;
@@ -948,9 +1010,11 @@ public partial class DatabaseHelper
 			await PruneUnusedArtists();
 			await RebuildFts();
 		});
+
+		return results;
 	}
 
-	private void MergePendingAndUpsertSongCore(SQLiteConnection conn, Song song)
+	private bool MergePendingAndUpsertSongCore(SQLiteConnection conn, Song song, bool ignoreDuplicates = false)
 	{
 		var existingSong = conn.Query<Song>("SELECT * FROM Songs WHERE Path = ?", song.Path).FirstOrDefault()
 			?? conn.Query<Song>("SELECT * FROM Songs WHERE Path = ? COLLATE NOCASE LIMIT 1", song.Path).FirstOrDefault();
@@ -980,6 +1044,13 @@ public partial class DatabaseHelper
 		if (existingSong != null && libPending != null)
 			ApplyPendingTagFields(song, existingSong, libPending);
 
+		if (ignoreDuplicates && conn.ExecuteScalar<int>(
+			"SELECT COUNT(*) FROM Songs WHERE Title = ? AND Artists = ? AND Album = ? AND Path != ?",
+			song.Title, song.Artists, song.Album, canonicalPath) > 0)
+		{
+			return false;
+		}
+
 		UpsertSongCore(conn, song);
 		SyncSongArtistsForSong(conn, song);
 
@@ -987,6 +1058,7 @@ public partial class DatabaseHelper
 			MigrateExternalPendingToSongsCore(conn, canonicalPath, extPending);
 
 		BumpPathTagVersion(canonicalPath);
+		return true;
 	}
 
 	/// <summary>
@@ -1209,7 +1281,11 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task DeleteAllSongsFromDB()
 	{
-		await _database.ExecuteAsync("DELETE FROM Songs");
+		await _database.RunInTransactionAsync(conn =>
+		{
+			conn.Execute("DELETE FROM Songs");
+			conn.Execute("DELETE FROM QueuedPlayingList WHERE IsExternal = 0");
+		});
 	}
 
 	/// <summary>
@@ -1756,10 +1832,12 @@ public partial class DatabaseHelper
 			|| current.LastWriteTimeUtc.Ticks != candidate.ExtractedLastWriteTimeUtcTicks.Value;
 	}
 
-	private static void CopyExtractedMetadataFields(Song target, Song source)
+	private static string? CopyExtractedMetadataFields(Song target, Song source)
 	{
-		if (!string.Equals(target.Cover, source.Cover, StringComparison.OrdinalIgnoreCase))
-			CoverArtHelper.DeleteThumbnailFiles(target.Cover);
+		// Defer thumbnail deletion until after pending-tag merge so a pending cover overlaid on target is never deleted.
+		string? replacedCover = !string.Equals(target.Cover, source.Cover, StringComparison.OrdinalIgnoreCase)
+			? target.Cover
+			: null;
 		target.Title = source.Title;
 		target.Artists = source.Artists;
 		target.Album = source.Album;
@@ -1781,6 +1859,7 @@ public partial class DatabaseHelper
 			target.ExtractedFileSizeBytes = source.ExtractedFileSizeBytes;
 		if (source.ExtractedLastWriteTimeUtcTicks.HasValue)
 			target.ExtractedLastWriteTimeUtcTicks = source.ExtractedLastWriteTimeUtcTicks;
+		return replacedCover;
 	}
 
 	private static void ApplyPendingTagFields(Song targetSong, Song sourceSong, PendingTagWriteRow pending)
@@ -2386,17 +2465,24 @@ public partial class DatabaseHelper
 	/// <returns>
 	/// A task that represents the asynchronous operation of adding the provided songs to the queue.
 	/// </returns>
-	public async Task AddSongsToQueuedPlayingList(List<string> songPaths, bool isExternal = false)
+	public Task AddSongsToQueuedPlayingList(List<string> songPaths, bool isExternal = false)
+		=> AddSongsToQueuedPlayingList(songPaths.Select(p => (p, isExternal)));
+
+	/// <summary>
+	/// Adds songs to the end of the queued playing list while preserving selection order and per-track external state.
+	/// </summary>
+	public async Task AddSongsToQueuedPlayingList(IEnumerable<(string Path, bool IsExternal)> songs)
 	{
-		int basePosition = await GetNextQueuePosition();
-		int externalFlag = isExternal ? 1 : 0;
+		var items = songs.ToList();
+		if (items.Count == 0)
+			return;
 
 		await _database.RunInTransactionAsync(conn =>
 		{
-			int position = basePosition;
+			int position = conn.ExecuteScalar<int>("SELECT COALESCE(MAX(Position), -1) + 1 FROM QueuedPlayingList");
 			bool duplicateAllowed = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.duplicateQueueAllowed)]?.ToString() ?? "false");
 
-			foreach (var songPath in songPaths)
+			foreach (var (songPath, isExternal) in items)
 			{
 				if (!duplicateAllowed)
 				{
@@ -2404,7 +2490,7 @@ public partial class DatabaseHelper
 					if (exists > 0) continue;
 				}
 
-				conn.Execute(@"INSERT INTO QueuedPlayingList (Path, Position, IsExternal) VALUES (?, ?, ?)", songPath, position++, externalFlag);
+				conn.Execute(@"INSERT INTO QueuedPlayingList (Path, Position, IsExternal) VALUES (?, ?, ?)", songPath, position++, isExternal ? 1 : 0);
 			}
 		});
 		MusicControl._instance?.ViewModel.CurrentSongInfoForUpdateOverlay();
@@ -3564,7 +3650,10 @@ public partial class DatabaseHelper
 		await _database.RunInTransactionAsync(conn =>
 		{
 			foreach (var path in paths)
+			{
 				conn.Execute("DELETE FROM Songs WHERE Path = ?", path);
+				conn.Execute("DELETE FROM QueuedPlayingList WHERE Path = ? AND IsExternal = 0", path);
+			}
 		});
 
 		await PruneUnusedArtists();

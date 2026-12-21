@@ -81,72 +81,100 @@ public class LibraryScanner
 		if (IsScanning) return;
 
 		_isScanning = true;
-		GlobalNotification.Dismiss("full-scan-needed");
-		string type = "";
-		string message = "";
-		List<string> failedFiles = [];
-		List<string> scannedLibraries = [];
-
-		var scanHandle = await GlobalNotification.ShowProgressAsync(
-			"Scanning music libraries...",
-			subTitle: "Library Scan",
-			key: "library-scan",
-			progressType: GrowlCardProgressType.Bar,
-			progress: 0);
-
-		_scanTask = Task.Run(async () =>
+		GrowlHandle? scanHandle = null;
+		bool handleCompleted = false;
+		try
 		{
-			(type, message, failedFiles, scannedLibraries) = await ScanLibraries(scanHandle);
-		});
+			GlobalNotification.Dismiss("full-scan-needed");
+			string type = "";
+			string message = "";
+			List<string> failedFiles = [];
+			List<string> scannedLibraries = [];
 
-		await _scanTask;
+			scanHandle = await GlobalNotification.ShowProgressAsync(
+				"Scanning music libraries...",
+				subTitle: "Library Scan",
+				key: "library-scan",
+				progressType: GrowlCardProgressType.Bar,
+				progress: 0);
 
-		if (failedFiles.Count > 0)
-		{
-			var preview = string.Join("\n", failedFiles.Take(3).Select(Path.GetFileName));
-			string failSummary = failedFiles.Count == 1
-				? $"Failed to read metadata for:\n{failedFiles[0]}"
-				: $"Failed to read metadata for {failedFiles.Count} files:\n{preview}" + (failedFiles.Count > 3 ? $"\n...and {failedFiles.Count - 3} more." : string.Empty);
+			_scanTask = Task.Run(async () =>
+			{
+				(type, message, failedFiles, scannedLibraries) = await ScanLibraries(scanHandle);
+			});
 
-			NotificationAction[]? copyAction = failedFiles.Count > 1
-				? [new NotificationAction("Copy Paths", () =>
-				{
-					var pkg = new Windows.ApplicationModel.DataTransfer.DataPackage();
-					pkg.SetText(string.Join(Environment.NewLine, failedFiles));
-					Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
-				})]
-				: null;
+			await _scanTask;
 
-			GlobalNotification.Error(
-				failSummary,
-				subTitle: "Metadata Read Failed",
-				duration: TimeSpan.FromSeconds(15),
-				key: "scan-failed-files",
-				actions: copyAction);
+			if (failedFiles.Count > 0)
+			{
+				var preview = string.Join("\n", failedFiles.Take(3).Select(Path.GetFileName));
+				string failSummary = failedFiles.Count == 1
+					? $"Failed to read metadata for:\n{failedFiles[0]}"
+					: $"Failed to read metadata for {failedFiles.Count} files:\n{preview}" + (failedFiles.Count > 3 ? $"\n...and {failedFiles.Count - 3} more." : string.Empty);
+
+				NotificationAction[]? copyAction = failedFiles.Count > 1
+					? [new NotificationAction("Copy Paths", () =>
+					{
+						var pkg = new Windows.ApplicationModel.DataTransfer.DataPackage();
+						pkg.SetText(string.Join(Environment.NewLine, failedFiles));
+						Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
+					})]
+					: null;
+
+				GlobalNotification.Error(
+					failSummary,
+					subTitle: "Metadata Read Failed",
+					duration: TimeSpan.FromSeconds(15),
+					key: "scan-failed-files",
+					actions: copyAction);
+			}
+
+			switch (type)
+			{
+				case "Success":
+				case "Warning":
+					try
+					{
+						await DatabaseHelper.Instance.MarkLibrariesScannedAsync(scannedLibraries);
+					}
+					catch (Exception ex)
+					{
+						GlobalNotification.Error(
+							$"Scan finished, but could not mark libraries as scanned: {ex.Message}",
+							subTitle: "Library Scan",
+							duration: TimeSpan.FromSeconds(15),
+							key: "library-scan-mark-error");
+					}
+
+					GlobalNotification.CompleteProgress(
+						scanHandle,
+						type == "Success" ? GrowlCardSeverity.Success : GrowlCardSeverity.Warning,
+						message,
+						subTitle: "Library Scan",
+						duration: TimeSpan.FromSeconds(type == "Success" ? 8 : 10),
+						key: "library-scan");
+					handleCompleted = true;
+					break;
+				case "Error":
+					GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Error, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(15), key: "library-scan");
+					handleCompleted = true;
+					break;
+				default:
+					scanHandle?.Close();
+					handleCompleted = true;
+					break;
+			}
 		}
-
-		switch (type)
+		finally
 		{
-			case "Success":
-				await DatabaseHelper.Instance.MarkLibrariesScannedAsync(scannedLibraries);
-				GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Success, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(8), key: "library-scan");
-				break;
-			case "Warning":
-				await DatabaseHelper.Instance.MarkLibrariesScannedAsync(scannedLibraries);
-				GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Warning, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(10), key: "library-scan");
-				break;
-			case "Error":
-				GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Error, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(15), key: "library-scan");
-				break;
-			default:
+			if (!handleCompleted)
 				scanHandle?.Close();
-				break;
-		}
 
-		_isScanning = false;
-		FolderOperations.InvalidateCache();
-		MusicPlayer.Instance.ResetOrReloadPlayer();
-		TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.NoProgress);
+			_isScanning = false;
+			FolderOperations.InvalidateCache();
+			MusicPlayer.Instance.ResetOrReloadPlayer();
+			TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.NoProgress);
+		}
 	}
 
 	/// <summary>

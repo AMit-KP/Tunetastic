@@ -201,6 +201,7 @@ public static class CliPlaylistAdd
 		var inPlaylist = await WithBusyRetry(() => DatabaseHelper.Instance.GetSongsInPlaylist(playlistName));
 		var alreadyInPlaylist = inPlaylist.Select(s => s.Path).ToHashSet(StringComparer.Ordinal);
 
+		Dictionary<string, DatabaseHelper.SongImportResult>? importResults = null;
 		if (!options.DryRun)
 		{
 			cancellationToken.ThrowIfCancellationRequested();
@@ -208,16 +209,21 @@ public static class CliPlaylistAdd
 
 			try
 			{
-				await WithBusyRetry(() => DatabaseHelper.Instance.ImportSongsPreservingPendingWritesAsync(songs));
+				importResults = await WithBusyRetry(() => DatabaseHelper.Instance.ImportSongsPreservingPendingWritesAsync(songs, ignoreDuration, ignoreDuplicates));
+				var importedSongs = songs
+					.Where(s => !importResults.TryGetValue(s.Path, out var r) || r == DatabaseHelper.SongImportResult.Imported)
+					.ToList();
 				// Scan-meta is only tracked for files inside the libraries: the auto-scan reconciler
 				// deletes tracked paths it cannot find under a library root, so out-of-library tracks
 				// must not be registered there.
-				var metas = candidates
-					.Where(c => IsUnderLibraryRoot(c.Import.Song.Path, libraryRoots))
-					.Select(c => LibraryScanner.BuildFileScanMeta(c.Import.Song.Path))
+				var metas = importedSongs
+					.Where(s => IsUnderLibraryRoot(s.Path, libraryRoots))
+					.Select(s => LibraryScanner.BuildFileScanMeta(s.Path))
 					.ToList();
-				await WithBusyRetry(() => DatabaseHelper.Instance.UpdateFileScanMeta(metas));
-				await WithBusyRetry(() => DatabaseHelper.Instance.AddSongsToPlaylist(playlistName, songs.Select(s => s.Path).ToList()));
+				if (metas.Count > 0)
+					await WithBusyRetry(() => DatabaseHelper.Instance.UpdateFileScanMeta(metas));
+				if (importedSongs.Count > 0)
+					await WithBusyRetry(() => DatabaseHelper.Instance.AddSongsToPlaylist(playlistName, importedSongs.Select(s => s.Path).ToList()));
 			}
 			catch (Exception ex)
 			{
@@ -234,6 +240,13 @@ public static class CliPlaylistAdd
 		foreach (var (import, displayTitle) in candidates)
 		{
 			string effectivePath = import.Song.Path;
+			if (importResults != null && importResults.TryGetValue(effectivePath, out var importResult) && importResult != DatabaseHelper.SongImportResult.Imported)
+			{
+				report.Tracks.Add(SkippedEntry(import, effectivePath, displayTitle, importResult == DatabaseHelper.SongImportResult.SkippedBelowDuration
+					? $"Duration {import.Song.Duration:0.#}s is at or below the 'ignore tracks below duration' setting ({ignoreDuration:0.#}s)."
+					: "A track with the same title, artist and album is already in the library (duplicate detection is on)."));
+				continue;
+			}
 			if (!IsUnderLibraryRoot(effectivePath, libraryRoots))
 				import.Warnings.Add("Lives outside your configured libraries: excluded from auto-scan tracking and dropped by the next full re-scan.");
 			if (options.DryRun)

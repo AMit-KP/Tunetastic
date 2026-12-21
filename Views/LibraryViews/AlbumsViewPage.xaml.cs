@@ -363,6 +363,8 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 																	 ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
 																	 whereCondition: $"{SongProperty.Album.ToString()} = '{(albumModel?.Album == "Unknown" ? "Unknown Album" : albumModel?.Album)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
+		if (songPaths.Count == 0)
+			return;
 		MusicPlayer.Instance.LoadPlaylist(songPaths, songPaths[0]);
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = $"AlbumGroup>{albumModel?.Album}";
 		AlbumTileView.SelectedItem = albumModel;
@@ -430,12 +432,11 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 					if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
 						deleted++;
 				}
-				if (deleted == songPaths.Count)
-					AlbumsGroup.Remove(albumModel!);
 				if (deleted > 0)
 				{
 					MusicPlayer.Instance.HandleAfterDelete();
 					GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of Album {albumModel?.Album} deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+					await UpdateListBasedOnSorting();
 				}
 			}
 			if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
@@ -567,20 +568,11 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 					deleted++;
 			}
 
-			if (deleted == songPaths.Count)
-			{
-				List<AlbumModel> albumList = new();
-				foreach (var item in albumModels)
-					albumList.Add((AlbumModel)item);
-
-				foreach (var albumModel in albumList)
-					AlbumTileView.Items.Remove(albumModel);
-			}
-
 			if (deleted > 0)
 			{
 				MusicPlayer.Instance.HandleAfterDelete();
 				GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of selected albums deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				await UpdateListBasedOnSorting();
 			}
 		}
 		if (await DatabaseHelper.Instance.GetSongsCount() <= 0)

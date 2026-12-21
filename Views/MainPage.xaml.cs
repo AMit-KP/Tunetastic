@@ -2536,13 +2536,10 @@ ShowEditSongInfo:
 				var existingInDb = (await DatabaseHelper.Instance.FilterExistingSongs(files))
 					.ToHashSet(StringComparer.OrdinalIgnoreCase);
 				var externalFiles = files.Where(f => !existingInDb.Contains(f)).ToList();
-				var internalFiles = files.Where(f => existingInDb.Contains(f)).ToList();
 
 				await EnsureExternalSongsSavedAsync(externalFiles, forPlaySession: false);
-				if (internalFiles.Count > 0)
-					await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(internalFiles, isExternal: false);
-				if (externalFiles.Count > 0)
-					await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(externalFiles, isExternal: true);
+				await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(
+					files.Select(f => (f, !existingInDb.Contains(f))));
 
 				GlobalNotification.Info($"Added {files.Count} track(s) to queue.", subTitle: "Queue");
 				break;

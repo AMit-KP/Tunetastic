@@ -779,10 +779,10 @@ public class MusicPlayer
 	/// <param name="autoChange">Indicates whether this is an automatic change. Default is false.</param>
 	public async Task Next(bool autoChange = false)
 	{
-		if (LibraryScanner.IsScanning) return;
-
 		if (autoChange && SleepTimerService.Instance.ConsumePendingEndOfTrack())
 			return;
+
+		if (LibraryScanner.IsScanning) return;
 
 		try
 		{
@@ -826,7 +826,7 @@ public class MusicPlayer
 			{
 				var queuedPath = queuedList[0].Path;
 				// Take the song off the queue before trying it, so a song that fails isn't picked again.
-				await DatabaseHelper.Instance.ClearFromQueue();
+				await DatabaseHelper.Instance.ClearFromQueue(queuedPath);
 				bool loaded = await TryLoadSong(queuedPath, play, fadeType);
 				if (!SongQueue) GlobalNotification.Success("Queue started.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
 				SongQueue = true;
