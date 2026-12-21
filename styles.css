@@ -1511,8 +1511,8 @@ body.rtl-mode #nav-home-btn:hover .btn-arrow-icon {
   color: var(--accent-cyan);
   background: rgba(96, 205, 255, 0.12);
   border: 1px solid rgba(96, 205, 255, 0.28);
-  border-radius: var(--radius-full);
-  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  padding: 1px 8px;
   line-height: 1.4;
 }
 
@@ -1528,10 +1528,10 @@ body.rtl-mode #nav-home-btn:hover .btn-arrow-icon {
 .ws-contributor-chip {
   display: inline-flex;
   align-items: center;
-  padding: 4px 11px;
-  border-radius: var(--radius-full);
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 600;
