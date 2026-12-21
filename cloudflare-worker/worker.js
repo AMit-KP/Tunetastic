@@ -151,10 +151,10 @@ function normalizeContributorName(raw) {
   const clean = String(raw || "")
     .replace(/^@+/, "")
     .replace(/[@\r\n`|]/g, "")
-    .trim()
-    .slice(0, 40);
-  if (!clean || clean.toLowerCase() === "unknown") return "";
-  return clean;
+    .trim();
+  if (!clean) return "";
+  const lower = clean.toLowerCase();
+  return (lower === "unknown" || lower === "anonymous") ? "Anonymous" : clean;
 }
 
 function collectContributorsFromMap(map, targetSet, displayList) {
@@ -168,14 +168,23 @@ function collectContributorsFromMap(map, targetSet, displayList) {
     if (obj.contributor) {
       String(obj.contributor).split(",").forEach(part => candidates.push(part));
     }
+    if (candidates.length === 0) {
+      candidates.push("Anonymous");
+    }
+    let addedAny = false;
     for (const c of candidates) {
       const clean = normalizeContributorName(c);
       if (!clean) continue;
+      addedAny = true;
       const lower = clean.toLowerCase();
       if (!targetSet.has(lower)) {
         targetSet.add(lower);
         displayList.push(clean);
       }
+    }
+    if (!addedAny && !targetSet.has("anonymous")) {
+      targetSet.add("anonymous");
+      displayList.push("Anonymous");
     }
   }
 }
@@ -194,7 +203,7 @@ async function getLanguageContributors(env, language) {
 
 async function recordLanguageContributors(env, language, names) {
   if (!language || !Array.isArray(names) || names.length === 0) return;
-  const cleaned = names.map(normalizeContributorName).filter(Boolean);
+  const cleaned = names.map(raw => normalizeContributorName(raw) || "Anonymous");
   if (cleaned.length === 0) return;
 
   const kvKey = `contributors:${language}`;
@@ -1383,7 +1392,10 @@ export default {
         for (const lang of Object.keys(approvedPerLang)) {
           try {
             const persisted = await getLanguageContributors(env, lang);
-            persisted.forEach(name => contributorsSet.add(name));
+            persisted.forEach(name => {
+              const lower = name ? name.toLowerCase() : "";
+              if (lower && lower !== "unknown" && lower !== "anonymous") contributorsSet.add(name);
+            });
           } catch {}
         }
 

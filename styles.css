@@ -1470,9 +1470,10 @@ body.rtl-mode #nav-home-btn:hover .btn-arrow-icon {
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-  max-height: 160px;
+  max-height: 260px;
   opacity: 1;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
   transition: opacity 0.18s ease, max-height 0.2s cubic-bezier(0.16, 1, 0.3, 1), margin 0.2s ease, padding 0.2s ease, transform 0.2s ease;
 }
 
@@ -1527,8 +1528,7 @@ body.rtl-mode #nav-home-btn:hover .btn-arrow-icon {
 .ws-contributor-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 10px 3px 4px;
+  padding: 4px 11px;
   border-radius: var(--radius-full);
   background: rgba(255, 255, 255, 0.045);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -1536,35 +1536,13 @@ body.rtl-mode #nav-home-btn:hover .btn-arrow-icon {
   font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
-  max-width: 220px;
+  word-break: break-word;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .ws-contributor-chip:hover {
   border-color: rgba(96, 205, 255, 0.4);
   background: rgba(96, 205, 255, 0.08);
-}
-
-.ws-contributor-avatar {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, rgba(96, 205, 255, 0.28), rgba(168, 85, 247, 0.28));
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #e2e8f0;
-  font-size: 9.5px;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-transform: uppercase;
-  flex-shrink: 0;
-}
-
-.ws-contributor-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Symmetrical Circuit Visual Stage: Donut + Satellite Pills + Audio HUD */

@@ -2161,11 +2161,12 @@
     const names = [];
     const addName = (raw) => {
       const clean = String(raw || '').replace(/^@+/, '').trim();
-      if (!clean || clean.toLowerCase() === 'unknown') return;
-      const lower = clean.toLowerCase();
+      const lowerRaw = clean.toLowerCase();
+      const display = (!clean || lowerRaw === 'unknown' || lowerRaw === 'anonymous') ? 'Anonymous' : clean;
+      const lower = display.toLowerCase();
       if (!seen.has(lower)) {
         seen.add(lower);
-        names.push(clean);
+        names.push(display);
       }
     };
 
@@ -2178,11 +2179,21 @@
       if (!map || typeof map !== 'object') return;
       for (const obj of Object.values(map)) {
         if (!obj || typeof obj !== 'object') continue;
-        if (Array.isArray(obj.contributors)) {
-          obj.contributors.forEach(addName);
+        let foundAny = false;
+        if (Array.isArray(obj.contributors) && obj.contributors.length > 0) {
+          obj.contributors.forEach(c => {
+            foundAny = true;
+            addName(c);
+          });
         }
         if (obj.contributor) {
-          String(obj.contributor).split(',').forEach(addName);
+          String(obj.contributor).split(',').forEach(c => {
+            foundAny = true;
+            addName(c);
+          });
+        }
+        if (!foundAny) {
+          addName('Anonymous');
         }
       }
     };
@@ -2208,10 +2219,9 @@
     if (listEl.dataset.signature === signature) return;
     listEl.dataset.signature = signature;
 
-    listEl.innerHTML = names.map(name => {
-      const initial = name.charAt(0).toUpperCase() || '?';
-      return `<span class="ws-contributor-chip" title="${escapeHtml(name)}"><span class="ws-contributor-avatar">${escapeHtml(initial)}</span><span class="ws-contributor-name">${escapeHtml(name)}</span></span>`;
-    }).join('');
+    listEl.innerHTML = names.map(name =>
+      `<span class="ws-contributor-chip" title="${escapeHtml(name)}">${escapeHtml(name)}</span>`
+    ).join('');
   }
 
   // -------------------------------------------------------------------------
