@@ -81,7 +81,7 @@
   "tag": "v1.66.19",
   "published_at": "2026-10-19",
   "prerelease": false,
-  "downloads": 33
+  "downloads": 35
  },
  {
   "tag": "v1.67.13",
@@ -123,18 +123,18 @@
   "tag": "v1.82.27",
   "published_at": "2026-11-20",
   "prerelease": false,
-  "downloads": 30
+  "downloads": 45
  },
  {
   "tag": "v1.83.25",
   "published_at": "2026-12-03",
   "prerelease": true,
-  "downloads": 52
+  "downloads": 53
  },
  {
   "tag": "v1.87.25",
   "published_at": "2026-12-13",
   "prerelease": true,
-  "downloads": 4
+  "downloads": 5
  }
 ]
