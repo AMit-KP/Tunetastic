@@ -133,6 +133,11 @@
 
   // Dynamic status cache from Cloudflare
   let liveStatus = { locks: {}, approved: {}, merged: {}, proposals: {} };
+  let liveStatusByLang = {};
+  let homeStatusByLang = {};
+  let isHomeStatusSyncing = false;
+  let lastHomeStatusSyncAt = 0;
+  const HOME_STATUS_COOLDOWN_MS = 2 * 60 * 1000;
   let currentDrafts = {};
   let isIncognitoMode = false;
 
@@ -515,6 +520,7 @@
     if (hash === '#home' || hash === '') {
       showView('home');
       renderHomeLanguages();
+      refreshHomeLanguagesLiveStatus(false);
     } else if (hash.startsWith('#translate/')) {
       const langCode = hash.replace('#translate/', '').trim();
       if (langCode && langCode !== 'qps-ploc') {
@@ -653,18 +659,32 @@
           if (item.placeholders && item.placeholders.length > 0) counts.tokens++;
         });
       } else {
+        const langStatus = liveStatusByLang[langCode] || null;
+        const homeStatus = homeStatusByLang[langCode] || null;
+        const approvedMap = (langStatus && langStatus.approved) || {};
+        const mergedMap = (langStatus && langStatus.merged) || {};
+        const proposalsMap = (langStatus && langStatus.proposals) || {};
+        const locksMap = (langStatus && langStatus.locks) || {};
+        const approvedKeysSet = (!langStatus && homeStatus && homeStatus.approvedKeys) ? homeStatus.approvedKeys : null;
+        const mergedKeysSet = (!langStatus && homeStatus && homeStatus.mergedKeys) ? homeStatus.mergedKeys : null;
+
         catalog.items.forEach(item => {
           const trans = getCatalogTranslation(langCode, item.key);
+          const isApproved = approvedKeysSet ? approvedKeysSet.has(item.key) : Boolean(approvedMap[item.key]);
+          const isMerged = mergedKeysSet ? mergedKeysSet.has(item.key) : Boolean(mergedMap[item.key]);
+          const isTranslated = Boolean(isMerged || (trans && trans.trim()));
           const hasLocalDraft = Boolean(drafts[item.key] || localTrans[item.key]);
-          const isSub = Boolean(submitted[item.key]);
+          const lock = locksMap[item.key];
+          const isOtherDrafting = lock === 'other' || lock === 'both';
+          const proposalMeta = proposalsMap[item.key];
+          const isSub = Boolean((proposalMeta && proposalMeta.count > 0) || submitted[item.key]);
 
-          if (trans && trans.trim()) {
-            counts.translated++;
-          } else if (isSub) {
-            counts.submitted++;
-          } else if (hasLocalDraft) {
-            counts.mine++;
-          } else {
+          if (hasLocalDraft) counts.mine++;
+          if (isOtherDrafting) counts.other++;
+          if (isApproved) counts.approved++;
+          if (isTranslated && !isApproved) counts.translated++;
+          if (isSub) counts.submitted++;
+          if (!isApproved && !isTranslated && !isSub && !hasLocalDraft) {
             counts.available++;
           }
           if (item.placeholders && item.placeholders.length > 0) counts.tokens++;
@@ -702,6 +722,188 @@
     return { total, completed, pct, counts, catData, homeCatData };
   }
 
+  function buildHomeCardSlicesHtml(catData, total) {
+    // High-resolution Segmented Pie Chart for Language Card
+    // Center (52, 52), R = 38, C = 2 * PI * 38 ~ 238.76104
+    const R = 38;
+    const C = 2 * Math.PI * R;
+    const activeCats = catData.filter(c => c.count > 0);
+    const hasMultiple = activeCats.length > 1;
+    const gap = hasMultiple ? 1.8 : 0;
+
+    let slicesHtml = '';
+    let cumulativeOffset = 0;
+
+    activeCats.forEach(cat => {
+      const rawArc = (cat.count / total) * C;
+      const visibleArc = Math.max(1.0, rawArc - gap);
+      const remainingCirc = C - visibleArc;
+      const catPct = total > 0 ? ((cat.count / total) * 100).toFixed(0) : 0;
+
+      slicesHtml += `
+          <circle class="card-donut-slice slice-${cat.key}"
+            cx="52" cy="52" r="${R}" fill="none"
+            stroke="${cat.color}" stroke-width="16"
+            stroke-dasharray="${visibleArc} ${remainingCirc}"
+            stroke-dashoffset="${-cumulativeOffset}"
+            data-key="${cat.key}" data-label="${cat.label}" data-count="${cat.count}" data-color="${cat.color}"
+            data-pct="${catPct}%">
+          </circle>
+        `;
+      cumulativeOffset += rawArc;
+    });
+
+    return slicesHtml;
+  }
+
+  function attachHomeCardSliceHoverHandlers(card) {
+    const slices = card.querySelectorAll('.card-donut-slice');
+    const hudPct = card.querySelector('.card-hud-pct');
+    const hudLbl = card.querySelector('.card-hud-label');
+    const hudSub = card.querySelector('.card-hud-sub');
+
+    slices.forEach(slice => {
+      slice.addEventListener('mousedown', (e) => e.preventDefault());
+      slice.addEventListener('mouseenter', (e) => {
+        e.stopPropagation();
+        const label = slice.getAttribute('data-label') || '';
+        const count = slice.getAttribute('data-count') || '0';
+        const slicePct = slice.getAttribute('data-pct') || '0%';
+        const color = slice.getAttribute('data-color') || '#60cdff';
+
+        if (hudPct) {
+          hudPct.textContent = slicePct;
+          hudPct.setAttribute('fill', color);
+        }
+        if (hudLbl) {
+          hudLbl.textContent = label.toUpperCase();
+          hudLbl.setAttribute('fill', color);
+        }
+        if (hudSub) {
+          hudSub.textContent = `${count} strings`;
+          hudSub.setAttribute('fill', '#94a3b8');
+        }
+      });
+
+      slice.addEventListener('mouseleave', (e) => {
+        e.stopPropagation();
+        const pct = card.dataset.pct || '0';
+        const completed = card.dataset.completed || '0';
+        const total = card.dataset.total || '0';
+        if (hudPct) {
+          hudPct.textContent = `${pct}%`;
+          hudPct.setAttribute('fill', '#60cdff');
+        }
+        if (hudLbl) {
+          hudLbl.textContent = 'COMPLETE';
+          hudLbl.setAttribute('fill', '#94a3b8');
+        }
+        if (hudSub) {
+          hudSub.textContent = `${completed} / ${total}`;
+          hudSub.setAttribute('fill', '#64748b');
+        }
+      });
+    });
+  }
+
+  function getHomeCardSignature(total, completed, pct, catData) {
+    return `${total}|${completed}|${pct}|${catData.map(c => `${c.key}:${c.count}`).join(',')}`;
+  }
+
+  function updateHomeLanguageCard(card, langCode) {
+    const breakdown = getLanguageBreakdown(langCode);
+    const total = breakdown.total;
+    const completed = breakdown.completed;
+    const pct = breakdown.pct;
+    const catData = breakdown.homeCatData || breakdown.catData;
+    const signature = getHomeCardSignature(total, completed, pct, catData);
+
+    if (card.dataset.signature === signature) return;
+
+    card.dataset.pct = String(pct);
+    card.dataset.completed = String(completed);
+    card.dataset.total = String(total);
+    card.dataset.signature = signature;
+
+    const slicesGroup = card.querySelector('.card-donut-slices');
+    if (slicesGroup) {
+      slicesGroup.innerHTML = buildHomeCardSlicesHtml(catData, total);
+      attachHomeCardSliceHoverHandlers(card);
+    }
+
+    const hudPct = card.querySelector('.card-hud-pct');
+    const hudLbl = card.querySelector('.card-hud-label');
+    const hudSub = card.querySelector('.card-hud-sub');
+    if (hudPct) {
+      hudPct.textContent = `${pct}%`;
+      hudPct.setAttribute('fill', '#60cdff');
+    }
+    if (hudLbl) {
+      hudLbl.textContent = 'COMPLETE';
+      hudLbl.setAttribute('fill', '#94a3b8');
+    }
+    if (hudSub) {
+      hudSub.textContent = `${completed} / ${total}`;
+      hudSub.setAttribute('fill', '#64748b');
+    }
+
+    const badge = card.querySelector('.card-strings-badge');
+    if (badge) {
+      badge.className = `card-strings-badge ${pct === 100 ? 'status-done' : (completed > 0 ? 'status-progress' : 'status-empty')}`;
+      const countEl = badge.querySelector('.strings-count');
+      if (countEl) {
+        countEl.innerHTML = `<strong class="highlight-count">${completed}</strong><span class="sep-slash">/</span>${total} strings`;
+      }
+    }
+  }
+
+  async function refreshHomeLanguagesLiveStatus(force = false) {
+    if (!catalog || !catalog.languages) return;
+    if (!homeView || !homeView.classList.contains('active')) return;
+    if (isHomeStatusSyncing) return;
+
+    const now = Date.now();
+    if (!force && lastHomeStatusSyncAt && (now - lastHomeStatusSyncAt) < HOME_STATUS_COOLDOWN_MS) return;
+
+    const langCodes = Object.keys(catalog.languages).filter(code => code !== 'qps-ploc').sort();
+    if (langCodes.length === 0) return;
+
+    isHomeStatusSyncing = true;
+    try {
+      const res = await fetch(`${WORKER_URL}/api/home-status?langs=${encodeURIComponent(langCodes.join(','))}`);
+      if (!res.ok) {
+        console.warn(`Could not fetch homepage status (HTTP ${res.status})`);
+        return;
+      }
+      const data = await res.json();
+      const statuses = (data && data.statuses) || {};
+
+      for (const langCode of langCodes) {
+        const entry = statuses[langCode];
+        if (entry) {
+          homeStatusByLang[langCode] = {
+            approvedKeys: new Set(Array.isArray(entry.approvedKeys) ? entry.approvedKeys : []),
+            mergedKeys: new Set(Array.isArray(entry.mergedKeys) ? entry.mergedKeys : [])
+          };
+        }
+      }
+
+      if (homeView && homeView.classList.contains('active')) {
+        languagesGrid.querySelectorAll('.lang-card-item').forEach(card => {
+          const langCode = card.getAttribute('data-lang');
+          if (langCode) {
+            updateHomeLanguageCard(card, langCode);
+          }
+        });
+      }
+      lastHomeStatusSyncAt = Date.now();
+    } catch (e) {
+      console.warn('Could not fetch homepage Cloudflare status:', e);
+    } finally {
+      isHomeStatusSyncing = false;
+    }
+  }
+
   function renderHomeLanguages() {
     languagesGrid.innerHTML = '';
     if (!catalog || !catalog.languages) return;
@@ -736,38 +938,16 @@
 
       const card = document.createElement('div');
       card.className = 'lang-card-item lang-card';
+      card.setAttribute('data-lang', lang.code);
+      card.dataset.pct = String(pct);
+      card.dataset.completed = String(completed);
+      card.dataset.total = String(total);
+      card.dataset.signature = getHomeCardSignature(total, completed, pct, catData);
       card.style.setProperty('--i', index);
       card.onclick = () => { window.location.hash = `#translate/${lang.code}`; };
 
-      // High-resolution Segmented Pie Chart for Language Card
-      // Center (52, 52), R = 38, C = 2 * PI * 38 ~ 238.76104
       const R = 38;
-      const C = 2 * Math.PI * R;
-      const activeCats = catData.filter(c => c.count > 0);
-      const hasMultiple = activeCats.length > 1;
-      const gap = hasMultiple ? 1.8 : 0;
-
-      let slicesHtml = '';
-      let cumulativeOffset = 0;
-
-      activeCats.forEach(cat => {
-        const rawArc = (cat.count / total) * C;
-        const visibleArc = Math.max(1.0, rawArc - gap);
-        const remainingCirc = C - visibleArc;
-        const catPct = total > 0 ? ((cat.count / total) * 100).toFixed(0) : 0;
-
-        slicesHtml += `
-          <circle class="card-donut-slice slice-${cat.key}"
-            cx="52" cy="52" r="${R}" fill="none"
-            stroke="${cat.color}" stroke-width="16"
-            stroke-dasharray="${visibleArc} ${remainingCirc}"
-            stroke-dashoffset="${-cumulativeOffset}"
-            data-key="${cat.key}" data-label="${cat.label}" data-count="${cat.count}" data-color="${cat.color}"
-            data-pct="${catPct}%">
-          </circle>
-        `;
-        cumulativeOffset += rawArc;
-      });
+      const slicesHtml = buildHomeCardSlicesHtml(catData, total);
 
       card.innerHTML = `
         <div class="card-top-profile">
@@ -806,51 +986,7 @@
         </div>
       `;
 
-      // Slice hover interactivity on each card
-      const slices = card.querySelectorAll('.card-donut-slice');
-      const hudPct = card.querySelector('.card-hud-pct');
-      const hudLbl = card.querySelector('.card-hud-label');
-      const hudSub = card.querySelector('.card-hud-sub');
-
-      slices.forEach(slice => {
-        slice.addEventListener('mousedown', (e) => e.preventDefault());
-        slice.addEventListener('mouseenter', (e) => {
-          e.stopPropagation();
-          const label = slice.getAttribute('data-label') || '';
-          const count = slice.getAttribute('data-count') || '0';
-          const slicePct = slice.getAttribute('data-pct') || '0%';
-          const color = slice.getAttribute('data-color') || '#60cdff';
-
-          if (hudPct) {
-            hudPct.textContent = slicePct;
-            hudPct.setAttribute('fill', color);
-          }
-          if (hudLbl) {
-            hudLbl.textContent = label.toUpperCase();
-            hudLbl.setAttribute('fill', color);
-          }
-          if (hudSub) {
-            hudSub.textContent = `${count} strings`;
-            hudSub.setAttribute('fill', '#94a3b8');
-          }
-        });
-
-        slice.addEventListener('mouseleave', (e) => {
-          e.stopPropagation();
-          if (hudPct) {
-            hudPct.textContent = `${pct}%`;
-            hudPct.setAttribute('fill', '#60cdff');
-          }
-          if (hudLbl) {
-            hudLbl.textContent = 'COMPLETE';
-            hudLbl.setAttribute('fill', '#94a3b8');
-          }
-          if (hudSub) {
-            hudSub.textContent = `${completed} / ${total}`;
-            hudSub.setAttribute('fill', '#64748b');
-          }
-        });
-      });
+      attachHomeCardSliceHoverHandlers(card);
 
       languagesGrid.appendChild(card);
     });
@@ -913,7 +1049,7 @@
 
   async function openWorkspace(langCode) {
     currentLang = langCode;
-    liveStatus = { locks: {}, approved: {}, merged: {}, proposals: {} };
+    liveStatus = liveStatusByLang[langCode] || { locks: {}, approved: {}, merged: {}, proposals: {} };
     safeStorageSet('tunetastic_last_lang', langCode);
     currentPage = getInitialWorkspacePage(langCode);
     currentFilter = 'all';
@@ -991,25 +1127,32 @@
     startLiveStatusPolling();
   }
 
-  async function fetchLiveStatus() {
+  async function fetchLiveStatus(targetLang = currentLang) {
+    if (!targetLang) return null;
     try {
-      const res = await fetch(`${WORKER_URL}/api/status?lang=${currentLang}`, {
+      const res = await fetch(`${WORKER_URL}/api/status?lang=${encodeURIComponent(targetLang)}`, {
         headers: { 'X-Session-ID': SESSION_ID }
       });
       if (res.ok) {
         const data = await res.json();
-        liveStatus = {
+        const statusData = {
           locks: data?.locks || {},
           approved: data?.approved || {},
           merged: data?.merged || {},
           proposals: data?.proposals || {}
         };
-        // Auto-synchronize local submitted records with Cloudflare truth
-        syncSubmittedWithServer(currentLang, liveStatus.proposals);
+        liveStatusByLang[targetLang] = statusData;
+        if (targetLang === currentLang) {
+          liveStatus = statusData;
+          // Auto-synchronize local submitted records with Cloudflare truth
+          syncSubmittedWithServer(targetLang, statusData.proposals);
+        }
+        return statusData;
       }
     } catch (e) {
-      console.warn("Could not fetch live Cloudflare status:", e);
+      console.warn(`Could not fetch live Cloudflare status for ${targetLang}:`, e);
     }
+    return null;
   }
 
   function syncSubmittedWithServer(lang, serverProposals) {
@@ -4049,11 +4192,17 @@
     window.addEventListener('focus', () => {
       if (workspaceView && workspaceView.classList.contains('active')) {
         pollLiveStatus();
+      } else if (homeView && homeView.classList.contains('active')) {
+        refreshHomeLanguagesLiveStatus(false);
       }
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && workspaceView && workspaceView.classList.contains('active')) {
-        pollLiveStatus();
+      if (document.visibilityState === 'visible') {
+        if (workspaceView && workspaceView.classList.contains('active')) {
+          pollLiveStatus();
+        } else if (homeView && homeView.classList.contains('active')) {
+          refreshHomeLanguagesLiveStatus(false);
+        }
       }
     });
 

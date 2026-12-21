@@ -322,7 +322,7 @@ async function syncPrStatuses(env, owner, repo) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const corsHeaders = getCorsHeaders(request);
 
     if (request.method === "OPTIONS") {
@@ -563,6 +563,98 @@ export default {
         const merged = mergedRaw ? JSON.parse(mergedRaw) : {};
 
         return jsonResponse({ locks: activeLocks, approved, merged, proposals: proposalsSummary }, 200, corsHeaders);
+      }
+
+      // Lightweight, edge-cached homepage summary (approved + merged keys only, ZERO KV list() calls)
+      if (path === "/api/home-status" && request.method === "GET") {
+        const rawLangs = (url.searchParams.get("langs") || "")
+          .split(",")
+          .map(s => s.trim())
+          .filter(s => /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(s));
+        const langList = Array.from(new Set(rawLangs)).sort().slice(0, 50);
+
+        if (langList.length === 0) {
+          return jsonResponse({ statuses: {} }, 200, corsHeaders);
+        }
+
+        const cacheControl = "public, max-age=60";
+        const cacheKey = new Request(`${url.origin}/api/home-status?langs=${encodeURIComponent(langList.join(","))}`, { method: "GET" });
+        const cache = (typeof caches !== "undefined" && caches.default) ? caches.default : null;
+
+        if (cache) {
+          try {
+            const cached = await cache.match(cacheKey);
+            if (cached) {
+              const cachedBody = await cached.text();
+              return new Response(cachedBody, {
+                status: 200,
+                headers: {
+                  ...corsHeaders,
+                  "Content-Type": "application/json",
+                  "Cache-Control": cacheControl,
+                  "X-Content-Type-Options": "nosniff",
+                  "X-Frame-Options": "DENY",
+                  "Referrer-Policy": "strict-origin-when-cross-origin",
+                  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+                  "X-Cache": "HIT"
+                }
+              });
+            }
+          } catch {}
+        }
+
+        const statuses = {};
+        await Promise.all(
+          langList.map(async (lang) => {
+            try {
+              const [approvedRaw, mergedRaw] = await Promise.all([
+                env.SUBMISSIONS.get(`approved:${lang}`),
+                env.SUBMISSIONS.get(`merged:${lang}`)
+              ]);
+              const approvedObj = approvedRaw ? JSON.parse(approvedRaw) : {};
+              const mergedObj = mergedRaw ? JSON.parse(mergedRaw) : {};
+              statuses[lang] = {
+                approvedKeys: approvedObj && typeof approvedObj === "object" ? Object.keys(approvedObj) : [],
+                mergedKeys: mergedObj && typeof mergedObj === "object" ? Object.keys(mergedObj) : []
+              };
+            } catch {
+              statuses[lang] = { approvedKeys: [], mergedKeys: [] };
+            }
+          })
+        );
+
+        const bodyText = JSON.stringify({ statuses });
+
+        if (cache) {
+          const toCache = new Response(bodyText, {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": cacheControl
+            }
+          });
+          try {
+            if (ctx && typeof ctx.waitUntil === "function") {
+              ctx.waitUntil(cache.put(cacheKey, toCache));
+            } else {
+              await cache.put(cacheKey, toCache);
+            }
+          } catch {}
+        }
+
+        return new Response(bodyText, {
+          status: 200,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            "Cache-Control": cacheControl,
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+            "X-Cache": "MISS"
+          }
+        });
       }
 
       // -----------------------------------------------------------------------
@@ -1368,7 +1460,7 @@ export default {
         return jsonResponse({ success: true, message: "Safely purged verified synced keys from KV." }, 200, corsHeaders);
       }
 
-      return jsonResponse({ error: "Not found", routes: ["/api/draft", "/api/drafts/resume", "/api/status", "/api/submit", "/api/suggest", "/api/pending", "/api/approve", "/api/sync-pr", "/api/cleanup-synced"] }, 404, corsHeaders);
+      return jsonResponse({ error: "Not found", routes: ["/api/draft", "/api/drafts/resume", "/api/status", "/api/home-status", "/api/submit", "/api/suggest", "/api/pending", "/api/approve", "/api/sync-pr", "/api/cleanup-synced"] }, 404, corsHeaders);
     } catch (err) {
       return jsonResponse({ error: err.message }, 500, corsHeaders);
     }
