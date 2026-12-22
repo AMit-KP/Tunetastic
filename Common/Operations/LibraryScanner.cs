@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using Tunetastic.Common.Services.SettingsBackup;
 using Windows.Storage;
 
 namespace Tunetastic.Common.Operations;
@@ -10,6 +11,7 @@ public class LibraryScanner
 {
 	private static Task? _scanTask;
 	private static bool _isScanning = false;
+	private static int _fullScanRunning = 0;
 
 	/// <summary>
 	/// Indicates whether a music library scan is currently in progress.
@@ -33,6 +35,38 @@ public class LibraryScanner
 	public static double ScanProgress { get; private set; } = 0;
 
 	/// <summary>
+	/// Represents a human-readable description of the current library scanning phase.
+	/// </summary>
+	public static string ScanStatus { get; private set; } = string.Empty;
+
+	/// <summary>
+	/// Stops active file watchers, runs a full library scan, and restarts watchers if Auto Sync is enabled.
+	/// </summary>
+	public static async Task RunFullScanAsync()
+	{
+		if (IsScanning || Interlocked.CompareExchange(ref _fullScanRunning, 1, 0) != 0)
+			return;
+
+		try
+		{
+			await LibraryWatcherService.StopWatching(drainPending: false);
+			await new LibraryScanner().UpdateMetaData();
+		}
+		finally
+		{
+			try
+			{
+				if (!IsScanning)
+					await AutoScanService.ResumeIfEnabled();
+			}
+			finally
+			{
+				Volatile.Write(ref _fullScanRunning, 0);
+			}
+		}
+	}
+
+	/// <summary>
 	/// Performs an asynchronous metadata update operation on the music libraries stored in the system.
 	/// Ensures that simultaneous scanning operations are avoided and updates the global notifications
 	/// based on the outcome of the scanning process.
@@ -47,39 +81,100 @@ public class LibraryScanner
 		if (IsScanning) return;
 
 		_isScanning = true;
-		string type = "";
-		string message = "";
-		List<string> failedFiles = new List<string>();
-
-		_scanTask = Task.Run(async () =>
+		GrowlHandle? scanHandle = null;
+		bool handleCompleted = false;
+		try
 		{
-			(type, message, failedFiles) = await ScanLibraries();
-		});
+			GlobalNotification.Dismiss("full-scan-needed");
+			string type = "";
+			string message = "";
+			List<string> failedFiles = [];
+			List<string> scannedLibraries = [];
 
-		await _scanTask;
+			scanHandle = await GlobalNotification.ShowProgressAsync(
+				"Scanning music libraries...",
+				subTitle: "Library Scan",
+				key: "library-scan",
+				progressType: GrowlCardProgressType.Bar,
+				progress: 0);
 
-		foreach (var failed in failedFiles)
-			GlobalNotification.Error($"Failed to read metadata for:\n{failed}");
+			_scanTask = Task.Run(async () =>
+			{
+				(type, message, failedFiles, scannedLibraries) = await ScanLibraries(scanHandle);
+			});
 
-		switch (type)
-		{
-			case "Success":
-				GlobalNotification.Success(message);
-				break;
-			case "Warning":
-				GlobalNotification.Warning(message);
-				break;
-			case "Error":
-				GlobalNotification.Error(message);
-				break;
-			default:
-				break;
+			await _scanTask;
+
+			if (failedFiles.Count > 0)
+			{
+				var preview = string.Join("\n", failedFiles.Take(3).Select(Path.GetFileName));
+				string failSummary = failedFiles.Count == 1
+					? $"Failed to read metadata for:\n{failedFiles[0]}"
+					: $"Failed to read metadata for {failedFiles.Count} files:\n{preview}" + (failedFiles.Count > 3 ? $"\n...and {failedFiles.Count - 3} more." : string.Empty);
+
+				NotificationAction[]? copyAction = failedFiles.Count > 1
+					? [new NotificationAction("Copy Paths", () =>
+					{
+						var pkg = new Windows.ApplicationModel.DataTransfer.DataPackage();
+						pkg.SetText(string.Join(Environment.NewLine, failedFiles));
+						Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
+					})]
+					: null;
+
+				GlobalNotification.Error(
+					failSummary,
+					subTitle: "Metadata Read Failed",
+					duration: TimeSpan.FromSeconds(15),
+					key: "scan-failed-files",
+					actions: copyAction);
+			}
+
+			switch (type)
+			{
+				case "Success":
+				case "Warning":
+					try
+					{
+						await DatabaseHelper.Instance.MarkLibrariesScannedAsync(scannedLibraries);
+					}
+					catch (Exception ex)
+					{
+						GlobalNotification.Error(
+							$"Scan finished, but could not mark libraries as scanned: {ex.Message}",
+							subTitle: "Library Scan",
+							duration: TimeSpan.FromSeconds(15),
+							key: "library-scan-mark-error");
+					}
+
+					GlobalNotification.CompleteProgress(
+						scanHandle,
+						type == "Success" ? GrowlCardSeverity.Success : GrowlCardSeverity.Warning,
+						message,
+						subTitle: "Library Scan",
+						duration: TimeSpan.FromSeconds(type == "Success" ? 8 : 10),
+						key: "library-scan");
+					handleCompleted = true;
+					break;
+				case "Error":
+					GlobalNotification.CompleteProgress(scanHandle, GrowlCardSeverity.Error, message, subTitle: "Library Scan", duration: TimeSpan.FromSeconds(15), key: "library-scan");
+					handleCompleted = true;
+					break;
+				default:
+					scanHandle?.Close();
+					handleCompleted = true;
+					break;
+			}
 		}
+		finally
+		{
+			if (!handleCompleted)
+				scanHandle?.Close();
 
-		_isScanning = false;
-		FolderOperations.InvalidateCache();
-		MusicPlayer.Instance.ResetOrReloadPlayer();
-		TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.NoProgress);
+			_isScanning = false;
+			FolderOperations.InvalidateCache();
+			MusicPlayer.Instance.ResetOrReloadPlayer();
+			TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.NoProgress);
+		}
 	}
 
 	/// <summary>
@@ -91,11 +186,19 @@ public class LibraryScanner
 	/// <returns>
 	/// A <see cref="Task"/> that represents the asynchronous operation of scanning the music libraries.
 	/// </returns>
-	private async Task<(string, string, List<string>)> ScanLibraries()
+	private async Task<(string, string, List<string>, List<string>)> ScanLibraries(GrowlHandle? scanHandle = null)
 	{
+		void SetScanState(double progress, string status, bool notify = true)
+		{
+			ScanProgress = progress;
+			ScanStatus = status;
+			TaskbarHelper.SetProgressValue(App.Hwnd, progress, 100);
+			if (notify)
+				scanHandle?.Update(progress: progress, message: status);
+		}
+
 		TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.Normal);
-		ScanProgress = 0;
-		TaskbarHelper.SetProgressValue(App.Hwnd, ScanProgress, 100);
+		SetScanState(0, "Preparing library scan...");
 		var audioFiles = new HashSet<string>();
 		var foldersWithMusic = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -115,7 +218,7 @@ public class LibraryScanner
 		using var thumbnailSession = CoverArtHelper.CreateThumbnailBackupSession();
 
 
-		ScanProgress = 0.5;
+		SetScanState(0.5, "Discovering audio files...");
 
 		if (libraries?.Count > 0)
 		{
@@ -137,15 +240,17 @@ public class LibraryScanner
 
 			// Thread-safe collections for parallel processing
 			var songsContainer = new ConcurrentBag<Song>();
-			var scanMetaContainer = new ConcurrentBag<FileScanMeta>();
+			var expectedTagVersions = new ConcurrentDictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+			var scanMetaByPath = new ConcurrentDictionary<string, FileScanMeta>(StringComparer.OrdinalIgnoreCase);
 
 			// ConcurrentDictionary used as a concurrent HashSet for duplicate detection
 			var uniqueMetadata = new ConcurrentDictionary<(string Title, string Artist, string Album), byte>();
 
-			ScanProgress = 1;
-			TaskbarHelper.SetProgressValue(App.Hwnd, ScanProgress, 100);
 			int processedFiles = 0;
 			int totalFiles = audioFiles.Count;
+			SetScanState(1, totalFiles > 0 ? $"Scanning tracks (0/{totalFiles})..." : "Finalizing scan...");
+			int lastNotifiedPercent = -1;
+			object progressNotifyLock = new();
 
 			// Detect the storage type of the first library's drive and pick an
 			// appropriate DOP. HDD must stay sequential (DOP=1) to avoid thrashing;
@@ -163,6 +268,7 @@ public class LibraryScanner
 				new ParallelOptions { MaxDegreeOfParallelism = dop },
 				async (filePath, ct) =>
 				{
+					long versionBefore = DatabaseHelper.Instance.GetPathTagVersion(filePath);
 					var (song, succeeded) = await ExtractSongMetadata(filePath, ignoreTrackDuration);
 
 					if (!succeeded)
@@ -173,7 +279,8 @@ public class LibraryScanner
 					if (song.Duration > ignoreTrackDuration && (!ignoreDuplicates || uniqueMetadata.TryAdd((song.Title, song.Artists, song.Album), 0)))
 					{
 						songsContainer.Add(song);
-						scanMetaContainer.Add(BuildFileScanMeta(filePath));
+						expectedTagVersions[filePath] = versionBefore;
+						scanMetaByPath[filePath] = BuildFileScanMeta(filePath);
 					}
 
 					// Atomically increment counter; update taskbar every 10 files to
@@ -181,17 +288,36 @@ public class LibraryScanner
 					int current = Interlocked.Increment(ref processedFiles);
 					if (current % 10 == 0 || current == totalFiles)
 					{
-						ScanProgress = Math.Round(2 + ((double)(current * 97) / totalFiles), 2);
-						TaskbarHelper.SetProgressValue(App.Hwnd, ScanProgress, 100);
+						double progress = Math.Round(2 + ((double)(current * 97) / totalFiles), 2);
+						string status = $"Scanning tracks ({current}/{totalFiles})...";
+
+						int wholePercent = (int)progress;
+						bool shouldNotify = false;
+						lock (progressNotifyLock)
+						{
+							if (wholePercent > lastNotifiedPercent || current == totalFiles)
+							{
+								lastNotifiedPercent = wholePercent;
+								shouldNotify = true;
+							}
+						}
+
+						SetScanState(progress, status, shouldNotify);
 					}
 				}
 			);
 
 			try
 			{
-				await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList());
-				await DatabaseHelper.Instance.WipeFileScanMeta();
-				await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaContainer.ToList());
+				SetScanState(99, "Updating library database...");
+				await AutoBackupService.RunWithBackupLockAsync(async () =>
+				{
+					await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath);
+					await DatabaseHelper.Instance.ClearExternalSongsAsync();
+					await DatabaseHelper.Instance.WipeFileScanMeta();
+					await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaByPath.Values.ToList());
+					return true;
+				});
 				thumbnailSession.Commit();
 				CoverImageConverter.ClearCache();
 			}
@@ -203,10 +329,13 @@ public class LibraryScanner
 				thumbnailSession.Rollback();
 				await RefreshAutoScanResultMessage(message: "Library scan failed; kept the existing library.");
 				TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.Error);
-				return ("Error", "Library scan failed; kept the existing library.", failedFiles.ToList());
+				return ("Error", "Library scan failed; kept the existing library.", failedFiles.ToList(), []);
 			}
 
 			var librariesCount = libraries.Count;
+			var scannedLibraries = libraries
+				.Where(lib => uniqueFolders.Any(root => IsSameOrNestedPath(lib, root)))
+				.ToList();
 			var songsCount = songsContainer.Count;
 			var foldersCount = foldersWithMusic.Count;
 			extensions = null!;
@@ -215,10 +344,9 @@ public class LibraryScanner
 			foldersWithMusic = null!;
 
 			await RefreshAutoScanResultMessage(foldersCount);
-			ScanProgress = 100;
-			TaskbarHelper.SetProgressValue(App.Hwnd, ScanProgress, 100);
+			SetScanState(100, "Finalizing scan...");
 			await Task.Delay(10);
-			return ("Success", "Library scan completed.\nLibraries: " + librariesCount + "\nFolders: " + foldersCount + "\nSongs/Tracks: " + songsCount, failedFiles.ToList());
+			return ("Success", "Library scan completed.\nLibraries: " + librariesCount + "\nFolders: " + foldersCount + "\nSongs/Tracks: " + songsCount, failedFiles.ToList(), scannedLibraries);
 		}
 		else
 		{
@@ -228,7 +356,7 @@ public class LibraryScanner
 			await DatabaseHelper.Instance.WipeFileScanMeta();
 			await RefreshAutoScanResultMessage(0, "No libraries found");
 			TaskbarHelper.SetProgressState(App.Hwnd, TaskbarStates.Error);
-			return ("Warning", "No libraries found. Please add atleast one library.", new List<string>());
+			return ("Warning", "No libraries found. Please add atleast one library.", [], []);
 		}
 	}
 
@@ -253,8 +381,10 @@ public class LibraryScanner
 	{
 		try
 		{
-			using var audioModel = TagLib.File.Create(filePath);
 			var fileInfo = new FileInfo(filePath);
+			long extractedFileSizeBytes = fileInfo.Exists ? fileInfo.Length : 0;
+			long extractedLastWriteUtcTicks = fileInfo.Exists ? fileInfo.LastWriteTimeUtc.Ticks : 0;
+			using var audioModel = TagLib.File.Create(filePath);
 
 			var song = new Song
 			{
@@ -294,7 +424,9 @@ public class LibraryScanner
 					>= 1L << 20 => $"{fileInfo.Length / Math.Pow(1024, 2):0.##} MB",
 					>= 1L << 10 => $"{fileInfo.Length / 1024d:0.##} KB",
 					_ => $"{fileInfo.Length} B"
-				}
+				},
+				ExtractedFileSizeBytes = extractedFileSizeBytes,
+				ExtractedLastWriteTimeUtcTicks = extractedLastWriteUtcTicks
 			};
 
 			song.PlayerType = DeterminePlayerType(song.AudioCodecDescription, filePath);
@@ -334,7 +466,9 @@ public class LibraryScanner
 				Genre = "Unknown Genre",
 				Cover = CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300),
 				DateAdded = fileInfo.LastWriteTime,
-				Extension = fileInfo.Extension
+				Extension = fileInfo.Extension,
+				ExtractedFileSizeBytes = fileInfo.Exists ? fileInfo.Length : 0,
+				ExtractedLastWriteTimeUtcTicks = fileInfo.Exists ? fileInfo.LastWriteTimeUtc.Ticks : 0
 			};
 			return (song, false);
 		}
@@ -386,7 +520,18 @@ public class LibraryScanner
 		{
 			if (!Directory.Exists(folder))
 			{
-				GlobalNotification.Error("Library folder not found: " + folder + "\n Folder might be removed/renamed from system.");
+				GlobalNotification.Error(
+					"Library folder not found: " + folder + "\nFolder might be removed/renamed from system.",
+					subTitle: "Missing Library Folder",
+					duration: TimeSpan.FromSeconds(15),
+					actions:
+					[
+						new NotificationAction("Open Settings", () =>
+						{
+							MainWindow._instance?.RestoreFromTrayOrTaskbar();
+							App.Current.NavService.NavigateTo(typeof(SettingsPage));
+						})
+					]);
 			}
 			else
 			{

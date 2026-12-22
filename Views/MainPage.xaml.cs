@@ -29,6 +29,14 @@ namespace Tunetastic.Views;
 /// </summary>
 public sealed partial class MainPage : Page
 {
+	[GeneratedRegex(@"^Tunetastic\.Views\.PlaylistViews\.\S+CustomPlaylist$")]
+	private static partial Regex CustomPlaylistTagRegex();
+
+	[GeneratedRegex(@"\s+")]
+	private static partial Regex WhitespaceRegex();
+
+	[GeneratedRegex(@"\\b|\\s\+")]
+	private static partial Regex EscapedWordOrSpaceRegex();
 	public static MainPage? _instance;
 	private bool _isUpdatingSlider = false;
 	private bool _pausedByMute = false;
@@ -36,6 +44,8 @@ public sealed partial class MainPage : Page
 	private Song? _songData = null;
 	private string? _frontCoverArtPath = null;
 	private bool _hasOriginalCover = false;
+	private SleepTimerInputMode _sleepTimerInputMode = SleepTimerInputMode.Timer;
+	private bool _isUpdatingSleepTimerToggles = false;
 
 	private List<string> ArtistSuggestions { get; } = new();
 	private List<ArtistSplitRule> ArtistSplitRules { get; } = new();
@@ -120,7 +130,9 @@ public sealed partial class MainPage : Page
 		InitializeVolumeSliderAndService();
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-		VersionInfo.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowVersionInfoOnTitleBar)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
+		VersionInfo.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
+		SleepTimerButton.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
+		InitializeSleepTimer();
 
 		WhatsNewService.ShowIfEligible();
 
@@ -393,7 +405,7 @@ public sealed partial class MainPage : Page
 		}
 		if (args.SelectedItemContainer is NavigationViewItem navigationViewItem &&
 			navigationViewItem.Tag?.ToString() is string tag &&
-			Regex.IsMatch(tag, @"^Tunetastic\.Views\.PlaylistViews\.\S+CustomPlaylist$"))
+			CustomPlaylistTagRegex().IsMatch(tag))
 		{
 			if (navigationViewItem.DataContext is DataGroup dataGroup)
 			{
@@ -500,7 +512,7 @@ public sealed partial class MainPage : Page
 		if (CreateNewPlaylist(name))
 		{
 			await DatabaseHelper.Instance.CreatePlaylist(name);
-			GlobalNotification.Info($"{name} Playlist created.");
+			GlobalNotification.Success($"{name} Playlist created.", subTitle: "Playlists", duration: TimeSpan.FromSeconds(4));
 			outcome = AddPlaylistResult.Created;
 		}
 
@@ -613,7 +625,7 @@ public sealed partial class MainPage : Page
 	private bool CreateNewPlaylist(string playlistName)
 	{
 		var playlistsGroup = App.Current.NavService?.MenuItems?[2] as NavigationViewItem;
-		var tag = "Tunetastic.Views.PlaylistViews." + Regex.Replace(playlistName, @"\s+", "_") + "CustomPlaylist";
+		var tag = "Tunetastic.Views.PlaylistViews." + WhitespaceRegex().Replace(playlistName, "_") + "CustomPlaylist";
 		if (playlistsGroup != null)
 		{
 			DataGroup dataGroup = new();
@@ -662,12 +674,19 @@ public sealed partial class MainPage : Page
 			var playlistsGroup = App.Current.NavService?.MenuItems?[2] as NavigationViewItem;
 			if (playlistsGroup != null)
 			{
+				var existingCustomItems = playlistsGroup.MenuItems
+					.OfType<NavigationViewItem>()
+					.Where(item => item.Tag?.ToString() is string t && t.EndsWith("CustomPlaylist", StringComparison.Ordinal))
+					.ToList();
+				foreach (var existingItem in existingCustomItems)
+					playlistsGroup.MenuItems.Remove(existingItem);
+
 				var lastItem = playlistsGroup.MenuItems[playlistsGroup.MenuItems.Count - 1];
 				playlistsGroup.MenuItems.Remove(lastItem);
 
 				foreach (var playlistName in playLists)
 				{
-					var tag = "Tunetastic.Views.PlaylistViews." + Regex.Replace(playlistName, @"\s+", "_") + "CustomPlaylist";
+					var tag = "Tunetastic.Views.PlaylistViews." + WhitespaceRegex().Replace(playlistName, "_") + "CustomPlaylist";
 					DataGroup dataGroup = new();
 					dataGroup.UniqueId = tag;
 					dataGroup.Title = playlistName;
@@ -714,6 +733,24 @@ public sealed partial class MainPage : Page
 		InitializeCommunityTranslationNavItem();
 		await Task.Delay(1000);
 		NavView.IsPaneOpen = false;
+
+		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		localSettings.Values.Remove("PendingNewLibraryScanPrompt");
+		localSettings.Values.Remove("PendingNewLibraryScanFolder");
+
+		var unscannedLibraries = await DatabaseHelper.Instance.GetUnscannedLibraries();
+		if (unscannedLibraries.Count > 0)
+		{
+			string msg = unscannedLibraries.Count == 1
+				? $"Folder \"{unscannedLibraries[0].Name}\" added. Run a Full Scan to include its tracks."
+				: $"Folders ({string.Join(", ", unscannedLibraries.Select(l => l.Name))}) added. Run a Full Scan to include their tracks.";
+			ShowNewLibraryScanNotification(msg);
+		}
+
+		while (App.TryDequeueExternalActivation(out var pending))
+		{
+			await HandleExternalActivationAsync(pending.Action, pending.Paths);
+		}
 	}
 
 	/// <summary>
@@ -768,7 +805,7 @@ public sealed partial class MainPage : Page
 		{
 			var librariesGroup = App.Current.NavService?.MenuItems?[1] as NavigationViewItem;
 			var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == $"Tunetastic.Views.LibraryViews.{libraryName}ViewPage");
-			if (libraryNavigationItem != null) libraryNavigationItem.Visibility = Visibility.Collapsed;
+			libraryNavigationItem?.Visibility = Visibility.Collapsed;
 			RemovePageFromHistory(libraryName);
 		}
 		catch (Exception)
@@ -793,7 +830,7 @@ public sealed partial class MainPage : Page
 		{
 			var playlistsGroup = App.Current.NavService?.MenuItems?[2] as NavigationViewItem;
 			var playListNavigationItem = playlistsGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == $"Tunetastic.Views.PlaylistViews.{playlistName.Replace(" ", "")}");
-			if (playListNavigationItem != null) playListNavigationItem.Visibility = Visibility.Collapsed;
+			playListNavigationItem?.Visibility = Visibility.Collapsed;
 			RemovePageFromHistory(playlistName);
 		}
 		catch (Exception)
@@ -1165,10 +1202,140 @@ public sealed partial class MainPage : Page
 		return table;
 	}
 
+	private const string ExternalEditDisabledTooltipText = "Tag editing is disabled for external tracks. Add this track to a library or playlist to edit it.";
+	private bool _songInfoIsExternal;
+	private ToolTip? _songInfoEditDisabledToolTip;
+	private FrameworkElement? _songInfoCommandSpace;
+	private Button? _songInfoPrimaryButton;
+
+	private static Button? FindDialogPrimaryButton(ContentDialog dialog)
+	{
+		static Button? SearchRoot(DependencyObject root)
+		{
+			if (DevWinUI.DependencyObjectExtensions.FindDescendant(root, "PrimaryButton") is Button byName)
+				return byName;
+
+			foreach (var item in DevWinUI.DependencyObjectExtensions.FindDescendants(root))
+			{
+				if (item is Button btn &&
+					Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(btn) == "PrimaryButton")
+				{
+					return btn;
+				}
+			}
+			return null;
+		}
+
+		if (SearchRoot(dialog) is Button direct)
+			return direct;
+
+		if (dialog.XamlRoot != null)
+		{
+			foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(dialog.XamlRoot))
+			{
+				if (popup.Child != null && SearchRoot(popup.Child) is Button popupBtn)
+					return popupBtn;
+			}
+		}
+
+		return null;
+	}
+
+	private void OnSongInfoOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
+	{
+		var primaryButton = FindDialogPrimaryButton(SongInfo);
+		if (primaryButton == null)
+		{
+			DispatcherQueue.TryEnqueue(() => ApplySongInfoPrimaryButtonState(FindDialogPrimaryButton(SongInfo)));
+			return;
+		}
+
+		ApplySongInfoPrimaryButtonState(primaryButton);
+	}
+
+	private void ApplySongInfoPrimaryButtonState(Button? primaryButton)
+	{
+		if (primaryButton == null)
+			return;
+
+		_songInfoPrimaryButton = primaryButton;
+		string? disabledTooltip = _songInfoIsExternal ? ExternalEditDisabledTooltipText : null;
+		ToolTipService.SetToolTip(primaryButton, disabledTooltip);
+		Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(primaryButton, disabledTooltip ?? string.Empty);
+
+		if (primaryButton.Parent is FrameworkElement commandSpace)
+		{
+			if (!ReferenceEquals(_songInfoCommandSpace, commandSpace))
+			{
+				if (_songInfoCommandSpace != null)
+				{
+					_songInfoCommandSpace.PointerMoved -= OnSongInfoCommandSpacePointerMoved;
+					_songInfoCommandSpace.PointerExited -= OnSongInfoCommandSpacePointerExited;
+				}
+				_songInfoCommandSpace = commandSpace;
+				_songInfoCommandSpace.PointerMoved += OnSongInfoCommandSpacePointerMoved;
+				_songInfoCommandSpace.PointerExited += OnSongInfoCommandSpacePointerExited;
+			}
+		}
+	}
+
+	private void OnSongInfoClosing(ContentDialog sender, ContentDialogClosingEventArgs args)
+	{
+		if (_songInfoEditDisabledToolTip != null)
+			_songInfoEditDisabledToolTip.IsOpen = false;
+	}
+
+	private void OnSongInfoCommandSpacePointerMoved(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+	{
+		if (!_songInfoIsExternal || _songInfoCommandSpace == null || _songInfoPrimaryButton == null)
+		{
+			if (_songInfoEditDisabledToolTip != null)
+				_songInfoEditDisabledToolTip.IsOpen = false;
+			return;
+		}
+
+		var point = e.GetCurrentPoint(_songInfoCommandSpace).Position;
+		var bounds = _songInfoPrimaryButton.TransformToVisual(_songInfoCommandSpace)
+			.TransformBounds(new Windows.Foundation.Rect(0, 0, _songInfoPrimaryButton.ActualWidth, _songInfoPrimaryButton.ActualHeight));
+
+		bool isOverPrimary = point.X >= bounds.Left && point.X <= bounds.Right &&
+							 point.Y >= bounds.Top && point.Y <= bounds.Bottom;
+
+		if (isOverPrimary)
+		{
+			_songInfoEditDisabledToolTip ??= new ToolTip
+			{
+				Content = ExternalEditDisabledTooltipText,
+				Placement = Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top
+			};
+			_songInfoEditDisabledToolTip.PlacementTarget = _songInfoPrimaryButton;
+			_songInfoEditDisabledToolTip.IsOpen = true;
+		}
+		else if (_songInfoEditDisabledToolTip != null)
+		{
+			_songInfoEditDisabledToolTip.IsOpen = false;
+		}
+	}
+
+	private void OnSongInfoCommandSpacePointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+	{
+		if (_songInfoEditDisabledToolTip != null)
+			_songInfoEditDisabledToolTip.IsOpen = false;
+	}
+
 	public async void ShowSongInfo(Song? songData)
 	{
 		if (songData != null)
 		{
+			bool isExternal = await DatabaseHelper.Instance.IsExternalSongAsync(songData.Path);
+			_songInfoIsExternal = isExternal;
+			SongInfo.PrimaryButtonText = "Edit Details";
+			SongInfo.IsPrimaryButtonEnabled = !isExternal;
+			SongInfo.Opened -= OnSongInfoOpened;
+			SongInfo.Opened += OnSongInfoOpened;
+			SongInfo.Closing -= OnSongInfoClosing;
+			SongInfo.Closing += OnSongInfoClosing;
+
 			SongTitle.Text = songData.Title;
 			SongArtists.Text = songData.Artists;
 			SongAlbum.Text = songData.Album;
@@ -1232,7 +1399,9 @@ public sealed partial class MainPage : Page
 			else
 				SongLastPlayed.Text = "Never";
 
-			ClearButton.IsEnabled = SongPlayCount.Text != "0" && SongLastPlayed.Text != "Never";
+			ClearButton.Visibility = (!isExternal && SongPlayCount.Text != "0" && SongLastPlayed.Text != "Never")
+				? Visibility.Visible
+				: Visibility.Collapsed;
 
 			MainWindow._instance.WindowResizePermission(false);
 			var result = await SongInfo.ShowAsync();
@@ -1240,6 +1409,9 @@ public sealed partial class MainPage : Page
 
 			if (result == ContentDialogResult.Primary)
 			{
+				if (isExternal)
+					return;
+
 				_songData = songData;
 				_frontCoverArtPath = null;
 
@@ -1349,13 +1521,12 @@ ShowEditSongInfo:
 										Text = $"The following change{(changes.Count > 1 ? "s" : "")} will be written to the file:",
 										TextWrapping = TextWrapping.WrapWholeWords
 									},
-									new ScrollViewer
+									CustomScrollbar.Wrap(new ScrollViewer
 									{
 										MaxHeight = 340,
-										VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
 										Padding = new Thickness(0, 0, 16, 0),
 										Content = BuildTagChangesTable(changes)
-									}
+									})
 							}
 						}
 						: (object)new TextBlock { Text = "Are you sure you want to make these changes?" };
@@ -1384,114 +1555,230 @@ ShowEditSongInfo:
 					}
 					else
 					{
-						using var audioModel = TagLib.File.Create(songData.Path);
-
-						int PendingCover = 0;
-						int PendingTitle = 0;
-						int PendingArtist = 0;
-						int PendingAlbum = 0;
-						int PendingGenre = 0;
-						int PendingYear = 0;
-						int PendingLyrics = 0;
-						int PendingTrack = 0;
-
-						if (CoverArtChanged.Visibility == Visibility.Visible)
+						await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songData.Path, async () =>
 						{
-							var oldCover = songData.Cover;
-							if (_frontCoverArtPath is not null)
-							{
-								if (!File.Exists(_frontCoverArtPath))
-									GlobalNotification.Error($"File not found: {_frontCoverArtPath}");
+							using var audioModel = TagLib.File.Create(songData.Path);
 
-								var picture = new TagLib.Picture(_frontCoverArtPath)
+							int PendingCover = 0;
+							int PendingTitle = 0;
+							int PendingArtist = 0;
+							int PendingAlbum = 0;
+							int PendingGenre = 0;
+							int PendingYear = 0;
+							int PendingLyrics = 0;
+							int PendingTrack = 0;
+
+							string? previousCover = null;
+							string? oldCoverToDelete = null;
+							byte[]? stagedCoverBytes = null;
+							if (CoverArtChanged.Visibility == Visibility.Visible)
+							{
+								previousCover = (await DatabaseHelper.Instance.GetSongByPath(songData.Path))?.Cover ?? songData.Cover;
+								oldCoverToDelete = previousCover;
+								if (_frontCoverArtPath is not null)
 								{
-									Type = TagLib.PictureType.FrontCover,
-								};
+									if (!File.Exists(_frontCoverArtPath))
+										GlobalNotification.Error($"File not found: {_frontCoverArtPath}");
 
-								audioModel.Tag.Pictures = new IPicture[] { picture };
-								PendingCover = 1;
-								songData.Cover = CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.AllSongView, audioModel.Tag.Pictures, 300);
+									var picture = new TagLib.Picture(_frontCoverArtPath)
+									{
+										Type = TagLib.PictureType.FrontCover,
+									};
+
+									stagedCoverBytes = picture.Data.Data;
+									audioModel.Tag.Pictures = new IPicture[] { picture };
+									PendingCover = 1;
+									songData.Cover = CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.AllSongView, audioModel.Tag.Pictures, 300);
+								}
+								else
+								{
+									audioModel.Tag.Pictures = Array.Empty<IPicture>();
+									PendingCover = 2;
+									songData.Cover = CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300);
+								}
 							}
-							else
+							if (TitleChanged.Visibility == Visibility.Visible)
 							{
-								audioModel.Tag.Pictures = Array.Empty<IPicture>();
-								PendingCover = 2;
-								songData.Cover = CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300);
+								var title = string.IsNullOrEmpty(TitleTextBox.Text) ? null : TitleTextBox.Text;
+								audioModel.Tag.Title = title;
+								songData.Title = title ?? Path.GetFileNameWithoutExtension(songData.Path);
+								PendingTitle = title != null ? 1 : 2;
 							}
-							CoverArtHelper.DeleteThumbnailFiles(oldCover);
-						}
-						if (TitleChanged.Visibility == Visibility.Visible)
-						{
-							var title = string.IsNullOrEmpty(TitleTextBox.Text) ? null : TitleTextBox.Text;
-							audioModel.Tag.Title = title;
-							songData.Title = title ?? Path.GetFileNameWithoutExtension(songData.Path);
-							PendingTitle = title != null ? 1 : 2;
-						}
-						if (ArtistChanged.Visibility == Visibility.Visible)
-						{
-							var artist = string.IsNullOrEmpty(ArtistTextBox.Text) ? null : ArtistTextBox.Text;
-							audioModel.Tag.Performers = artist != null ? new[] { artist } : Array.Empty<string>();
-							songData.Artists = artist ?? "Unknown Artist";
-							PendingArtist = artist != null ? 1 : 2;
-						}
-						if (AlbumChanged.Visibility == Visibility.Visible)
-						{
-							var album = string.IsNullOrEmpty(AlbumTextBox.Text) ? null : AlbumTextBox.Text;
-							songData.Album = album ?? "Unknown Album";
-							audioModel.Tag.Album = album;
-							PendingAlbum = album != null ? 1 : 2;
-						}
-						if (GenreChanged.Visibility == Visibility.Visible)
-						{
-							var genre = string.IsNullOrEmpty(GenreAutoSuggestBox.Text) ? null : GenreAutoSuggestBox.Text;
-							audioModel.Tag.Genres = genre != null ? new[] { genre } : Array.Empty<string>();
-							songData.Genre = genre ?? "Unknown Genre";
-							PendingGenre = genre != null ? 1 : 2;
-						}
-						if (YearChanged.Visibility == Visibility.Visible)
-						{
-							var year = string.IsNullOrEmpty(YearNumberBox.Text) ? 0 : uint.Parse(YearNumberBox.Text);
-							audioModel.Tag.Year = year;
-							songData.Year = year <= 0 ? "Unknown Year" : year.ToString();
-							PendingYear = year > 0 ? 1 : 2;
-						}
-						if (TrackChanged.Visibility == Visibility.Visible)
-						{
-							var track = string.IsNullOrEmpty(TrackNumberBox.Text) ? 0 : uint.Parse(TrackNumberBox.Text);
-							audioModel.Tag.Track = track;
-							songData.Track = (int)track;
-							PendingTrack = track > 0 ? 1 : 2;
-						}
-						if (LyricsChanged.Visibility == Visibility.Visible)
-						{
-							var lyrics = string.IsNullOrEmpty(LyricsTextBox.Text) ? null : LyricsTextBox.Text;
-							audioModel.Tag.Lyrics = lyrics;
-							songData.Lyrics = lyrics;
-							PendingLyrics = 1;
-						}
-
-						try
-						{
-							LibraryWatcherService.MarkSelfInitiated(songData.Path);
-							audioModel.Save();
-						}
-						catch (IOException)
-						{
-							await DatabaseHelper.Instance.AddPendingTagWrite(songData.Path, PendingCover, PendingTitle, PendingArtist, PendingAlbum, PendingGenre, PendingYear, PendingLyrics, PendingTrack);
-
-							if (_frontCoverArtPath is not null)
+							if (ArtistChanged.Visibility == Visibility.Visible)
 							{
-								var coverArtTempPath = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(songData.Cover));
-								var directoryName = Path.GetDirectoryName(coverArtTempPath);
-								if (directoryName != null) Directory.CreateDirectory(directoryName);
-								File.Copy(_frontCoverArtPath, coverArtTempPath, overwrite: true);
+								var artist = string.IsNullOrEmpty(ArtistTextBox.Text) ? null : ArtistTextBox.Text;
+								audioModel.Tag.Performers = artist != null ? new[] { artist } : Array.Empty<string>();
+								songData.Artists = artist ?? "Unknown Artist";
+								PendingArtist = artist != null ? 1 : 2;
+							}
+							if (AlbumChanged.Visibility == Visibility.Visible)
+							{
+								var album = string.IsNullOrEmpty(AlbumTextBox.Text) ? null : AlbumTextBox.Text;
+								songData.Album = album ?? "Unknown Album";
+								audioModel.Tag.Album = album;
+								PendingAlbum = album != null ? 1 : 2;
+							}
+							if (GenreChanged.Visibility == Visibility.Visible)
+							{
+								var genre = string.IsNullOrEmpty(GenreAutoSuggestBox.Text) ? null : GenreAutoSuggestBox.Text;
+								audioModel.Tag.Genres = genre != null ? new[] { genre } : Array.Empty<string>();
+								songData.Genre = genre ?? "Unknown Genre";
+								PendingGenre = genre != null ? 1 : 2;
+							}
+							if (YearChanged.Visibility == Visibility.Visible)
+							{
+								var year = string.IsNullOrEmpty(YearNumberBox.Text) ? 0 : uint.Parse(YearNumberBox.Text);
+								audioModel.Tag.Year = year;
+								songData.Year = year <= 0 ? "Unknown Year" : year.ToString();
+								PendingYear = year > 0 ? 1 : 2;
+							}
+							if (TrackChanged.Visibility == Visibility.Visible)
+							{
+								var track = string.IsNullOrEmpty(TrackNumberBox.Text) ? 0 : uint.Parse(TrackNumberBox.Text);
+								audioModel.Tag.Track = track;
+								songData.Track = (int)track;
+								PendingTrack = track > 0 ? 1 : 2;
+							}
+							if (LyricsChanged.Visibility == Visibility.Visible)
+							{
+								var lyrics = string.IsNullOrEmpty(LyricsTextBox.Text) ? null : LyricsTextBox.Text;
+								audioModel.Tag.Lyrics = lyrics;
+								songData.Lyrics = lyrics;
+								PendingLyrics = 1;
 							}
 
-							GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.");
-						}
+							bool savedToFile = false;
+							bool queuePendingOnError = false;
+							try
+							{
+								LibraryWatcherService.MarkSelfInitiated(songData.Path);
+								try
+								{
+									audioModel.Save();
+								}
+								catch
+								{
+									LibraryWatcherService.ClearSelfInitiated(songData.Path);
+									throw;
+								}
+								savedToFile = true;
+								await DatabaseHelper.Instance.ClearPendingTagWriteFields(
+									songData.Path,
+									clearCover: PendingCover > 0,
+									clearTitle: PendingTitle > 0,
+									clearArtist: PendingArtist > 0,
+									clearAlbum: PendingAlbum > 0,
+									clearGenre: PendingGenre > 0,
+									clearYear: PendingYear > 0,
+									clearLyrics: PendingLyrics > 0,
+									clearTrack: PendingTrack > 0);
 
-						songData.DateAdded = new FileInfo(songData.Path).LastWriteTime;
-						await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { songData });
+								if (PendingCover > 0 && CoverArtHelper.HasRealCover(previousCover))
+								{
+									try
+									{
+										var stagedTempCover = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(previousCover!));
+										if (File.Exists(stagedTempCover))
+											File.Delete(stagedTempCover);
+									}
+									catch (Exception) { }
+								}
+
+								GlobalNotification.Success($"Updated metadata for \"{songData.Title}\".", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(4), key: "tag-edit");
+							}
+							catch (IOException)
+							{
+								if (PendingCover == 1)
+								{
+									try
+									{
+										var coverArtTempPath = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(songData.Cover));
+										var directoryName = Path.GetDirectoryName(coverArtTempPath);
+										if (directoryName != null) Directory.CreateDirectory(directoryName);
+
+										if (stagedCoverBytes is { Length: > 0 })
+											await File.WriteAllBytesAsync(coverArtTempPath, stagedCoverBytes);
+										else if (_frontCoverArtPath is not null)
+											File.Copy(_frontCoverArtPath, coverArtTempPath, overwrite: true);
+										else
+											throw new FileNotFoundException("Cover art image data is unavailable.");
+									}
+									catch (Exception ex)
+									{
+										PendingCover = 0;
+										CoverArtHelper.DeleteThumbnailFiles(songData.Cover);
+										GlobalNotification.Error($"Could not stage cover art changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit-cover");
+									}
+								}
+
+								bool hasAnyPending = PendingCover > 0 || PendingTitle > 0 || PendingArtist > 0 || PendingAlbum > 0 || PendingGenre > 0 || PendingYear > 0 || PendingLyrics > 0 || PendingTrack > 0;
+								if (hasAnyPending)
+									queuePendingOnError = true;
+							}
+							catch (Exception ex)
+							{
+								GlobalNotification.Error($"Could not save tag changes: {ex.Message}", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
+								if (!savedToFile)
+								{
+									if (PendingCover == 1 && !string.Equals(songData.Cover, previousCover, StringComparison.OrdinalIgnoreCase))
+										CoverArtHelper.DeleteThumbnailFiles(songData.Cover);
+									return;
+								}
+							}
+
+							string? updatedFileSize = null;
+							DateTime? updatedDateAdded = null;
+							if (savedToFile)
+							{
+								var fileInfo = new FileInfo(songData.Path);
+								if (fileInfo.Exists)
+								{
+									updatedFileSize = DatabaseHelper.FormatFileSize(fileInfo.Length);
+									updatedDateAdded = fileInfo.LastWriteTime;
+								}
+							}
+
+							bool persistedChanges = await DatabaseHelper.Instance.UpdateSongEditedTags(
+								songData.Path,
+								cover: songData.Cover, updateCover: PendingCover > 0,
+								title: songData.Title, updateTitle: PendingTitle > 0,
+								artists: songData.Artists, updateArtists: PendingArtist > 0,
+								album: songData.Album, updateAlbum: PendingAlbum > 0,
+								genre: songData.Genre, updateGenre: PendingGenre > 0,
+								year: songData.Year, updateYear: PendingYear > 0,
+								track: songData.Track, updateTrack: PendingTrack > 0,
+								lyrics: songData.Lyrics, updateLyrics: PendingLyrics > 0,
+								fileSize: updatedFileSize, dateAdded: updatedDateAdded,
+								queuePending: queuePendingOnError,
+								pendingCover: PendingCover, pendingTitle: PendingTitle, pendingArtist: PendingArtist, pendingAlbum: PendingAlbum,
+								pendingGenre: PendingGenre, pendingYear: PendingYear, pendingTrack: PendingTrack, pendingLyrics: PendingLyrics);
+
+							if (queuePendingOnError)
+							{
+								if (persistedChanges)
+								{
+									GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(8), key: "tag-edit");
+								}
+								else
+								{
+									if (PendingCover == 1)
+									{
+										CoverArtHelper.DeleteThumbnailFiles(songData.Cover);
+										try
+										{
+											var tempCover = Path.Combine(Constants.TemporaryFolder, Path.GetFileName(songData.Cover));
+											if (File.Exists(tempCover))
+												File.Delete(tempCover);
+										}
+										catch (Exception) { }
+									}
+									GlobalNotification.Error("Could not queue tag changes because this track is no longer in your library or active queue. Reopen or re-add the track and try again.", subTitle: "Tag Editor", duration: TimeSpan.FromSeconds(15), key: "tag-edit");
+								}
+							}
+
+							if ((savedToFile || (persistedChanges && PendingCover > 0)) && oldCoverToDelete != null)
+								CoverArtHelper.DeleteThumbnailFiles(oldCoverToDelete);
+						});
 					}
 					// Refresh the visible library/playlist page's song list so the edited metadata is reflected immediately
 					if (NavFrame.Content is TunetasticPageBase visibleView)
@@ -1539,7 +1826,9 @@ ShowEditSongInfo:
 		await DatabaseHelper.Instance.ResetDateLastPlayed(SongPath.Text);
 		SongPlayCount.Text = "0";
 		SongLastPlayed.Text = "Never";
-		ClearButton.IsEnabled = false;
+		ClearButton.Flyout?.Hide();
+		ClearButton.Visibility = Visibility.Collapsed;
+		GlobalNotification.Success("Playback history cleared for this track.", subTitle: "Song Info", duration: TimeSpan.FromSeconds(3), key: "song-history-clear");
 	}
 
 	private async void InitializeCommunityTranslationNavItem()
@@ -1647,6 +1936,206 @@ ShowEditSongInfo:
 		VersionInfo.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
 	}
 
+	public void SetSleepTimerButtonVisibility(bool visible)
+	{
+		SleepTimerButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+		UpdateDragRects();
+	}
+
+	private void InitializeSleepTimer()
+	{
+		SleepTimerService.Instance.PropertyChanged += OnSleepTimerPropertyChanged;
+		SleepTimerButton.Loaded += (s, e) => UpdateDragRects();
+		SleepTimerButton.SizeChanged += (s, e) => UpdateDragRects();
+		SyncSleepTimerToggles();
+		UpdateSleepTimerButtonState();
+	}
+
+	private void SyncSleepTimerToggles()
+	{
+		_isUpdatingSleepTimerToggles = true;
+		SleepTimerWaitForSongToggle.IsOn = SleepTimerService.Instance.WaitForSongEnd;
+		SleepTimerCloseAppToggle.IsOn = SleepTimerService.Instance.CloseAppOnEnd;
+		_isUpdatingSleepTimerToggles = false;
+	}
+
+	private void OnSleepTimerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+	{
+		DispatcherQueue.TryEnqueue(UpdateSleepTimerButtonState);
+	}
+
+	private void SleepTimerModeSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+	{
+		if (sender.SelectedItem?.Tag is string tag && Enum.TryParse<SleepTimerInputMode>(tag, out var mode))
+		{
+			_sleepTimerInputMode = mode;
+			SleepTimerTimerPanel?.Visibility = mode == SleepTimerInputMode.Timer ? Visibility.Visible : Visibility.Collapsed;
+			SleepTimerClockPanel?.Visibility = mode == SleepTimerInputMode.ClockTime ? Visibility.Visible : Visibility.Collapsed;
+		}
+	}
+
+	private void SleepTimerFlyout_Opening(object? sender, object e)
+	{
+		SyncSleepTimerToggles();
+
+		if (!SleepTimerService.Instance.IsActive)
+		{
+			var defaultTime = DateTime.Now.AddMinutes(30);
+			SleepTimerClockPicker.SelectedTime = new TimeSpan(defaultTime.Hour, defaultTime.Minute, 0);
+		}
+		else if (SleepTimerService.Instance.TargetEndTime is DateTimeOffset targetEnd)
+		{
+			SleepTimerClockPicker.SelectedTime = new TimeSpan(targetEnd.Hour, targetEnd.Minute, 0);
+		}
+
+		UpdateSleepTimerClockPreview();
+	}
+
+	private void SleepTimerClockPicker_SelectedTimeChanged(TimePicker sender, TimePickerSelectedValueChangedEventArgs args)
+	{
+		UpdateSleepTimerClockPreview();
+	}
+
+	private void UpdateSleepTimerClockPreview()
+	{
+		if (SleepTimerClockPreviewText == null)
+			return;
+
+		var selectedTime = SleepTimerClockPicker.SelectedTime ?? SleepTimerClockPicker.Time;
+		var nowLocal = DateTime.Now;
+		var targetLocal = nowLocal.Date.Add(selectedTime);
+		bool isTomorrow = targetLocal <= nowLocal;
+		if (isTomorrow)
+			targetLocal = targetLocal.AddDays(1);
+
+		var remaining = targetLocal - nowLocal;
+		int totalMinutes = Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes));
+		int hours = totalMinutes / 60;
+		int minutes = totalMinutes % 60;
+
+		string durationText = hours > 0
+			? (minutes > 0 ? $"{hours}h {minutes}m" : $"{hours}h")
+			: $"{minutes}m";
+
+		SleepTimerClockPreviewText.Text = isTomorrow
+			? $"Triggers in {durationText} (tomorrow)"
+			: $"Triggers in {durationText}";
+	}
+
+	private void SleepTimerClockStartButton_Click(object sender, RoutedEventArgs e)
+	{
+		var selectedTime = SleepTimerClockPicker.SelectedTime ?? SleepTimerClockPicker.Time;
+		SleepTimerService.Instance.StartAtClockTime(selectedTime);
+		SleepTimerFlyout.Hide();
+	}
+
+	private void SleepTimerPresetButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (sender is Button button && int.TryParse(button.Tag?.ToString(), out int minutes) && minutes > 0)
+		{
+			SleepTimerMinutesBox.Value = minutes;
+			SleepTimerService.Instance.StartTimer(TimeSpan.FromMinutes(minutes));
+			SleepTimerFlyout.Hide();
+		}
+	}
+
+	private void SleepTimerStartButton_Click(object sender, RoutedEventArgs e)
+	{
+		double rawMinutes = SleepTimerMinutesBox.Value;
+		if (double.IsNaN(rawMinutes) || rawMinutes < 1)
+		{
+			SleepTimerMinutesBox.Value = 1;
+			rawMinutes = 1;
+		}
+
+		int minutes = Math.Clamp((int)Math.Round(rawMinutes), 1, 1440);
+		SleepTimerMinutesBox.Value = minutes;
+		SleepTimerService.Instance.StartTimer(TimeSpan.FromMinutes(minutes));
+		SleepTimerFlyout.Hide();
+	}
+
+	private void SleepTimerWaitForSongToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		if (_isUpdatingSleepTimerToggles)
+			return;
+
+		SleepTimerService.Instance.WaitForSongEnd = SleepTimerWaitForSongToggle.IsOn;
+	}
+
+	private void SleepTimerCloseAppToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		if (_isUpdatingSleepTimerToggles)
+			return;
+
+		SleepTimerService.Instance.CloseAppOnEnd = SleepTimerCloseAppToggle.IsOn;
+	}
+
+	private void SleepTimerReduceButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerService.Instance.Reduce(TimeSpan.FromMinutes(5));
+	}
+
+	private void SleepTimerExtendButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerService.Instance.Extend(TimeSpan.FromMinutes(5));
+	}
+
+	private void SleepTimerCancelButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerService.Instance.Cancel();
+	}
+
+	private void UpdateSleepTimerButtonState()
+	{
+		var sleepTimer = SleepTimerService.Instance;
+		bool isActive = sleepTimer.IsActive;
+
+		SleepTimerTitleBarText.Text = sleepTimer.TitleBarText;
+		SleepTimerTitleBarText.Visibility = isActive && !string.IsNullOrEmpty(sleepTimer.TitleBarText)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		var styleKey = isActive ? "AccentButtonStyle" : "SubtleButtonStyle";
+		if (Application.Current.Resources.TryGetValue(styleKey, out var styleObj) && styleObj is Style style)
+		{
+			SleepTimerButton.Style = style;
+		}
+
+		ToolTipService.SetToolTip(
+			SleepTimerButton,
+			isActive
+				? (sleepTimer.IsWaitingForSongEnd ? "Sleep Timer: Waiting for current song to end" : $"Sleep Timer: {sleepTimer.CountdownText} remaining")
+				: "Sleep Timer");
+
+		if (SleepTimerActivePanel != null)
+		{
+			SleepTimerActivePanel.Visibility = isActive ? Visibility.Visible : Visibility.Collapsed;
+			if (isActive)
+			{
+				string actionVerb = sleepTimer.CloseAppOnEnd ? "close app" : "pause playback";
+				if (sleepTimer.IsWaitingForSongEnd)
+				{
+					SleepTimerActiveStatusText.Text = "Waiting for current song...";
+					SleepTimerActiveSubtitleText.Text = $"Will {actionVerb} after this song ends";
+					SleepTimerReduceButton.Visibility = Visibility.Collapsed;
+					SleepTimerExtendButton.Visibility = Visibility.Collapsed;
+				}
+				else
+				{
+					SleepTimerActiveStatusText.Text = $"{sleepTimer.CountdownText} remaining";
+					string targetTimeText = sleepTimer.TargetEndTime?.ToString("t") ?? string.Empty;
+					SleepTimerActiveSubtitleText.Text = string.IsNullOrEmpty(targetTimeText)
+						? $"Will {actionVerb}"
+						: $"Will {actionVerb} at {targetTimeText}";
+					SleepTimerReduceButton.Visibility = Visibility.Visible;
+					SleepTimerReduceButton.IsEnabled = sleepTimer.RemainingTime > TimeSpan.FromMinutes(5);
+					SleepTimerExtendButton.Visibility = Visibility.Visible;
+					SleepTimerExtendButton.IsEnabled = sleepTimer.RemainingTime < SleepTimerService.MaxDuration;
+				}
+			}
+		}
+	}
+
 	private void InitializeVolumeSliderAndService()
 	{
 		if (bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.UseSystemVolumeStatus)]?.ToString() ?? "true"))
@@ -1709,11 +2198,18 @@ ShowEditSongInfo:
 	{
 		if (VolumeSlider.XamlRoot == null) return;
 
-		var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
-		nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, new RectInt32[]
+		var rects = new List<RectInt32>
 		{
 			GetRectForElement(VolumeSlider),
-		});
+		};
+
+		if (SleepTimerButton.Visibility == Visibility.Visible && SleepTimerButton.ActualWidth > 0 && SleepTimerButton.ActualHeight > 0)
+		{
+			rects.Add(GetRectForElement(SleepTimerButton));
+		}
+
+		var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
+		nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
 	}
 
 	private RectInt32 GetRectForElement(FrameworkElement element)
@@ -1969,12 +2465,19 @@ ShowEditSongInfo:
 
 	private async void OpenContainingFolderButton_Click(object sender, RoutedEventArgs e)
 	{
-		StorageFile file = await StorageFile.GetFileFromPathAsync(SongPath.Text);
-		var options = new FolderLauncherOptions();
-		options.ItemsToSelect.Add(file);
+		try
+		{
+			StorageFile file = await StorageFile.GetFileFromPathAsync(SongPath.Text);
+			var options = new FolderLauncherOptions();
+			options.ItemsToSelect.Add(file);
 
-		StorageFolder folder = await file.GetParentAsync();
-		await Launcher.LaunchFolderAsync(folder, options);
+			StorageFolder folder = await file.GetParentAsync();
+			await Launcher.LaunchFolderAsync(folder, options);
+		}
+		catch (Exception)
+		{
+			GlobalNotification.Error("Could not open containing folder. The file may have been moved or deleted.", subTitle: "File Explorer", duration: TimeSpan.FromSeconds(12));
+		}
 	}
 
 	private void AlbumTextBox_GotFocus(object sender, RoutedEventArgs e)
@@ -2093,7 +2596,7 @@ ShowEditSongInfo:
 	private string ToReadable(string regexPattern)
 	{
 		// \bfeat\.?\s+ → "feat."  |  \band\b → "and"  |  \bx\b → "x"
-		var result = Regex.Replace(regexPattern, @"\\b|\\s\+", "").Trim();
+		var result = EscapedWordOrSpaceRegex().Replace(regexPattern, "").Trim();
 		result = result.Replace(@"\.", ".");   // keep the actual dot
 		result = result.Replace(@"?", "");     // remove regex quantifier ?
 		return result;
@@ -2129,5 +2632,208 @@ ShowEditSongInfo:
 	private static async Task LaunchStoreFallbackAsync()
 	{
 		await Windows.System.Launcher.LaunchUriAsync(new Uri("https://apps.microsoft.com/detail/9PCCNQZTD6PX?mode=full"));
+	}
+
+	/// <summary>
+	/// Handles external activations forwarded from File Explorer context menu actions.
+	/// </summary>
+	public async Task HandleExternalActivationAsync(string action, string[] paths)
+	{
+		if (paths.Length == 0 && action != "OPEN")
+			return;
+
+		switch (action)
+		{
+			case "PLAY":
+			{
+				var files = await ResolveAudioFilesAsync(paths);
+				if (files.Count == 0)
+				{
+					GlobalNotification.Warning("No supported audio files found in selection.", subTitle: "Play with Tunetastic");
+					return;
+				}
+				await EnsureExternalSongsSavedAsync(files, forPlaySession: true);
+				Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = "ExternalSelection";
+				MusicPlayer.Instance.LoadPlaylist(files, files[0], play: true);
+				break;
+			}
+			case "QUEUE":
+			{
+				var files = await ResolveAudioFilesAsync(paths);
+				if (files.Count == 0)
+				{
+					GlobalNotification.Warning("No supported audio files found in selection.", subTitle: "Add to Queue");
+					return;
+				}
+				var existingInDb = (await DatabaseHelper.Instance.FilterExistingSongs(files))
+					.ToHashSet(StringComparer.OrdinalIgnoreCase);
+				var externalFiles = files.Where(f => !existingInDb.Contains(f)).ToList();
+
+				await EnsureExternalSongsSavedAsync(externalFiles, forPlaySession: false);
+				await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(
+					files.Select(f => (f, !existingInDb.Contains(f))));
+
+				GlobalNotification.Info($"Added {files.Count} track(s) to queue.", subTitle: "Queue");
+				break;
+			}
+			case "ADD_LIBRARY":
+			{
+				await AddFoldersToLibraryAsync(paths);
+				break;
+			}
+		}
+	}
+
+	private static async Task<List<string>> ResolveAudioFilesAsync(string[] paths)
+	{
+		var enabledExtensions = (await LibraryScanner.GetEnabledExtensions())
+			.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+		var result = new List<string>();
+		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var options = new EnumerationOptions
+		{
+			RecurseSubdirectories = true,
+			IgnoreInaccessible = true,
+			MaxRecursionDepth = 128
+		};
+
+		foreach (var raw in paths)
+		{
+			if (string.IsNullOrWhiteSpace(raw))
+				continue;
+
+			if (File.Exists(raw))
+			{
+				if (enabledExtensions.Contains(Path.GetExtension(raw)) && seen.Add(raw))
+					result.Add(raw);
+			}
+			else if (Directory.Exists(raw))
+			{
+				try
+				{
+					foreach (var file in Directory.EnumerateFiles(raw, "*.*", options))
+					{
+						if (enabledExtensions.Contains(Path.GetExtension(file)) && seen.Add(file))
+							result.Add(file);
+					}
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+				{
+					GlobalNotification.Warning($"Skipped folder \"{raw}\": {ex.Message}", subTitle: "External Activation");
+				}
+			}
+		}
+
+		return result;
+	}
+
+	private static async Task EnsureExternalSongsSavedAsync(List<string> filePaths, bool forPlaySession)
+	{
+		if (filePaths.Count == 0)
+			return;
+
+		var existing = (await DatabaseHelper.Instance.FilterExistingSongs(filePaths))
+			.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+		var toImport = new List<Song>();
+		var librarySessionMarkers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var path in filePaths)
+		{
+			if (existing.Contains(path))
+			{
+				if (forPlaySession)
+				{
+					librarySessionMarkers.Add(path);
+					toImport.Add(new Song { Path = path });
+				}
+				continue;
+			}
+
+			try
+			{
+				var import = await CliMetadataReader.ReadAsync(path);
+				toImport.Add(import.Song);
+			}
+			catch
+			{
+				// Skip unreadable files.
+			}
+		}
+
+		if (toImport.Count > 0)
+			await DatabaseHelper.Instance.UpsertExternalSongsAsync(toImport, forPlaySession, librarySessionMarkers);
+	}
+
+	public static async Task AddFoldersToLibraryAsync(string[] paths)
+	{
+		var existing = await DatabaseHelper.Instance.GetAllLibraries();
+		var addedNames = new List<string>();
+
+		foreach (var raw in paths)
+		{
+			if (!Directory.Exists(raw))
+				continue;
+
+			string normalized = Path.GetFullPath(raw);
+			bool exists = existing.Any(l => string.Equals(Path.GetFullPath(l.Path), normalized, StringComparison.OrdinalIgnoreCase));
+			if (!exists)
+			{
+				string folderName = DatabaseHelper.GetFolderDisplayName(normalized);
+				await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Name = folderName, Path = normalized });
+				addedNames.Add(folderName);
+			}
+		}
+
+		if (addedNames.Count > 0)
+		{
+			string message = addedNames.Count == 1
+				? $"Folder \"{addedNames[0]}\" added. Run a Full Scan to include its tracks."
+				: $"Folders ({string.Join(", ", addedNames)}) added. Run a Full Scan to include their tracks.";
+			ShowNewLibraryScanNotification(message);
+		}
+		else
+		{
+			GlobalNotification.Info("Folder is already in your Tunetastic library.", subTitle: "Library");
+		}
+	}
+
+	/// <summary>
+	/// Shows a warning notification when external track(s) are added to a playlist,
+	/// offering buttons to add their folder(s) to the library or ignore.
+	/// </summary>
+	public static void ShowExternalPlaylistAddedWarning(string message, string[] folderPaths)
+	{
+		var validFolders = folderPaths
+			.Where(f => !string.IsNullOrWhiteSpace(f) && Directory.Exists(f))
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.ToArray();
+
+		NotificationAction[]? actions = validFolders.Length > 0
+			? [
+				new NotificationAction("Add Library Folder", () => _ = AddFoldersToLibraryAsync(validFolders), IsAccent: true),
+				new NotificationAction("Ignore", () => { })
+			]
+			: [new NotificationAction("Ignore", () => { })];
+
+		GlobalNotification.Warning(
+			message,
+			subTitle: "External Track Added",
+			duration: TimeSpan.FromSeconds(15),
+			key: "playlist-add",
+			actions: actions);
+	}
+
+	public static void ShowNewLibraryScanNotification(string message = "New library folder added. Run a Full Scan to include its tracks.")
+	{
+		GlobalNotification.Attention(
+			message,
+			subTitle: "Library Scan Required",
+			duration: TimeSpan.FromMinutes(1),
+			key: "full-scan-needed",
+			actions:
+			[
+				new NotificationAction("Scan Now", () => _ = LibraryScanner.RunFullScanAsync(), IsAccent: true)
+			]);
 	}
 }

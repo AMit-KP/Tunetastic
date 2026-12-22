@@ -98,7 +98,7 @@ public static class CliPlaylistAdd
 
 		var seenInRun = new HashSet<(string Title, string Artist, string Album)>();
 		var addedPaths = new HashSet<string>(StringComparer.Ordinal);
-		var candidates = new List<CliMetadataReader.TrackImport>();
+		var candidates = new List<(CliMetadataReader.TrackImport Import, string DisplayTitle)>();
 		foreach (var file in candidateFiles)
 		{
 			cancellationToken.ThrowIfCancellationRequested();
@@ -139,31 +139,37 @@ public static class CliPlaylistAdd
 			var stored = await DatabaseHelper.Instance.GetSongByPath(file);
 			stored ??= await DatabaseHelper.Instance.GetSongByPathNoCase(file);
 			string effectivePath = stored?.Path ?? file;
+			PendingTagWriteRow? pending = null;
 			if (stored != null)
 			{
 				import.Song.PlayCount = stored.PlayCount;
 				import.Song.DateLastPlayed = stored.DateLastPlayed;
 				import.Song.Path = stored.Path;
+				pending = await DatabaseHelper.Instance.GetPendingTagWrite(stored.Path);
 			}
+
+			string overlayTitle = pending?.Title > 0 ? stored!.Title : import.Song.Title;
+			string overlayArtists = pending?.Artist > 0 ? stored!.Artists : import.Song.Artists;
+			string overlayAlbum = pending?.Album > 0 ? stored!.Album : import.Song.Album;
 
 			if (import.Song.Duration <= ignoreDuration)
 			{
-				report.Tracks.Add(SkippedEntry(import, effectivePath, $"Duration {import.Song.Duration:0.#}s is at or below the 'ignore tracks below duration' setting ({ignoreDuration:0.#}s)."));
+				report.Tracks.Add(SkippedEntry(import, effectivePath, overlayTitle, $"Duration {import.Song.Duration:0.#}s is at or below the 'ignore tracks below duration' setting ({ignoreDuration:0.#}s)."));
 				continue;
 			}
 
-			var identity = (import.Song.Title, import.Song.Artists, import.Song.Album);
+			var identity = (overlayTitle, overlayArtists, overlayAlbum);
 			bool duplicateInRun = !seenInRun.Add(identity);
-			bool duplicateInDb = ignoreDuplicates && await WithBusyRetry(() => DatabaseHelper.Instance.SongMetadataExists(import.Song.Title, import.Song.Artists, import.Song.Album, excludePath: effectivePath));
+			bool duplicateInDb = ignoreDuplicates && await WithBusyRetry(() => DatabaseHelper.Instance.SongMetadataExists(overlayTitle, overlayArtists, overlayAlbum, excludePath: effectivePath));
 			if (ignoreDuplicates && (duplicateInRun || duplicateInDb))
 			{
-				report.Tracks.Add(SkippedEntry(import, effectivePath, duplicateInDb
+				report.Tracks.Add(SkippedEntry(import, effectivePath, overlayTitle, duplicateInDb
 					? "A track with the same title, artist and album is already in the library (duplicate detection is on)."
 					: "The same track appears more than once in this run (duplicate detection is on)."));
 				continue;
 			}
 
-			candidates.Add(import);
+			candidates.Add((import, overlayTitle));
 			if (readWarning != null)
 				import.Warnings.Add(readWarning);
 		}
@@ -184,7 +190,7 @@ public static class CliPlaylistAdd
 			catch (Exception ex)
 			{
 				foreach (var c in candidates)
-					report.Failures.Add(new InputFailure { Input = c.Song.Path, Reason = $"Playlist '{playlistName}' could not be created: {ex.Message}" });
+					report.Failures.Add(new InputFailure { Input = c.Import.Song.Path, Reason = $"Playlist '{playlistName}' could not be created: {ex.Message}" });
 				return FinalReport(report, created, wouldCreate: false);
 			}
 			playlistExists = true;
@@ -195,23 +201,29 @@ public static class CliPlaylistAdd
 		var inPlaylist = await WithBusyRetry(() => DatabaseHelper.Instance.GetSongsInPlaylist(playlistName));
 		var alreadyInPlaylist = inPlaylist.Select(s => s.Path).ToHashSet(StringComparer.Ordinal);
 
+		Dictionary<string, DatabaseHelper.SongImportResult>? importResults = null;
 		if (!options.DryRun)
 		{
 			cancellationToken.ThrowIfCancellationRequested();
-			var songs = candidates.Select(c => c.Song).ToList();
-			// Scan-meta is only tracked for files inside the libraries: the auto-scan reconciler
-			// deletes tracked paths it cannot find under a library root, so out-of-library tracks
-			// must not be registered there.
-			var metas = candidates
-				.Where(c => IsUnderLibraryRoot(c.Song.Path, libraryRoots))
-				.Select(c => LibraryScanner.BuildFileScanMeta(c.Song.Path))
-				.ToList();
+			var songs = candidates.Select(c => c.Import.Song).ToList();
 
 			try
 			{
-				await WithBusyRetry(() => DatabaseHelper.Instance.InsertMultipleSongs(songs));
-				await WithBusyRetry(() => DatabaseHelper.Instance.UpdateFileScanMeta(metas));
-				await WithBusyRetry(() => DatabaseHelper.Instance.AddSongsToPlaylist(playlistName, songs.Select(s => s.Path).ToList()));
+				importResults = await WithBusyRetry(() => DatabaseHelper.Instance.ImportSongsPreservingPendingWritesAsync(songs, ignoreDuration, ignoreDuplicates));
+				var importedSongs = songs
+					.Where(s => !importResults.TryGetValue(s.Path, out var r) || r == DatabaseHelper.SongImportResult.Imported)
+					.ToList();
+				// Scan-meta is only tracked for files inside the libraries: the auto-scan reconciler
+				// deletes tracked paths it cannot find under a library root, so out-of-library tracks
+				// must not be registered there.
+				var metas = importedSongs
+					.Where(s => IsUnderLibraryRoot(s.Path, libraryRoots))
+					.Select(s => LibraryScanner.BuildFileScanMeta(s.Path))
+					.ToList();
+				if (metas.Count > 0)
+					await WithBusyRetry(() => DatabaseHelper.Instance.UpdateFileScanMeta(metas));
+				if (importedSongs.Count > 0)
+					await WithBusyRetry(() => DatabaseHelper.Instance.AddSongsToPlaylist(playlistName, importedSongs.Select(s => s.Path).ToList()));
 			}
 			catch (Exception ex)
 			{
@@ -220,27 +232,34 @@ public static class CliPlaylistAdd
 				// (songs already inserted, scan-meta and/or playlist links still pending); the
 				// message must say that honestly rather than claiming a clean failure.
 				foreach (var c in candidates)
-					report.Failures.Add(new InputFailure { Input = c.Song.Path, Reason = $"Database write failed partway: {ex.Message} Some files may already be in the library or playlist; the remaining steps were not completed. Re-run the same command to finish." });
+					report.Failures.Add(new InputFailure { Input = c.Import.Song.Path, Reason = $"Database write failed partway: {ex.Message} Some files may already be in the library or playlist; the remaining steps were not completed. Re-run the same command to finish." });
 				return FinalReport(report, created, wouldCreate: false);
 			}
 		}
 
-		foreach (var import in candidates)
+		foreach (var (import, displayTitle) in candidates)
 		{
 			string effectivePath = import.Song.Path;
+			if (importResults != null && importResults.TryGetValue(effectivePath, out var importResult) && importResult != DatabaseHelper.SongImportResult.Imported)
+			{
+				report.Tracks.Add(SkippedEntry(import, effectivePath, displayTitle, importResult == DatabaseHelper.SongImportResult.SkippedBelowDuration
+					? $"Duration {import.Song.Duration:0.#}s is at or below the 'ignore tracks below duration' setting ({ignoreDuration:0.#}s)."
+					: "A track with the same title, artist and album is already in the library (duplicate detection is on)."));
+				continue;
+			}
 			if (!IsUnderLibraryRoot(effectivePath, libraryRoots))
 				import.Warnings.Add("Lives outside your configured libraries: excluded from auto-scan tracking and dropped by the next full re-scan.");
 			if (options.DryRun)
 			{
-				report.Tracks.Add(Entry(import, effectivePath, alreadyInPlaylist.Contains(effectivePath) ? TrackStatus.AlreadyPresent : TrackStatus.WouldAdd, null));
+				report.Tracks.Add(Entry(import, effectivePath, displayTitle, alreadyInPlaylist.Contains(effectivePath) ? TrackStatus.AlreadyPresent : TrackStatus.WouldAdd, null));
 			}
 			else if (alreadyInPlaylist.Contains(effectivePath) || !addedPaths.Add(effectivePath))
 			{
-				report.Tracks.Add(Entry(import, effectivePath, TrackStatus.AlreadyPresent, "Already in this playlist; kept the existing position."));
+				report.Tracks.Add(Entry(import, effectivePath, import.Song.Title, TrackStatus.AlreadyPresent, "Already in this playlist; kept the existing position."));
 			}
 			else
 			{
-				report.Tracks.Add(Entry(import, effectivePath, TrackStatus.Added, null));
+				report.Tracks.Add(Entry(import, effectivePath, import.Song.Title, TrackStatus.Added, null));
 			}
 		}
 
@@ -515,12 +534,12 @@ public static class CliPlaylistAdd
 	/// <summary>
 	/// Builds the report entry for a track that was read.
 	/// </summary>
-	private static TrackEntry Entry(CliMetadataReader.TrackImport import, string effectivePath, TrackStatus status, string? reason)
+	private static TrackEntry Entry(CliMetadataReader.TrackImport import, string effectivePath, string title, TrackStatus status, string? reason)
 	{
 		return new TrackEntry
 		{
 			Path = effectivePath,
-			Title = string.IsNullOrWhiteSpace(import.Song.Title) ? System.IO.Path.GetFileNameWithoutExtension(effectivePath) : import.Song.Title,
+			Title = string.IsNullOrWhiteSpace(title) ? System.IO.Path.GetFileNameWithoutExtension(effectivePath) : title,
 			Status = status,
 			Reason = reason,
 			Imported = import.Imported,
@@ -533,9 +552,9 @@ public static class CliPlaylistAdd
 	/// <summary>
 	/// Builds the report entry for a track skipped by policy.
 	/// </summary>
-	private static TrackEntry SkippedEntry(CliMetadataReader.TrackImport import, string effectivePath, string reason)
+	private static TrackEntry SkippedEntry(CliMetadataReader.TrackImport import, string effectivePath, string title, string reason)
 	{
-		return Entry(import, effectivePath, TrackStatus.Skipped, reason);
+		return Entry(import, effectivePath, title, TrackStatus.Skipped, reason);
 	}
 
 	/// <summary>

@@ -32,25 +32,41 @@ public static class AutoScanReconciler
 		if (libraries.Count == 0)
 			return;
 
+		GrowlHandle? reconcileHandle = null;
 		if (showNotification)
-			GlobalNotification.Info("Scanning for changes please wait...");
-
-		var effectiveRoots = LibraryScanner.ComputeEffectiveRoots(libraries);
-		var extensions = await LibraryScanner.GetEnabledExtensions();
-
-		var options = new EnumerationOptions { RecurseSubdirectories = true };
-		var onDisk = new Dictionary<string, (long FileSizeBytes, long LastModifiedUtc, long CreationTimeUtc)>(StringComparer.OrdinalIgnoreCase);
-
-		foreach (var folder in effectiveRoots)
 		{
-			var files = Directory.EnumerateFiles(folder, "*.*", options)
-								 .Where(file => extensions.Contains(Path.GetExtension(file).ToLower()));
+			reconcileHandle = await GlobalNotification.ShowProgressAsync(
+				"Scanning for changes please wait...",
+				subTitle: "Auto Sync",
+				key: "auto-scan-reconcile",
+				isIndeterminate: true);
+		}
 
-			foreach (var file in files)
+		var onDisk = new Dictionary<string, (long FileSizeBytes, long LastModifiedUtc, long CreationTimeUtc)>(StringComparer.OrdinalIgnoreCase);
+		try
+		{
+			var effectiveRoots = LibraryScanner.ComputeEffectiveRoots(libraries);
+			var extensions = await LibraryScanner.GetEnabledExtensions();
+
+			var options = new EnumerationOptions { RecurseSubdirectories = true };
+
+			foreach (var folder in effectiveRoots)
 			{
-				var fileInfo = new FileInfo(file);
-				onDisk[file] = (fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks, fileInfo.CreationTimeUtc.Ticks);
+				var files = Directory.EnumerateFiles(folder, "*.*", options)
+									 .Where(file => extensions.Contains(Path.GetExtension(file).ToLower()));
+
+				foreach (var file in files)
+				{
+					var fileInfo = new FileInfo(file);
+					onDisk[file] = (fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks, fileInfo.CreationTimeUtc.Ticks);
+				}
 			}
+		}
+		catch (Exception ex)
+		{
+			if (showNotification)
+				GlobalNotification.CompleteProgress(reconcileHandle, GrowlCardSeverity.Error, $"Couldn't scan the libraries.\n{ex.Message}", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(15), key: "auto-scan-reconcile");
+			throw;
 		}
 
 		var trackedMeta = await DatabaseHelper.Instance.GetAllFileScanMeta();
@@ -65,19 +81,21 @@ public static class AutoScanReconciler
 		var matchResult = RenameDetector.DetectRenamesAndMoves(disappeared, appeared);
 
 		int failedChanges = 0;
+		int updatedCount = 0;
 
 		foreach (var (oldPath, newPath) in matchResult.Renames)
 		{
 			try
 			{
 				await FileChangeProcessor.ProcessFileChange(oldPath, FileChangeType.Renamed, newPath);
+				updatedCount++;
 			}
 			catch (Exception ex)
 			{
 				// A single failing file must not abort the pass: that would also skip the deletions,
 				// the new files, the folder recount and the notification below.
 				failedChanges++;
-				GlobalNotification.Error($"Couldn't update the library entry for:\n{oldPath}\n{ex.Message}");
+				GlobalNotification.Error($"Couldn't update the library entry for:\n{oldPath}\n{ex.Message}", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(15));
 			}
 		}
 
@@ -87,11 +105,12 @@ public static class AutoScanReconciler
 			{
 				await DatabaseHelper.Instance.DeleteSongsFromDB(matchResult.UnmatchedDisappeared);
 				await DatabaseHelper.Instance.DeleteFileScanMeta(matchResult.UnmatchedDisappeared);
+				updatedCount += matchResult.UnmatchedDisappeared.Count;
 			}
 			catch (Exception ex)
 			{
 				failedChanges++;
-				GlobalNotification.Error($"Couldn't remove the missing tracks from the library.\n{ex.Message}");
+				GlobalNotification.Error($"Couldn't remove the missing tracks from the library.\n{ex.Message}", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(15));
 			}
 		}
 
@@ -100,26 +119,53 @@ public static class AutoScanReconciler
 			.Where(p => tracked[p].FileSizeBytes != onDisk[p].FileSizeBytes || tracked[p].LastModifiedUtc != onDisk[p].LastModifiedUtc)
 			.ToList();
 
+		var deferredPaths = new List<string>();
 		try
 		{
-			await BatchProcessCreatedAndModified(matchResult.UnmatchedAppeared, modifiedPaths);
+			int batchAppliedCount;
+			(batchAppliedCount, deferredPaths) = await BatchProcessCreatedAndModified(matchResult.UnmatchedAppeared, modifiedPaths);
+			updatedCount += batchAppliedCount;
 		}
 		catch (Exception ex)
 		{
 			failedChanges++;
-			GlobalNotification.Error($"Couldn't add the new or changed tracks to the library.\n{ex.Message}");
+			GlobalNotification.Error($"Couldn't add the new or changed tracks to the library.\n{ex.Message}", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(15));
 		}
 
 		// onDisk holds every extension-matching file currently on disk — the same set a full scan counts —
 		// so the folder stat can be recounted exactly, including folders emptied by deletions.
 		await LibraryScanner.RefreshAutoScanResultMessage(LibraryScanner.CountFoldersFromPaths(onDisk.Keys));
 
+		int deferredCount = deferredPaths.Count;
+		int unresolvedChanges = failedChanges + deferredCount;
+
 		if (showNotification)
 		{
-			if (failedChanges > 0)
-				GlobalNotification.Warning($"{failedChanges} change(s) could not be applied. See the messages above.");
+			if (unresolvedChanges > 0)
+			{
+				string message = (failedChanges, deferredCount) switch
+				{
+					( > 0, > 0) => $"{failedChanges} change(s) could not be applied and {deferredCount} track(s) were deferred due to concurrent tag updates.",
+					( > 0, 0) => $"{failedChanges} change(s) could not be applied. See the messages above.",
+					_ => $"{deferredCount} track(s) were skipped due to concurrent tag updates and will sync on the next scan."
+				};
+				GlobalNotification.CompleteProgress(reconcileHandle, GrowlCardSeverity.Warning, message, subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(8), key: "auto-scan-reconcile");
+			}
 			else
-				GlobalNotification.Success("All libraries are in sync");
+			{
+				GlobalNotification.CompleteProgress(reconcileHandle, GrowlCardSeverity.Success, "All libraries are in sync", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(4), key: "auto-scan-reconcile");
+			}
+		}
+		else if (deferredCount > 0)
+		{
+			string summary = updatedCount > 0
+				? $"Auto Sync updated {updatedCount} track(s); {deferredCount} track(s) deferred due to concurrent tag updates."
+				: $"{deferredCount} track(s) were deferred due to concurrent tag updates and will sync on the next scan.";
+			GlobalNotification.Warning(summary, subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(6), key: "auto-scan-summary");
+		}
+		else if (updatedCount > 0 && failedChanges == 0)
+		{
+			GlobalNotification.Success($"Auto Sync updated {updatedCount} track(s).", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(4), key: "auto-scan-summary");
 		}
 	}
 
@@ -135,64 +181,80 @@ public static class AutoScanReconciler
 	/// <param name="createdPaths">Paths that appeared since the previous scan.</param>
 	/// <param name="modifiedPaths">Tracked paths whose size or last write time changed.</param>
 	/// <returns>A task that represents the asynchronous operation.</returns>
-	private static async Task BatchProcessCreatedAndModified(List<string> createdPaths, List<string> modifiedPaths)
+	private static async Task<(int AppliedCount, List<string> DeferredPaths)> BatchProcessCreatedAndModified(List<string> createdPaths, List<string> modifiedPaths)
 	{
-		var allPaths = createdPaths.Concat(modifiedPaths).ToList();
-		if (allPaths.Count == 0)
-			return;
+		var remainingPaths = createdPaths.Concat(modifiedPaths).ToList();
+		if (remainingPaths.Count == 0)
+			return (0, []);
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var ignoreTrackDuration = double.Parse(localSettings.Values[nameof(LocalSave.IgnoreTracksBelowDuration)]?.ToString() ?? "0");
 		var ignoreDuplicates = bool.Parse(localSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)]?.ToString() ?? "false");
 
-		var existingSongs = (await DatabaseHelper.Instance.LoadSongsFromDB())
-			.ToDictionary(s => s.Path, s => s, StringComparer.OrdinalIgnoreCase);
-
-		var songsToUpsert = new ConcurrentBag<Song>();
-		var metaToUpsert = new ConcurrentBag<FileScanMeta>();
-		var pathsToDelete = new ConcurrentBag<string>();
-		var uniqueMetadata = new ConcurrentDictionary<(string Title, string Artist, string Album), byte>();
-
-		await Parallel.ForEachAsync(allPaths, async (filePath, ct) =>
+		int appliedCount = 0;
+		const int maxAttempts = 2;
+		for (int attempt = 0; attempt < maxAttempts && remainingPaths.Count > 0; attempt++)
 		{
-			var (song, succeeded) = await LibraryScanner.ExtractSongMetadata(filePath, ignoreTrackDuration);
-			if (!succeeded) return;
+			var baselineVersions = remainingPaths
+				.Distinct(StringComparer.OrdinalIgnoreCase)
+				.ToDictionary(p => p, DatabaseHelper.Instance.GetPathTagVersion, StringComparer.OrdinalIgnoreCase);
 
-			if (song.Duration <= ignoreTrackDuration)
+			var existingSongs = (await DatabaseHelper.Instance.LoadSongsFromDB())
+				.ToDictionary(s => s.Path, s => s, StringComparer.OrdinalIgnoreCase);
+
+			var staged = new ConcurrentBag<(Song Song, FileScanMeta Meta, long Version)>();
+			var pathsToDelete = new ConcurrentBag<string>();
+			var uniqueMetadata = new ConcurrentDictionary<(string Title, string Artist, string Album), byte>();
+
+			await Parallel.ForEachAsync(remainingPaths, async (filePath, ct) =>
 			{
-				if (existingSongs.ContainsKey(filePath))
-					pathsToDelete.Add(filePath);
-				return;
+				long versionBefore = baselineVersions[filePath];
+				var (song, succeeded) = await LibraryScanner.ExtractSongMetadata(filePath, ignoreTrackDuration);
+				if (!succeeded) return;
+
+				if (song.Duration <= ignoreTrackDuration)
+				{
+					if (existingSongs.ContainsKey(filePath))
+						pathsToDelete.Add(filePath);
+					return;
+				}
+
+				var existingSong = existingSongs.TryGetValue(filePath, out var libSong)
+					? libSong
+					: await DatabaseHelper.Instance.GetSongByPath(filePath);
+				if (existingSong != null)
+				{
+					await DatabaseHelper.Instance.PreservePendingTagsAsync(song, existingSong);
+					song.PlayCount = existingSong.PlayCount;
+					song.DateLastPlayed = existingSong.DateLastPlayed;
+				}
+
+				if (ignoreDuplicates)
+				{
+					bool dupInDb = await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: filePath);
+					bool dupInBatch = !uniqueMetadata.TryAdd((song.Title, song.Artists, song.Album), 0);
+					if (dupInDb || dupInBatch) return;
+				}
+
+				staged.Add((song, LibraryScanner.BuildFileScanMeta(filePath), versionBefore));
+			});
+
+			if (pathsToDelete.Count > 0)
+			{
+				var deleteList = pathsToDelete.ToList();
+				await DatabaseHelper.Instance.DeleteSongsFromDB(deleteList);
+				await DatabaseHelper.Instance.DeleteFileScanMeta(deleteList);
+				appliedCount += deleteList.Count;
 			}
 
-			if (ignoreDuplicates)
-			{
-				bool dupInDb = await DatabaseHelper.Instance.SongMetadataExists(song.Title, song.Artists, song.Album, excludePath: filePath);
-				bool dupInBatch = !uniqueMetadata.TryAdd((song.Title, song.Artists, song.Album), 0);
-				if (dupInDb || dupInBatch) return;
-			}
+			if (staged.IsEmpty)
+				return (appliedCount, []);
 
-			if (existingSongs.TryGetValue(filePath, out var existingSong))
-			{
-				song.PlayCount = existingSong.PlayCount;
-				song.DateLastPlayed = existingSong.DateLastPlayed;
-			}
-
-			songsToUpsert.Add(song);
-			metaToUpsert.Add(LibraryScanner.BuildFileScanMeta(filePath));
-		});
-
-		if (pathsToDelete.Count > 0)
-		{
-			var deleteList = pathsToDelete.ToList();
-			await DatabaseHelper.Instance.DeleteSongsFromDB(deleteList);
-			await DatabaseHelper.Instance.DeleteFileScanMeta(deleteList);
+			var stagedList = staged.ToList();
+			remainingPaths = await DatabaseHelper.Instance.UpsertSongsAndMetaIfVersionMatchesAsync(stagedList);
+			appliedCount += Math.Max(0, stagedList.Count - remainingPaths.Count);
 		}
 
-		if (songsToUpsert.Count > 0)
-		{
-			await DatabaseHelper.Instance.InsertMultipleSongs([.. songsToUpsert]);
-			await DatabaseHelper.Instance.UpdateFileScanMeta([.. metaToUpsert]);
-		}
+		return (appliedCount, remainingPaths);
 	}
 }

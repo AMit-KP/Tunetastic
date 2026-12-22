@@ -14,7 +14,7 @@ public sealed class InlineSuggestBox : Control
 
 	private TextBox? _textBox;
 
-	private List<string> _matches = new();
+	private List<string> _matches = [];
 	private int _matchIndex = -1;
 	private string _currentFullMatch = string.Empty;
 	private bool _suggestionDismissed;

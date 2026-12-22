@@ -81,7 +81,7 @@ public static class FolderOperations
 		}
 		catch (Exception)
 		{
-			return new List<FolderModel>();
+			return [];
 		}
 	}
 
@@ -175,7 +175,7 @@ public static class FolderOperations
 		}
 		catch (Exception)
 		{
-			return new List<FolderModel>();
+			return [];
 		}
 	}
 
@@ -267,7 +267,7 @@ public static class FolderOperations
 		}
 		catch (Exception)
 		{
-			return new List<FolderModel>();
+			return [];
 		}
 	}
 
@@ -305,7 +305,7 @@ public static class FolderOperations
 		}
 		catch (Exception)
 		{
-			return new List<Song>();
+			return [];
 		}
 	}
 }

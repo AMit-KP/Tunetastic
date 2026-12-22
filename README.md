@@ -129,6 +129,21 @@ A dedicated volume slider sits right in the player UI, and can operate in two di
 
 ---
 
+### 🌙 Sleep Timer
+
+Drift off to your music without leaving playback running all night. Open the sleep timer right from the title bar next to the volume controls (you can show or hide the button in **Settings > Audio & Playback > Sleep Timer**).
+
+Two styles are available from the top switcher:
+
+- **Timer** — Set a countdown using quick presets (**5**, **15**, **30**, **45**, **60**, or **90 min**) or enter a custom duration from **1 to 1440 minutes** (up to 24 hours).
+- **Clock Time** — Pick a specific time of day to stop playback (with a live preview showing how soon it will trigger). If the chosen time has already passed today, it automatically schedules for tomorrow.
+
+End-of-timer options *(remembered between sessions)*:
+- **Wait until the song ends** — Lets the currently playing track finish cleanly before stopping.
+- **Close app when timer ends** — Closes Tunetastic completely instead of pausing playback.
+
+---
+
 ### 📚 Library
 
 Tunetastic automatically organizes your music collection into clean, browsable views:
@@ -326,6 +341,45 @@ Tunetastic stays accessible without cluttering your workspace:
 - **Track Tooltip** — Hover over the tray icon at any time to peek at the currently playing song title and artist.
 - **Minimize to Tray on Close** — Send Tunetastic silently to the notification area when closing the window so background playback is never interrupted.
 
+**📂 File Explorer Context Menu**
+Right-click audio files, folders, or an empty area in File Explorer to access Tunetastic's native **Tunetastic** submenu — complete with light/dark theme-aware icons that match your **Settings > Appearance & Behavior > Tray & context menu icon style** choice:
+- **Open** — Launch or bring Tunetastic to the front (available on supported audio files, folders, and folder/desktop backgrounds).
+- **Play with Tunetastic** — Immediately start playing the selected audio file(s) or folder(s).
+- **Add to Queue** — Append the selected audio file(s) or folder(s) to your current queue (automatically hidden when Tunetastic is closed).
+- **Add to Playlist** — Opens a playlist picker menu right at your cursor so you can add selected file(s) or folder(s) to a playlist without switching to the main window.
+- **Add Folder to Library** — Adds a folder directly to your Tunetastic library, even if the app isn't currently running.
+
+Multi-selection is supported for **Play with Tunetastic**, **Add to Queue**, and **Add to Playlist**, and file actions respect your enabled audio formats in **Settings > File Extensions**.
+
+---
+
+### 💾 Backup & Restore
+
+Keep your setup, playlists, and listening history safe — or move them to another PC — using portable `.tunetasticbackup` files stored in your backup folder (`Documents\Tunetastic` by default, customizable anytime).
+
+**Manual Backup & Restore**
+- **Choose what to include** — Select any combination of:
+  - **App Settings** (appearance, audio, overlay, scan, and behavior preferences)
+  - **Page & Navigation Settings** (view styles, sort orders, limits, and visibility)
+  - **Library Folders**
+  - **Audio File Extensions**
+  - **Artist Split Rules**
+  - **Song Play History** (play counts and last played times)
+  - **Custom Playlists**
+- **Optional 4-digit PIN** — Lock any backup with a 4-digit PIN so you'll need the same PIN to restore it on any device.
+- **Flexible restore modes** — Choose **Replace** for an exact restore of the selected sections, or **Merge** to keep your existing data and combine play counts.
+- Temporary session details (such as your last playback position and saved device-specific PIN) are excluded so backups stay clean and portable across devices.
+- Progress notifications include a quick **Open Folder** action when a backup finishes, and Tunetastic will let you know when a restart is recommended after restoring.
+
+**🔄 Auto-Backup**
+Tunetastic can back up your data automatically in the background so you don't have to remember:
+- **Enabled by default** — Turn it on or off and customize it anytime in **Settings > Data Management > Auto-Backup**.
+- **Flexible schedules** — Choose **Every 15 minutes**, **Every 30 minutes**, **Every 1 hour**, **Every 2 hours**, or **Before closing** *(default)*.
+- **Keep it tidy** — Set how many auto-backups to keep (**3** by default; enter `0` or leave blank for unlimited `∞`). Only older auto-backups are cleaned up — your manual backups are never touched.
+- **Customizable contents & location** — Choose which categories to include and pick a backup folder (shared with manual backups).
+- **Optional PIN protection** — Save a 4-digit PIN securely on your device so scheduled backups are protected automatically without prompting you each time.
+- Periodic auto-backups show a confirmation notification with a quick **Open Folder** button.
+
 ---
 
 ### 🌐 Community Localization <a id="community-localization"></a>
@@ -358,6 +412,7 @@ Tunetastic features an interactive web-based [Community Localization Studio](htt
 - **Volume Mode** — Choose between System Volume and App Volume for the in-app slider
 - **Pause on Mute** — Automatically pause playback when volume drops to zero or audio is muted
 - **Resume on Unmute** — Automatically resume playback when volume is unmuted or raised above zero
+- **Sleep Timer** — Show or hide the sleep timer button on the title bar near the volume controls *(asks for confirmation if a timer is currently running)*
 - Additional playback behavior settings
 
 ### 🎨 Appearance & Behavior
@@ -409,13 +464,13 @@ Add an animated rainbow border to the player:
 
 **Window Behavior**
 - **Minimize to tray on close** — Keep Tunetastic running silently in the background instead of fully quitting
+- **Tray & context menu icon style** — Choose between *Full color*, *Monochrome (Auto)*, *Light*, or *Dark* for both the system tray and File Explorer context menu
 
 ---
 
 ## Requirements
 
 - **Windows 10** (version 1903 / Build 18362 or later) or **Windows 11**
-- **.NET Framework 4.7** or later
 - No additional runtime installation required — get it directly from the **Microsoft Store**
 
 
@@ -464,6 +519,7 @@ start Tunetastic.sln
 Ensure the following workloads are installed in Visual Studio 2026:
 - **.NET desktop development**
 - **Windows application development** (includes Windows App SDK)
+- **.NET 10 SDK**
 
 #### SixLabors License
 

@@ -32,10 +32,12 @@
 		</DataTemplate>
 	</Page.Resources>
 
-	<ScrollView Margin="{ThemeResource ContentPageMargin}"
-	            Padding="{ThemeResource ContentPagePadding}"
-	            HorizontalAlignment="Stretch"
-	            VerticalScrollBarVisibility="Auto">
+	<Grid>
+		<ScrollView x:Name="SettingsScrollView"
+		            Margin="{ThemeResource ContentPageMargin}"
+		            Padding="{ThemeResource ContentPagePadding}"
+		            HorizontalAlignment="Stretch"
+		            VerticalScrollBarVisibility="Hidden">
 		<StackPanel Margin="20"
 		            Spacing="15">
 
@@ -329,6 +331,51 @@
 				<ToggleSwitch x:Name="ForwardRewindButtonVisibility"
 				              Toggled="ForwardRewindButtonVisibility_Toggled" />
 			</dev:SettingsCard>
+			<dev:SettingsCard Description="When turned on, shows the sleep timer button on the title bar near the volume controls."
+			                  Header="Sleep Timer">
+				<ToggleSwitch x:Name="SleepTimerButtonToggle"
+				              Toggled="SleepTimerButtonToggle_Toggled">
+					<FlyoutBase.AttachedFlyout>
+						<Flyout x:Name="SleepTimerActiveConfirmFlyout"
+						        Closing="SleepTimerActiveConfirmFlyout_Closing"
+						        Placement="BottomEdgeAlignedRight">
+							<Flyout.FlyoutPresenterStyle>
+								<Style TargetType="FlyoutPresenter">
+									<Setter Property="Background" Value="{ThemeResource LayerOnMicaBaseAltFillColorDefault}" />
+								</Style>
+							</Flyout.FlyoutPresenterStyle>
+							<StackPanel MaxWidth="280"
+							            Spacing="12">
+								<TextBlock FontWeight="SemiBold"
+								           Style="{ThemeResource BodyStrongTextBlockStyle}"
+								           Text="Sleep timer is active" />
+								<TextBlock x:Name="SleepTimerActiveConfirmText"
+								           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+								           Style="{ThemeResource BodyTextBlockStyle}"
+								           Text="A sleep timer is currently running. Turning this off will stop the active timer and hide the button."
+								           TextWrapping="Wrap" />
+								<Grid ColumnSpacing="8">
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="*" />
+										<ColumnDefinition Width="*" />
+									</Grid.ColumnDefinitions>
+									<Button x:Name="SleepTimerConfirmKeepButton"
+									        Grid.Column="0"
+									        HorizontalAlignment="Stretch"
+									        Click="SleepTimerConfirmKeepButton_Click"
+									        Content="Keep Running" />
+									<Button x:Name="SleepTimerConfirmStopButton"
+									        Grid.Column="1"
+									        HorizontalAlignment="Stretch"
+									        Click="SleepTimerConfirmStopButton_Click"
+									        Content="Stop &amp; Hide"
+									        Style="{ThemeResource AccentButtonStyle}" />
+								</Grid>
+							</StackPanel>
+						</Flyout>
+					</FlyoutBase.AttachedFlyout>
+				</ToggleSwitch>
+			</dev:SettingsCard>
 			<dev:SettingsCard Description="Defines the sign convention for [offset:] calculations. Select Official Standard for spec-compliant time subtraction (Timestamp - Offset) or Intuitive for straightforward addition (Timestamp + Offset)."
 			                  Header="LRC Offset Standard">
 				<ComboBox x:Name="LRCOffsetStandard">
@@ -473,8 +520,8 @@
 				              Toggled="MinimizeToTray_OnToggled" />
 			</dev:SettingsCard>
 
-			<dev:SettingsCard Description="Choose the style of the system tray icon."
-			                  Header="System tray icon style">
+			<dev:SettingsCard Description="Choose the icon style used for the system tray and File Explorer context menu."
+			                  Header="Tray &amp; context menu icon style">
 				<ComboBox x:Name="SystemTrayIconStyle">
 					<ComboBoxItem Content="Full color"
 					              Tag="FullColor" />
@@ -485,6 +532,17 @@
 					<ComboBoxItem Content="Light"
 					              Tag="Light" />
 				</ComboBox>
+			</dev:SettingsCard>
+
+			<dev:SettingsCard Description="Choose which display shows Tunetastic notifications."
+			                  Header="Notification monitor">
+				<RadioButtons x:Name="NotificationMonitorRadio"
+				              MaxColumns="2">
+					<RadioButton Content="Primary display"
+					             Tag="Primary" />
+					<RadioButton Content="Cursor display"
+					             Tag="Cursor" />
+				</RadioButtons>
 			</dev:SettingsCard>
 
 			<dev:SettingsExpander Description="When turned on, the app will show a taskbar overlay controls. Click the overlay to open the app. Hover over the overlay to see track/song information."
@@ -673,6 +731,30 @@
 				           Style="{ThemeResource TitleTextBlockStyle}"
 				           Text="Data Management" />
 			</StackPanel>
+			<dev:SettingsCard Description="Automatically back up your settings, playlists, and playback history on a schedule or before closing."
+			                  Header="Auto-Backup">
+				<StackPanel Orientation="Horizontal"
+				            Spacing="10">
+					<Button x:Name="AutoBackupConfigButton"
+					        Click="AutoBackupConfigButton_Click"
+					        ToolTipService.ToolTip="Configure Auto-Backup">
+						<FontIcon Glyph="&#xE90F;" />
+					</Button>
+					<ToggleSwitch x:Name="AutoBackupToggle" />
+				</StackPanel>
+			</dev:SettingsCard>
+			<dev:SettingsCard Description="Export app settings, page preferences, libraries, formats, artist rules, playlists, and play history directly to your backup folder."
+			                  Header="Backup Settings &amp; Data">
+				<Button x:Name="BackupDataButton"
+				        Click="BackupDataButton_Click"
+				        Content="Backup…" />
+			</dev:SettingsCard>
+			<dev:SettingsCard Description="Import settings, playlists, and play history from a .tunetasticbackup file."
+			                  Header="Restore Settings &amp; Data">
+				<Button x:Name="RestoreDataButton"
+				        Click="RestoreDataButton_Click"
+				        Content="Restore…" />
+			</dev:SettingsCard>
 			<dev:SettingsCard Description="Resets the play count to zero and clears the last played time for all songs."
 			                  Header="Reset Playback History">
 				<Button Content="Reset">
@@ -715,6 +797,10 @@
 				</Button>
 			</dev:SettingsCard>
 		</StackPanel>
-	</ScrollView>
+		</ScrollView>
+		<controls:CustomScrollbar x:Name="SettingsScrollbar"
+		                          Margin="0,10,4,10"
+		                          TargetScrollView="{x:Bind SettingsScrollView}" />
+	</Grid>
 </Page>
 

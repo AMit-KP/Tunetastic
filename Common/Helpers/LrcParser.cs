@@ -6,32 +6,37 @@ namespace Tunetastic.Common.Helpers;
 /// <summary>
 /// Parses LRC-format synced lyrics into a sorted list of <see cref="LrcLine"/> objects.
 /// </summary>
-public static class LrcParser
+public static partial class LrcParser
 {
 	/// <summary>
 	/// Matches [mm:ss.xx] or [mm:ss.xxx] timestamps with 2 or 3 decimal places, supporting both dot and colon separators.
 	/// </summary>
-	private static readonly Regex TimestampRegex = new(@"\[(\d{1,2}):(\d{2})[.:](\d{1,3})\]", RegexOptions.Compiled);
+	[GeneratedRegex(@"\[(\d{1,2}):(\d{2})[.:](\d{1,3})\]")]
+	private static partial Regex TimestampRegex();
 
 	/// <summary>
 	/// Matches metadata lines such as [ar:Artist], [ti:Title], [al:Album], [by:Lyricist], [offset:Offset], [re:Revision], [ve:Version], [au:Author], [length:Length], [id:ID].
 	/// </summary>
-	private static readonly Regex MetadataLineRegex = new(@"^\[(ar|ti|al|by|offset|re|ve|au|length|id):", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+	[GeneratedRegex(@"^\[(ar|ti|al|by|offset|re|ve|au|length|id):", RegexOptions.IgnoreCase)]
+	private static partial Regex MetadataLineRegex();
 
 	/// <summary>
 	/// Matches karaoke word-by-word highlighting tags like &lt;mm:ss.xx&gt;.
 	/// </summary>
-	private static readonly Regex KaraokeTagRegex = new(@"<\d{1,2}:\d{2}[.:]\d{1,3}>", RegexOptions.Compiled);
+	[GeneratedRegex(@"<\d{1,2}:\d{2}[.:]\d{1,3}>")]
+	private static partial Regex KaraokeTagRegex();
 
 	/// <summary>
 	/// Matches offset metadata lines in the format [offset:±number].
 	/// </summary>
-	private static readonly Regex OffsetRegex = new(@"^\[offset:([+-]?\d+)\]", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+	[GeneratedRegex(@"^\[offset:([+-]?\d+)\]", RegexOptions.IgnoreCase)]
+	private static partial Regex OffsetRegex();
 
 	/// <summary>
 	/// Matches synced lyric lines with timestamps to determine if content contains synced lyrics.
 	/// </summary>
-	private static readonly Regex SyncedLinePattern = new(@"^\[\d{1,2}:\d{2}([.:]\d{1,3})?\]", RegexOptions.Multiline | RegexOptions.Compiled);
+	[GeneratedRegex(@"^\[\d{1,2}:\d{2}([.:]\d{1,3})?\]", RegexOptions.Multiline)]
+	private static partial Regex SyncedLinePattern();
 
 	/// <summary>
 	/// Parses LRC-formatted lyrics text into a sorted list of <see cref="LrcLine"/>.
@@ -55,14 +60,14 @@ public static class LrcParser
 			if (string.IsNullOrEmpty(line))
 				continue;
 
-			if (MetadataLineRegex.IsMatch(line))
+			if (MetadataLineRegex().IsMatch(line))
 				continue;
 
-			var matches = TimestampRegex.Matches(line);
+			var matches = TimestampRegex().Matches(line);
 			if (matches.Count == 0)
 				continue;
 
-			string text = TimestampRegex.Replace(line, "").Trim();
+			string text = TimestampRegex().Replace(line, "").Trim();
 
 			// TODO: Karaoke word-by-word highlighting
 			// The <mm:ss.xx> inline tags below are stripped for now, but the original
@@ -71,7 +76,7 @@ public static class LrcParser
 			// KaraokeWord = { string Word, TimeSpan TimeOffset }.
 			// Then populate the button content with a WrapPanel of individual TextBlock
 			// runs, each with its own timer-driven opacity/scale animation.
-			text = KaraokeTagRegex.Replace(text, "").Trim();
+			text = KaraokeTagRegex().Replace(text, "").Trim();
 
 			foreach (Match match in matches)
 			{
@@ -134,7 +139,7 @@ public static class LrcParser
 		foreach (var rawLine in lrcContent.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
 		{
 			var line = rawLine.Trim();
-			var offsetMatch = OffsetRegex.Match(line);
+			var offsetMatch = OffsetRegex().Match(line);
 			if (offsetMatch.Success)
 			{
 				offsetMs = int.Parse(offsetMatch.Groups[1].Value);
@@ -156,7 +161,7 @@ public static class LrcParser
 			return false;
 
 		int matchCount = 0;
-		foreach (Match match in SyncedLinePattern.Matches(lyrics))
+		foreach (Match match in SyncedLinePattern().Matches(lyrics))
 		{
 			if (++matchCount >= 2)
 				return true;
@@ -194,12 +199,12 @@ public static class LrcParser
 			var line = rawLines[i];
 			var trimmed = line.TrimEnd('\r').Trim();
 
-			if (!MetadataLineRegex.IsMatch(trimmed))
+			if (!MetadataLineRegex().IsMatch(trimmed))
 			{
-				line = TimestampRegex.Replace(line, m => ShiftTimestamp(m, effectiveOffset));
+				line = TimestampRegex().Replace(line, m => ShiftTimestamp(m, effectiveOffset));
 
 				// TODO: Apply offset to Karaoke tags
-				//line = KaraokeTagRegex.Replace(line, m => ShiftTimestamp(m, effectiveOffset));
+				//line = KaraokeTagRegex().Replace(line, m => ShiftTimestamp(m, effectiveOffset));
 			}
 
 			sb.Append(line);
@@ -270,7 +275,7 @@ public static class LrcParser
 		for (int i = 0; i < rawLines.Count; i++)
 		{
 			var trimmed = rawLines[i].TrimEnd('\r').Trim();
-			if (OffsetRegex.IsMatch(trimmed))
+			if (OffsetRegex().IsMatch(trimmed))
 			{
 				rawLines[i] = $"[offset:{offsetMs}]";
 				return string.Join('\n', rawLines);
@@ -281,7 +286,7 @@ public static class LrcParser
 		for (int i = 0; i < rawLines.Count; i++)
 		{
 			var trimmed = rawLines[i].TrimEnd('\r').Trim();
-			if (MetadataLineRegex.IsMatch(trimmed))
+			if (MetadataLineRegex().IsMatch(trimmed))
 				insertIndex = i + 1;
 			else if (!string.IsNullOrEmpty(trimmed))
 				break;

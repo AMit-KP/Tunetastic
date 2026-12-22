@@ -104,7 +104,7 @@ public sealed partial class MainPlayerPage : Page
 
 		try
 		{
-			if (await DatabaseHelper.Instance.GetSongsCount() != 0)
+			if (await DatabaseHelper.Instance.GetSongsCount() != 0 || await DatabaseHelper.Instance.IsExternalSongAsync(_musicPlayer.CurrentSong))
 			{
 				var songPath = _musicPlayer.CurrentSong;
 				if (!string.IsNullOrEmpty(songPath))
@@ -164,7 +164,7 @@ public sealed partial class MainPlayerPage : Page
 						}
 
 						if ((Title.Text + "\n" + Artist.Text).Length > 128)
-							App.TrayIcon?.Tooltip = Title.Text;
+							App.TrayIcon?.Tooltip = Title.Text ?? string.Empty;
 						else
 							App.TrayIcon?.Tooltip = Title.Text + "\n" + Artist.Text;
 
@@ -186,8 +186,9 @@ public sealed partial class MainPlayerPage : Page
 						MusicInfoButton.Visibility = Visibility.Visible;
 						AddToPlaylistButton.Visibility = Visibility.Visible;
 						_ = PopulateAddToPlaylistMenu();
+						bool isExternal = await DatabaseHelper.Instance.IsExternalSongAsync(songPath);
 						ShowLyricsButton.Visibility = string.IsNullOrEmpty(track?.Lyrics) ? Visibility.Collapsed : Visibility.Visible;
-						LyricMenuOptions(embeddedLyrics: true);
+						LyricMenuOptions(embeddedLyrics: true, canEditLyrics: !isExternal);
 						lyricsText = track?.Lyrics;
 
 						if (!LrcParser.IsSyncedLyrics(lyricsText))
@@ -198,7 +199,7 @@ public sealed partial class MainPlayerPage : Page
 								_externalLrcPath = Path.ChangeExtension(songPath, ".lrc");
 								lyricsText = externalContent;
 								ShowLyricsButton.Visibility = Visibility.Visible;
-								LyricMenuOptions(embeddedLyrics: false);
+								LyricMenuOptions(embeddedLyrics: false, canEditLyrics: !isExternal);
 								GlobalNotification.Info("Discovered external .lrc file:\n" + _externalLrcPath);
 							}
 							else
@@ -235,17 +236,25 @@ public sealed partial class MainPlayerPage : Page
 		if (MusicPlayer.Instance.SMTC != null)
 			MusicPlayer.Instance.SMTC.DisplayUpdater.ClearAll();
 		BGbitmapImage = new BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png"));
-		if (!backNavigation)
-			BackgroundImage.Source = BGbitmapImage;
+		BackgroundImage.Source = BGbitmapImage;
 		coverArtAspectRatio = 1.0;
 		coverArtImagePixelWidth = 500;
 		coverArtImagePixelHeight = 500;
 		UpdateCoverArtSize();
 		CoverArtImage.Source = BGbitmapImage;
 		Title.Text = "Please select a song";
+		ToolTipService.SetToolTip(Title, null);
+		Artist.Text = string.Empty;
+		ToolTipService.SetToolTip(Artist, null);
+		Album.Text = string.Empty;
+		ToolTipService.SetToolTip(Album, null);
 		MusicInfoButton.Visibility = Visibility.Collapsed;
 		AddToPlaylistButton.Visibility = Visibility.Collapsed;
+		ShowLyricsButton.Visibility = Visibility.Collapsed;
+		LyricsPanel.Children.Clear();
+		lyricsText = null;
 		_externalLrcPath = null;
+		App.TrayIcon?.Tooltip = "Tunetastic";
 		return Task.CompletedTask;
 	}
 
@@ -340,10 +349,17 @@ public sealed partial class MainPlayerPage : Page
 	/// </summary>
 	/// <param name="sender">The source of the event, typically the UI element.</param>
 	/// <param name="e">The event data containing details about the tap interaction.</param>
-	private void MusicDetails_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+	private async void MusicDetails_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
 	{
 		try
 		{
+			var currentSong = _musicPlayer.CurrentSong;
+			if (await DatabaseHelper.Instance.IsExternalSongAsync(currentSong))
+			{
+				await PromptAddExternalFolderToLibraryAsync(currentSong);
+				return;
+			}
+
 			switch (Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)]?.ToString())
 			{
 				case "MostPlayed":
@@ -391,6 +407,40 @@ public sealed partial class MainPlayerPage : Page
 		catch (Exception)
 		{
 			App.Current.NavService.EnsureNavigationSelection("Tunetastic.Views.LibraryViews.AllSongsViewPage");
+		}
+	}
+
+	private async Task PromptAddExternalFolderToLibraryAsync(string songPath)
+	{
+		var folderPath = Path.GetDirectoryName(songPath);
+		if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+			return;
+
+		var dialog = new ContentDialog
+		{
+			Title = "Add folder to library?",
+			Content = $"This song is outside your Tunetastic library.\n\nDo you want to add this folder to your library?\n{folderPath}",
+			PrimaryButtonText = "Add Folder",
+			CloseButtonText = "Cancel",
+			DefaultButton = ContentDialogButton.Primary,
+			XamlRoot = this.XamlRoot
+		};
+
+		if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+			return;
+
+		var existing = await DatabaseHelper.Instance.GetAllLibraries();
+		string normalized = Path.GetFullPath(folderPath);
+		bool alreadyAdded = existing.Any(l => string.Equals(Path.GetFullPath(l.Path), normalized, StringComparison.OrdinalIgnoreCase));
+		if (!alreadyAdded)
+		{
+			string folderName = DatabaseHelper.GetFolderDisplayName(normalized);
+			await DatabaseHelper.Instance.AddOrUpdateLibrary(new LibraryModel { Name = folderName, Path = normalized, Scanned = false });
+			MainPage.ShowNewLibraryScanNotification($"Folder \"{folderName}\" added to library. Run a Full Scan to include its tracks.");
+		}
+		else
+		{
+			GlobalNotification.Info("This folder is already in your Tunetastic library.", subTitle: "Library");
 		}
 	}
 
@@ -487,8 +537,23 @@ public sealed partial class MainPlayerPage : Page
 		var track = await DatabaseHelper.Instance.GetSongByPath(songPath);
 		if (track != null)
 		{
+			bool isExternal = await DatabaseHelper.Instance.IsExternalSongAsync(track.Path);
+			if (isExternal)
+				await DatabaseHelper.Instance.PromoteExternalSongToDatabaseAsync(track);
+
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, track.Path);
-			GlobalNotification.Info($"{track.Title} added to {playlist} playlist.");
+			if (isExternal)
+			{
+				LyricMenuOptions(embeddedLyrics: string.IsNullOrEmpty(_externalLrcPath), canEditLyrics: true);
+				var folderPath = Path.GetDirectoryName(track.Path);
+				MainPage.ShowExternalPlaylistAddedWarning(
+					$"\"{track.Title}\" was added to \"{playlist}\" and library views, but lives outside your configured libraries and will be removed on the next full scan unless its folder is added.",
+					folderPath is not null ? [folderPath] : []);
+			}
+			else
+			{
+				GlobalNotification.Success($"{track.Title} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
+			}
 		}
 	}
 
@@ -919,13 +984,23 @@ public sealed partial class MainPlayerPage : Page
 
 	private void CopyAppBarButton_Click(object sender, RoutedEventArgs e)
 	{
-		System.Windows.Clipboard.SetText(lyricsText);
+		if (!string.IsNullOrEmpty(lyricsText))
+		{
+			System.Windows.Clipboard.SetText(lyricsText);
+			GlobalNotification.Success("Lyrics copied to clipboard.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(2.5), key: "lyrics-action");
+		}
 	}
 	private async void EditAppBarButton_Click(object sender, RoutedEventArgs e)
 	{
 		var songPath = _musicPlayer.CurrentSong;
 		if (!string.IsNullOrEmpty(songPath))
 		{
+			if (await DatabaseHelper.Instance.IsExternalSongAsync(songPath))
+			{
+				GlobalNotification.Info("Tag and lyrics editing is disabled for external tracks. Add this track to a library or playlist to edit it.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(5), key: "lyrics-action");
+				return;
+			}
+
 			var track = await DatabaseHelper.Instance.GetSongByPath(songPath);
 
 			if (File.Exists(track?.Path))
@@ -940,20 +1015,42 @@ public sealed partial class MainPlayerPage : Page
 
 				if (result == ContentDialogResult.Primary)
 				{
-					track.Lyrics = LyricsTextBox.Text;
-					await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { track });
-					using var audioModel = TagLib.File.Create(songPath);
-					audioModel.Tag.Lyrics = LyricsTextBox.Text;
-					try
+					var editedLyrics = LyricsTextBox.Text;
+					await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songPath, async () =>
 					{
-						LibraryWatcherService.MarkSelfInitiated(track.Path);
-						audioModel.Save();
-					}
-					catch (IOException)
-					{
-						await DatabaseHelper.Instance.AddPendingTagWrite(songPath, pendingLyrics: 1);
-						GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.");
-					}
+						await DatabaseHelper.Instance.UpdateSongLyrics(songPath, editedLyrics);
+						using var audioModel = TagLib.File.Create(songPath);
+						audioModel.Tag.Lyrics = editedLyrics;
+						try
+						{
+							LibraryWatcherService.MarkSelfInitiated(songPath);
+							try
+							{
+								audioModel.Save();
+							}
+							catch
+							{
+								LibraryWatcherService.ClearSelfInitiated(songPath);
+								throw;
+							}
+							var fileInfo = new FileInfo(songPath);
+							if (fileInfo.Exists)
+								await DatabaseHelper.Instance.UpdateSongFileInfo(songPath, DatabaseHelper.FormatFileSize(fileInfo.Length), fileInfo.LastWriteTime);
+							await DatabaseHelper.Instance.ClearPendingTagWriteFields(songPath, clearLyrics: true);
+							GlobalNotification.Success("Lyrics updated.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(3.5), key: "lyrics-action");
+						}
+						catch (IOException)
+						{
+							if (await DatabaseHelper.Instance.UpdateSongLyricsAndQueuePendingAsync(songPath, editedLyrics))
+								GlobalNotification.Warning("File is in use. Tag changes will be applied on track change or app exit.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+							else
+								GlobalNotification.Error("Could not queue lyrics changes because this track is no longer in your library or active queue. Reopen or re-add the track and try again.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
+						}
+						catch (Exception ex)
+						{
+							GlobalNotification.Error($"Could not save lyrics: {ex.Message}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
+						}
+					});
 					await UpdateUI();
 				}
 			}
@@ -965,7 +1062,7 @@ public sealed partial class MainPlayerPage : Page
 	}
 	private async void ClearAppBarButton_Click(object sender, RoutedEventArgs e)
 	{
-		await SaveNewLyricsToDBAndFile(null);
+		await SaveNewLyricsToDBAndFile(null, "Lyrics", "Lyrics cleared. Tag changes will be applied on track change or app exit.");
 		await UpdateUI();
 	}
 
@@ -974,21 +1071,22 @@ public sealed partial class MainPlayerPage : Page
 		if (!string.IsNullOrEmpty(_externalLrcPath) && File.Exists(_externalLrcPath))
 			System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_externalLrcPath) { UseShellExecute = true });
 		else
-			GlobalNotification.Error("Could not find external .lrc file.");
+			GlobalNotification.Error("Could not find external .lrc file.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(12), key: "lyrics-action");
 	}
 
-	private void LyricMenuOptions(bool embeddedLyrics)
+	private void LyricMenuOptions(bool embeddedLyrics, bool canEditLyrics = true)
 	{
+		bool showEditOptions = embeddedLyrics && canEditLyrics;
 		CopyLyricsButton.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		Separator1.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		EditLyricsButton.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		Separator2.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		SyncLyricsButton.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
+		Separator1.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
+		EditLyricsButton.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
+		Separator2.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
+		SyncLyricsButton.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
 		//TODO
 		//Separator3.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
 		//SearchLyricsButton.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		Separator4.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
-		ClearLyricsButton.Visibility = embeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
+		Separator4.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
+		ClearLyricsButton.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
 
 		OpenLyricsButton.Visibility = embeddedLyrics ? Visibility.Collapsed : Visibility.Visible;
 	}
@@ -1045,30 +1143,37 @@ public sealed partial class MainPlayerPage : Page
 	private async void SaveAsOffsetButton_Click(object sender, RoutedEventArgs e)
 	{
 		var newlyricsText = LrcParser.SetOffsetMetadata(lyricsText, int.Parse(SyncTime.Text.Substring(0, SyncTime.Text.Length - 3)));
-		await SaveNewLyricsToDBAndFile(newlyricsText);
+		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics sync offset saved. Tag changes will be applied on track change or app exit.");
 		SyncControls.Visibility = Visibility.Collapsed;
 	}
 
 	private async void SaveByTimestampsButton_Click(object sender, RoutedEventArgs e)
 	{
 		var newlyricsText = LrcParser.SaveOffsetByChangingTimestamp(lyricsText, int.Parse(SyncTime.Text.Substring(0, SyncTime.Text.Length - 3)));
-		await SaveNewLyricsToDBAndFile(newlyricsText);
+		await SaveNewLyricsToDBAndFile(newlyricsText, "Lyrics Sync", "Lyrics timestamps updated. Tag changes will be applied on track change or app exit.");
 		SyncControls.Visibility = Visibility.Collapsed;
 	}
 
-	private async Task SaveNewLyricsToDBAndFile(string? newlyricsText)
+	private async Task SaveNewLyricsToDBAndFile(string? newlyricsText, string subTitle = "Lyrics", string pendingMessage = "File is in use. Tag changes will be applied on track change or app exit.")
 	{
-		lyricsText = newlyricsText;
+		var songPath = _musicPlayer.CurrentSong;
+		if (string.IsNullOrEmpty(songPath)) return;
 
-		var songData = await DatabaseHelper.Instance.GetSongByPath(_musicPlayer.CurrentSong);
-		if (songData != null)
+		if (await DatabaseHelper.Instance.IsExternalSongAsync(songPath))
 		{
-			songData.Lyrics = newlyricsText;
-			await DatabaseHelper.Instance.InsertMultipleSongs(new List<Song> { songData });
-			await DatabaseHelper.Instance.AddPendingTagWrite(songData.Path, pendingLyrics: 1);
-			GlobalNotification.Warning("File is in use. Tag changes will be applied upon exit.");
+			GlobalNotification.Info("Tag and lyrics editing is disabled for external tracks. Add this track to a library or playlist to edit it.", subTitle: subTitle, duration: TimeSpan.FromSeconds(5), key: "lyrics-action");
+			return;
 		}
 
+		lyricsText = newlyricsText;
+
+		await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songPath, async () =>
+		{
+			if (await DatabaseHelper.Instance.UpdateSongLyricsAndQueuePendingAsync(songPath, newlyricsText))
+				GlobalNotification.Warning(pendingMessage, subTitle: subTitle, duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+			else
+				GlobalNotification.Error("Could not queue lyrics changes because this track is no longer in your library or active queue. Reopen or re-add the track and try again.", subTitle: subTitle, duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
+		});
 	}
 
 	private void CancelSyncButton_Click(object sender, RoutedEventArgs e)

@@ -438,10 +438,7 @@ public sealed partial class FoldersViewPage : TileListPageBase
 		for (int i = 0; i < itemCount; i++)
 		{
 			var container = FolderTileView.ContainerFromItem(FolderTileView.Items[i]) as ListViewItem;
-			if (container != null)
-			{
-				container.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
-			}
+			container?.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
 		}
 
 		grid.ItemWidth = adjustedItemWidth;
@@ -567,7 +564,7 @@ public sealed partial class FoldersViewPage : TileListPageBase
 			if (songs.Count > 0)
 			{
 				await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songs.Select(s => s.Path).ToList());
-				GlobalNotification.Info($"Added {songs.Count} songs from '{folder.Name}' to queue.");
+				GlobalNotification.Success($"Added {songs.Count} songs from '{folder.Name}' to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 			}
 		}
 	}
@@ -589,19 +586,19 @@ public sealed partial class FoldersViewPage : TileListPageBase
 
 			if (result == ContentDialogResult.Primary)
 			{
+				int deleted = 0;
 				foreach (var s in songs)
 				{
-					if (File.Exists(s.Path))
-					{
-						LibraryWatcherService.MarkSelfInitiated(s.Path);
-						File.Delete(s.Path);
-						await DatabaseHelper.Instance.DeleteSongFromDB(s.Path);
-					}
+					if (await TrackFileHelper.TryDeleteTrackFileAsync(s.Path))
+						deleted++;
 				}
-				FolderOperations.InvalidateCache();
-				FoldersGroup.Remove(folder);
-				MusicPlayer.Instance.HandleAfterDelete();
-				GlobalNotification.Success($"Deleted {songs.Count} songs from '{folder.Name}'.");
+				if (deleted > 0)
+				{
+					FolderOperations.InvalidateCache();
+					MusicPlayer.Instance.HandleAfterDelete();
+					GlobalNotification.Success($"Deleted {deleted} {(deleted > 1 ? "songs" : "song")} from '{folder.Name}'.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+					await UpdateListBasedOnSorting();
+				}
 			}
 		}
 	}
@@ -621,7 +618,7 @@ public sealed partial class FoldersViewPage : TileListPageBase
 		if (allPaths.Count > 0)
 		{
 			await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(allPaths);
-			GlobalNotification.Info($"Added {allPaths.Count} songs from {selectedFolders.Count} folders to queue.");
+			GlobalNotification.Success($"Added {allPaths.Count} songs from {selectedFolders.Count} folders to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 		}
 	}
 
@@ -648,22 +645,19 @@ public sealed partial class FoldersViewPage : TileListPageBase
 
 		if (result == ContentDialogResult.Primary)
 		{
+			int deleted = 0;
 			foreach (var s in allSongs)
 			{
-				if (File.Exists(s.Path))
-				{
-					LibraryWatcherService.MarkSelfInitiated(s.Path);
-					File.Delete(s.Path);
-					await DatabaseHelper.Instance.DeleteSongFromDB(s.Path);
-				}
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(s.Path))
+					deleted++;
 			}
-			FolderOperations.InvalidateCache();
-			foreach (var f in selectedFolders)
+			if (deleted > 0)
 			{
-				FoldersGroup.Remove(f);
+				FolderOperations.InvalidateCache();
+				MusicPlayer.Instance.HandleAfterDelete();
+				GlobalNotification.Success($"Deleted {deleted} {(deleted > 1 ? "songs" : "song")}.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				await UpdateListBasedOnSorting();
 			}
-			MusicPlayer.Instance.HandleAfterDelete();
-			GlobalNotification.Success($"Deleted {allSongs.Count} songs.");
 		}
 	}
 
@@ -698,7 +692,7 @@ public sealed partial class FoldersViewPage : TileListPageBase
 		if (allPaths.Count > 0)
 		{
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, allPaths);
-			GlobalNotification.Info($"Added {allPaths.Count} songs to playlist '{playlist}'.");
+			GlobalNotification.Success($"Added {allPaths.Count} songs to playlist '{playlist}'.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -734,7 +728,7 @@ public sealed partial class FoldersViewPage : TileListPageBase
 			if (allPaths.Count > 0)
 			{
 				await DatabaseHelper.Instance.AddSongsToPlaylist(playlistName, allPaths);
-				GlobalNotification.Info($"Added {allPaths.Count} songs to '{playlistName}' playlist.");
+				GlobalNotification.Success($"Added {allPaths.Count} songs to '{playlistName}' playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 			}
 		}
 	}

@@ -14,7 +14,7 @@ public class AudioService : IDisposable
 	private volatile MMDevice? _currentDevice;
 	private readonly List<SessionEventHandler> _sessionHandlers = new();
 	private CancellationTokenSource? _sessionWaitCts;
-	private readonly object _sessionsLock = new();
+	private readonly Lock _sessionsLock = new();
 	private volatile bool _suppressAppVolumeEvent = false;
 	private bool _disposed;
 
@@ -397,7 +397,7 @@ public class AudioService : IDisposable
 		catch { /* the device can be gone while it is being torn down */ }
 		finally
 		{
-			DisposeDevices(new List<MMDevice> { device });
+			DisposeDevices([device]);
 		}
 
 		return result;
@@ -562,6 +562,9 @@ public class AudioService : IDisposable
 		if (newDevice == null) return;
 
 		var oldDevice = _currentDevice;
+		string? oldId = oldDevice?.ID;
+		string? newName = null;
+		try { newName = newDevice.FriendlyName; } catch { }
 		_currentDevice = newDevice;
 
 		try { if (oldDevice != null) UnsubscribeFromDevice(oldDevice); } catch { /* device may already be gone */ }
@@ -572,6 +575,11 @@ public class AudioService : IDisposable
 		_ = WaitAndSubscribeToAppVolumeAsync();
 		RefreshSystemVolumeCache();
 		DeviceChanged?.Invoke();
+
+		if (oldId != null && oldId != newDevice.ID && !string.IsNullOrWhiteSpace(newName))
+		{
+			GlobalNotification.Info($"Audio output switched to {newName}.", subTitle: "Audio Output", duration: TimeSpan.FromSeconds(3), key: "audio-device");
+		}
 	}
 
 	/// <summary>

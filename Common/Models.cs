@@ -39,6 +39,12 @@ public class Song
 
 	[Ignore]
 	public int FolderSongCount { get; set; }
+
+	[Ignore]
+	public long? ExtractedFileSizeBytes { get; set; }
+
+	[Ignore]
+	public long? ExtractedLastWriteTimeUtcTicks { get; set; }
 }
 
 /// <summary>
@@ -52,6 +58,7 @@ public class LibraryModel
 	public string Name { get; set; } = string.Empty;
 	[PrimaryKey]
 	public string Path { get; set; } = string.Empty;
+	public bool Scanned { get; set; } = false;
 }
 
 /// <summary>
@@ -88,20 +95,18 @@ public class MusicFormatCategoryModel : INotifyPropertyChanged
 	/// <summary>Gets or sets the individual music formats belonging to this category.</summary>
 	public ObservableCollection<MusicFormatModel>? Items { get; set; }
 
-	private bool _categoryEnabled;
-
 	/// <summary>
 	/// Gets or sets the category's master toggle state shown in the header. It is initialized from whether
 	/// every format in <see cref="Items"/> is enabled and updated when the user flips the header switch.
 	/// </summary>
 	public bool CategoryEnabled
 	{
-		get => _categoryEnabled;
+		get;
 		set
 		{
-			if (_categoryEnabled != value)
+			if (field != value)
 			{
-				_categoryEnabled = value;
+				field = value;
 				OnPropertyChanged();
 			}
 		}
@@ -165,6 +170,14 @@ public class PlaylistName
 public class PendingTagWriteRow
 {
 	public string Path { get; set; } = string.Empty;
+	public int Cover { get; set; }
+	public int Title { get; set; }
+	public int Artist { get; set; }
+	public int Album { get; set; }
+	public int Genre { get; set; }
+	public int Year { get; set; }
+	public int Lyrics { get; set; }
+	public int Track { get; set; }
 }
 
 /// <summary>

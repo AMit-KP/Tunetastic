@@ -45,6 +45,37 @@ public abstract partial class SongListPageBase : TunetasticPageBase
 	/// <summary>The sort field the rail was last built for ("Title", "Artists", "Album", …).</summary>
 	protected string? _lastSortBy;
 	private bool _scrubberWired;
+	private CustomScrollbar? _customScrollbar;
+	private bool _customScrollbarLookedUp;
+
+	/// <summary>The optional custom scrollbar control on pages without an A-Z scrubber.</summary>
+	protected CustomScrollbar? Scrollbar
+	{
+		get
+		{
+			if (!_customScrollbarLookedUp)
+			{
+				_customScrollbarLookedUp = true;
+				_customScrollbar = FindName("CustomScrollbar") as CustomScrollbar;
+			}
+			return _customScrollbar;
+		}
+	}
+
+	/// <summary>
+	/// Points the page's <see cref="CustomScrollbar"/> at the active view style and adjusts its top
+	/// margin to clear the sticky header in List View.
+	/// </summary>
+	protected void SyncCustomScrollbar()
+	{
+		if (Scrollbar is not { } scrollbar) return;
+		scrollbar.Margin = CurrentViewStyleText() switch
+		{
+			"List View" => new Thickness(0, 50, 0, 10),
+			_ => new Thickness(0, 10, 0, 10)
+		};
+		scrollbar.TargetList = GetCurrentViewStyle();
+	}
 
 	/// <summary>The flyout holding the compact/list view style radio items.</summary>
 	protected MenuFlyout ViewStyleMenu => _viewStyleMenu ??= RequiredControlFlyout("ViewStyle");

@@ -8,7 +8,9 @@ namespace Tunetastic.Common.Helpers;
 
 public static class HighlightExtensions
 {
-	public static void Highlight(this FrameworkElement target, Color? color = null, int pulses = 2, int pulseDurationMs = 500)
+	extension(FrameworkElement target)
+	{
+		public void Highlight(Color? color = null, int pulses = 2, int pulseDurationMs = 500)
 	{
 		if (target?.XamlRoot == null) return;
 
@@ -93,13 +95,14 @@ public static class HighlightExtensions
 		storyboard.Begin();
 	}
 
-	public static void HighlightAndBringIntoView(this FrameworkElement target, Color? color = null, int pulses = 2, int pulseDurationMs = 500)
-	{
-		target.StartBringIntoView();
-		target.DispatcherQueue.TryEnqueue(async () =>
+		public void HighlightAndBringIntoView(Color? color = null, int pulses = 2, int pulseDurationMs = 500)
 		{
-			await Task.Delay(500);
-			target.Highlight(color, pulses, pulseDurationMs);
-		});
+			target.StartBringIntoView();
+			target.DispatcherQueue.TryEnqueue(async () =>
+			{
+				await Task.Delay(500);
+				target.Highlight(color, pulses, pulseDurationMs);
+			});
+		}
 	}
 }

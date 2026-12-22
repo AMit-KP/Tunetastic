@@ -147,7 +147,7 @@ public static class DiskSpeedDetector
 				}
 				return list;
 			},
-			fallback: new List<(string, string)>(),
+			fallback: [],
 			timeout: TimeSpan.FromSeconds(2));
 
 		// ── Step 2: partitions → physical disks ──────────────────────────
@@ -165,7 +165,7 @@ public static class DiskSpeedDetector
 				}
 				return list;
 			},
-			fallback: new List<(string, string)>(),
+			fallback: [],
 			timeout: TimeSpan.FromSeconds(2));
 
 		// ── Step 3: match drive letter → partition → disk index ───────────

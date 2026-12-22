@@ -71,7 +71,7 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 		_loaded = true;
 
 		_trackedValues = ApplicationData.Current.LocalSettings.Values;
-		if (_trackedValues != null) _trackedValues.MapChanged += OnValuesChanged;
+		_trackedValues?.MapChanged += OnValuesChanged;
 
 		UpdateStatValues(true);
 		_pollTimer.Start();

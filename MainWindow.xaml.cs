@@ -1,5 +1,6 @@
 ﻿using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
+using Tunetastic.Common.Services.SettingsBackup;
 using Tunetastic.Common.Services.TaskbarOverlay;
 using Windows.Graphics;
 using WinUIEx;
@@ -11,6 +12,7 @@ public sealed partial class MainWindow : WindowEx
 	private OverlappedPresenter overlappedPresenter;
 	public AppWindow CurrentAppWindow { get; }
 	public static MainWindow _instance = null!;
+	public ModernSystemMenu modernSystemMenu;
 
 	/// <summary>
 	/// Represents the primary window of the application and initializes its components and settings.
@@ -26,6 +28,7 @@ public sealed partial class MainWindow : WindowEx
 
 		CurrentAppWindow = this.AppWindow;
 		ExtendsContentIntoTitleBar = true;
+		modernSystemMenu = new ModernSystemMenu(this, TitlebarMenuFlyout);
 		overlappedPresenter = ((OverlappedPresenter)AppWindow.Presenter);
 
 		Activated += MainWindow_Activated;
@@ -36,6 +39,12 @@ public sealed partial class MainWindow : WindowEx
 		AddTrayIcon();
 		SetMinimizeBehaviour(bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MinimizeToTray)]?.ToString() ?? "true"));
 		InitializeTaskbarOverlay();
+		SleepTimerService.Instance.ExitRequested += OnSleepTimerExitRequested;
+	}
+
+	private void OnSleepTimerExitRequested(object? sender, EventArgs e)
+	{
+		DispatcherQueue.TryEnqueue(ExitApp);
 	}
 
 	private static void InitializeTaskbarOverlay()
@@ -130,8 +139,50 @@ public sealed partial class MainWindow : WindowEx
 	private void MinimizeToTray(object sender, WindowEventArgs args)
 	{
 		args.Handled = true;
+		MinimizeToTray();
+	}
+
+	private void MenuMinimizeToTray_Click(object sender, RoutedEventArgs e)
+	{
+		MinimizeToTray();
+	}
+
+	private void MenuClose_Click(object sender, RoutedEventArgs e)
+	{
+		TitlebarMenuFlyout.Hide();
+		DispatcherQueue.TryEnqueue(ExitApp);
+	}
+
+	private GrowlHandle? _trayMinimizedNotificationHandle;
+
+	/// <summary>
+	/// Hides the main application window to the system tray and displays a notification.
+	/// </summary>
+	public async void MinimizeToTray()
+	{
 		this.Hide();
-		GlobalNotification.Info("Minimized to system tray");
+		var handle = await GlobalNotification.InfoAsync(
+			"Minimized to system tray.",
+			subTitle: "System Tray",
+			duration: TimeSpan.FromSeconds(10),
+			key: "tray-minimized",
+			actions:
+			[
+				new NotificationAction("Open", RestoreFromTrayOrTaskbar, IsAccent: true),
+				new NotificationAction("Exit App", ExitApp)
+			],
+			invoked: RestoreFromTrayOrTaskbar,
+			closeOnInvoke: true);
+
+		if (this.Visible)
+		{
+			handle?.Close();
+			_trayMinimizedNotificationHandle = null;
+		}
+		else
+		{
+			_trayMinimizedNotificationHandle = handle;
+		}
 	}
 
 	/// <summary>
@@ -142,6 +193,8 @@ public sealed partial class MainWindow : WindowEx
 	/// </remarks>
 	public void RestoreFromTrayOrTaskbar()
 	{
+		_trayMinimizedNotificationHandle?.Close();
+		_trayMinimizedNotificationHandle = null;
 		this.Show();
 		this.Activate();
 		this.BringToFront();
@@ -153,21 +206,27 @@ public sealed partial class MainWindow : WindowEx
 	/// <remarks>
 	/// This method is invoked to terminate the application. It detaches the handler for the window close event, makes the system tray icon invisible, and closes the main application window. After calling this method, the application process will end.
 	/// </remarks>
-	private async void ExitApp()
+	public async void ExitApp()
 	{
 		this.Closed -= MainWindowClose;
 		this.Closed -= MinimizeToTray;
+		SleepTimerService.Instance.ExitRequested -= OnSleepTimerExitRequested;
 		RemoveTrayIcon();
 		await Task.Delay(100);
 
 		await LibraryWatcherService.StopWatching();
 
-		await MusicPlayer.Instance.SaveOnExitActionsAsync();
+		bool hadPendingTagWrites = await MusicPlayer.Instance.SaveOnExitActionsAsync();
+		await AutoBackupService.RunOnExitIfEnabledAsync();
 
-		Growl.ClearGlobal();
+		if (hadPendingTagWrites)
+			await Task.Delay(500);
+
+		GlobalNotification.Shutdown();
 
 		App.Current.AudioService.Dispose();
 		TaskbarOverlayManager.Shutdown();
+		await Task.WhenAny(ContextMenuManager.SetQueueMenuEnabledAsync(false), Task.Delay(500));
 		this.Close();
 
 		// NOTE: Hard-terminate to avoid a random shutdown crash

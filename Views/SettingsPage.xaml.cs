@@ -42,11 +42,15 @@ public sealed partial class SettingsPage : Page
 	public SettingViewModel ViewModel { get; }
 
 	private int clickCounter;
+	private bool _isUpdatingSleepTimerToggle;
+	private bool _confirmedStopSleepTimer;
+	private bool _isSleepTimerConfirmFlyoutOpen;
 
 	public SettingsPage()
 	{
 		ViewModel = App.GetService<SettingViewModel>();
 		this.InitializeComponent();
+		this.Unloaded += (_, _) => UnsubscribeSleepTimerConfirmUpdates();
 
 		LoadAppearanceAndBehaviourSettings();
 
@@ -57,6 +61,8 @@ public sealed partial class SettingsPage : Page
 		UpdateExtentionListOnUI();
 
 		LoadAboutSectionSettings();
+
+		LoadDataManagementSettings();
 
 		if (LibraryScanner.IsScanning) ScanButton_Click(null, null);
 		Page_ActualThemeChanged(null, null);
@@ -95,7 +101,7 @@ public sealed partial class SettingsPage : Page
 				Libraries?.AddRange(await DatabaseHelper.Instance.GetAllLibraries());
 
 				LibraryFolders.IsExpanded = true;
-				GlobalNotification.Info("Please do a Full Scan.");
+				NotifyFullScanNeeded($"Folder \"{libraryModel.Name}\" added. Run a Full Scan to include its tracks.", TimeSpan.FromMinutes(1));
 
 				await Task.Delay(300);
 				FullScanButton.Highlight(pulses: 3, pulseDurationMs: 1000);
@@ -103,7 +109,7 @@ public sealed partial class SettingsPage : Page
 		}
 		catch (Exception)
 		{
-			GlobalNotification.Error("Error Adding the folder. Make sure the folder path doesn't contain any shortcuts. It's better to provide complete folder path.");
+			GlobalNotification.Error("Error adding the folder. Make sure the folder path doesn't contain any shortcuts. It's better to provide complete folder path.", subTitle: "Library Folders", duration: TimeSpan.FromSeconds(15));
 		}
 	}
 
@@ -126,11 +132,12 @@ public sealed partial class SettingsPage : Page
 			if (Libraries.Count == 0)
 			{
 				AutoSyncSwitch.IsOn = false;
-				GlobalNotification.Warning("All libraries are removed. Please add atleast one.");
+				GlobalNotification.Warning("All libraries are removed. Please add at least one.", subTitle: "Library Folders", duration: TimeSpan.FromSeconds(10), key: "full-scan-needed");
 			}
 			else
 			{
-				GlobalNotification.Info("Please do a Full Scan.");
+				string folderName = string.IsNullOrWhiteSpace(library.Name) ? DatabaseHelper.GetFolderDisplayName(library.Path) : library.Name;
+				NotifyFullScanNeeded($"Folder \"{folderName}\" removed. Run a Full Scan to update your library.", TimeSpan.FromMinutes(1));
 				await Task.Delay(300);
 				FullScanButton.Highlight(pulses: 3, pulseDurationMs: 1000);
 			}
@@ -250,7 +257,10 @@ public sealed partial class SettingsPage : Page
 	private void IgnoreDup_Toggled(object sender, RoutedEventArgs e)
 	{
 		if (sender is ToggleSwitch toggleSwitch)
+		{
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)] = toggleSwitch.IsOn;
+			NotifyFullScanNeeded("Duplicate filter changed. Run a Full Scan to apply to existing tracks.", TimeSpan.FromSeconds(6));
+		}
 	}
 
 	/// <summary>
@@ -283,7 +293,27 @@ public sealed partial class SettingsPage : Page
 		IgnoreTrack.Description = $"Tracks are ignored if they are less than {numberBox?.Value} seconds";
 
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.IgnoreTracksBelowDuration)] = numberBox?.Value;
+		NotifyFullScanNeeded("Minimum track duration changed. Run a Full Scan to apply to existing tracks.", TimeSpan.FromSeconds(6));
 	});
+
+	private void NotifyFullScanNeeded(string message, TimeSpan duration)
+	{
+		GlobalNotification.Attention(
+			message,
+			subTitle: "Library Scan Required",
+			duration: duration,
+			key: "full-scan-needed",
+			actions:
+			[
+				new NotificationAction("Scan Now", () =>
+				{
+					if (IsLoaded)
+						ScanButton_Click(null, null);
+					else
+						_ = LibraryScanner.RunFullScanAsync();
+				}, IsAccent: true)
+			]);
+	}
 
 	/// <summary>
 	/// Updates the list of file format extensions displayed on the user interface.
@@ -374,7 +404,7 @@ public sealed partial class SettingsPage : Page
 	{
 		if (AllFormats.All(f => !f.Enabled))
 		{
-			GlobalNotification.Warning("At least one format must be enabled");
+			GlobalNotification.Warning("At least one format must be enabled", subTitle: "Audio Formats", duration: TimeSpan.FromSeconds(6));
 			return;
 		}
 
@@ -383,7 +413,7 @@ public sealed partial class SettingsPage : Page
 
 		ExtensionConfirmButton.Visibility = Visibility.Collapsed;
 
-		GlobalNotification.Info("Please do a Full Scan.");
+		NotifyFullScanNeeded("Audio formats updated. Run a Full Scan to apply.", TimeSpan.FromSeconds(10));
 		await Task.Delay(300);
 		FullScanButton.HighlightAndBringIntoView(pulses: 3, pulseDurationMs: 1000);
 	}
@@ -408,10 +438,10 @@ public sealed partial class SettingsPage : Page
 		var itemsControl = new ItemsControl { ItemsSource = category.Items };
 		itemsControl.ItemTemplate = (DataTemplate)Resources["ExtensionCardTemplate"];
 
-		ExtensionsDialog.Content = new ScrollViewer
+		ExtensionsDialog.Content = CustomScrollbar.Wrap(new ScrollViewer
 		{
 			Content = itemsControl
-		};
+		});
 
 		MainWindow._instance?.WindowResizePermission(false);
 		await ExtensionsDialog.ShowAsync();
@@ -759,7 +789,7 @@ public sealed partial class SettingsPage : Page
 	/// <param name="color">The color to be applied as the background tint.</param>
 	private void ApplyAndSaveTint(Color color)
 	{
-		App.Current.ThemeService.GetMicaSystemBackdrop().TintColor = color;
+		App.Current.ThemeService.GetMicaSystemBackdrop()?.TintColor = color;
 		TintBox.Fill = new SolidColorBrush(color);
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		localSettings.Values[nameof(LocalSave.BackdropTintColorStatus)] = true.ToString();
@@ -793,7 +823,7 @@ public sealed partial class SettingsPage : Page
 										   r: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorR)]?.ToString() ?? "32"),
 										   g: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorG)]?.ToString() ?? "32"),
 										   b: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorB)]?.ToString() ?? "32"));
-				App.Current.ThemeService.GetMicaSystemBackdrop().TintColor = color;
+				App.Current.ThemeService.GetMicaSystemBackdrop()?.TintColor = color;
 			}
 			TintBox.Fill = new SolidColorBrush(color);
 		}
@@ -805,6 +835,7 @@ public sealed partial class SettingsPage : Page
 		RainbowToggle_OnToggled(RainbowToggle, null);
 		MinimizeToTray.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.MinimizeToTray)]?.ToString() ?? "true");
 		SystemTrayIconStyle.SelectedItem = SystemTrayIconStyle.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.SystemTrayIconStyle)]?.ToString() ?? "MonochromeAuto"));
+		LoadNotificationMonitorSetting();
 		TaskBarOverlay.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.TaskBarOverlayStatus)]?.ToString() ?? "true");
 		TaskBarOverlayDesign.SelectedItem = TaskBarOverlayDesign.Items.Cast<OverlayLayoutInfo>().FirstOrDefault(item => item.DisplayName == (localSettings.Values[nameof(LocalSave.TaskBarOverlayDesign)]?.ToString() ?? "Compact Pill"));
 		TaskBarOverlayTheme.SelectedItem = TaskBarOverlayTheme.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.TaskBarOverlayTheme)]?.ToString() ?? "LightTBOL"));
@@ -819,6 +850,23 @@ public sealed partial class SettingsPage : Page
 		SystemTrayIconStyle.SelectionChanged += SystemTrayIconStyle_SelectionChanged;
 		TaskBarOverlayTheme.SelectionChanged += TaskBarOverlayTheme_SelectionChanged;
 		TaskBarOverlayPosition.SelectionChanged += TaskBarOverlayPosition_SelectionChanged;
+		NotificationMonitorRadio.SelectionChanged += NotificationMonitorRadio_SelectionChanged;
+	}
+
+	private void LoadNotificationMonitorSetting()
+	{
+		var monitor = GlobalNotification.GetSavedMonitor();
+		NotificationMonitorRadio.SelectionChanged -= NotificationMonitorRadio_SelectionChanged;
+		NotificationMonitorRadio.SelectedIndex = monitor == GrowlMonitor.Cursor ? 1 : 0;
+		NotificationMonitorRadio.SelectionChanged += NotificationMonitorRadio_SelectionChanged;
+	}
+
+	private void NotificationMonitorRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)
+	{
+		if (NotificationMonitorRadio.SelectedItem is RadioButton rb && Enum.TryParse<GrowlMonitor>(rb.Tag?.ToString(), out var monitor))
+		{
+			GlobalNotification.SetMonitor(monitor);
+		}
 	}
 
 	/// <summary>
@@ -840,7 +888,9 @@ public sealed partial class SettingsPage : Page
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 
+		IgnoreDup.Toggled -= IgnoreDup_Toggled;
 		IgnoreDup.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)]?.ToString() ?? "false");
+		IgnoreDup.Toggled += IgnoreDup_Toggled;
 
 		ScanAtStart.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ScanAtStartup)]?.ToString() ?? "false");
 
@@ -915,6 +965,9 @@ public sealed partial class SettingsPage : Page
 		AutoStart.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.AutoStartStatus)]?.ToString() ?? "false");
 
 		ForwardRewindButtonVisibility.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ForwardRewindButtonVisibility)]?.ToString() ?? "true");
+		_isUpdatingSleepTimerToggle = true;
+		SleepTimerButtonToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString() ?? "true");
+		_isUpdatingSleepTimerToggle = false;
 
 		var lrcOffsetStandard = bool.Parse(localSettings.Values[nameof(LocalSave.LRCOffsetSOfficialtandard)]?.ToString() ?? "false") ? "Official" : "Intuitive";
 		LRCOffsetStandard.SelectedItem = LRCOffsetStandard.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == lrcOffsetStandard);
@@ -1038,6 +1091,7 @@ public sealed partial class SettingsPage : Page
 		{
 			var style = selectedItem.Tag?.ToString() ?? "FullColor";
 			TrayIconService.SetStyle(style);
+			ContextMenuManager.UpdateParentIcon();
 		}
 	}
 
@@ -1106,7 +1160,7 @@ public sealed partial class SettingsPage : Page
 		var librariesGroup = App.Current.NavService.MenuItems![1] as NavigationViewItem;
 		var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.LibraryViews.ArtistsViewPage");
 
-		if (libraryNavigationItem != null) libraryNavigationItem.Visibility = ArtistsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		libraryNavigationItem?.Visibility = ArtistsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!ArtistsToggle.IsOn)
 		{
@@ -1148,7 +1202,7 @@ public sealed partial class SettingsPage : Page
 		var librariesGroup = App.Current.NavService!.MenuItems![1] as NavigationViewItem;
 		var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.LibraryViews.AlbumsViewPage");
 
-		if (libraryNavigationItem != null) libraryNavigationItem.Visibility = AlbumsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		libraryNavigationItem?.Visibility = AlbumsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!AlbumsToggle.IsOn)
 		{
@@ -1190,7 +1244,7 @@ public sealed partial class SettingsPage : Page
 		var librariesGroup = App.Current.NavService!.MenuItems![1] as NavigationViewItem;
 		var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.LibraryViews.GenresViewPage");
 
-		if (libraryNavigationItem != null) libraryNavigationItem.Visibility = GenresToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		libraryNavigationItem?.Visibility = GenresToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!GenresToggle.IsOn)
 		{
@@ -1231,7 +1285,7 @@ public sealed partial class SettingsPage : Page
 		var librariesGroup = App.Current.NavService!.MenuItems![1] as NavigationViewItem;
 		var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.LibraryViews.YearsViewPage");
 
-		if (libraryNavigationItem != null) libraryNavigationItem.Visibility = YearsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		libraryNavigationItem?.Visibility = YearsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		if (!YearsToggle.IsOn)
@@ -1268,7 +1322,7 @@ public sealed partial class SettingsPage : Page
 		var librariesGroup = App.Current.NavService!.MenuItems![1] as NavigationViewItem;
 		var libraryNavigationItem = librariesGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.LibraryViews.FoldersViewPage");
 
-		if (libraryNavigationItem != null) libraryNavigationItem.Visibility = FoldersToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		libraryNavigationItem?.Visibility = FoldersToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		if (!FoldersToggle.IsOn)
@@ -1309,7 +1363,7 @@ public sealed partial class SettingsPage : Page
 		var playlistsGroup = App.Current.NavService!.MenuItems![2] as NavigationViewItem;
 		var playListNavigationItem = playlistsGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.PlaylistViews.RecentlyAdded");
 
-		if (playListNavigationItem != null) playListNavigationItem.Visibility = RecentlyAddedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		playListNavigationItem?.Visibility = RecentlyAddedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!RecentlyAddedToggle.IsOn) MainPage._instance?.RemovePageFromHistory("Recently Added");
 
@@ -1346,7 +1400,7 @@ public sealed partial class SettingsPage : Page
 		var playlistsGroup = App.Current.NavService!.MenuItems![2] as NavigationViewItem;
 		var playListNavigationItem = playlistsGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.PlaylistViews.RecentlyPlayed");
 
-		if (playListNavigationItem != null) playListNavigationItem.Visibility = RecentlyPlayedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		playListNavigationItem?.Visibility = RecentlyPlayedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!RecentlyPlayedToggle.IsOn) MainPage._instance?.RemovePageFromHistory("Recently Played");
 
@@ -1383,7 +1437,7 @@ public sealed partial class SettingsPage : Page
 		var playlistsGroup = App.Current.NavService!.MenuItems![2] as NavigationViewItem;
 		var playListNavigationItem = playlistsGroup?.MenuItems.Select(x => x as NavigationViewItem).FirstOrDefault(x => x?.Tag.ToString() == "Tunetastic.Views.PlaylistViews.MostPlayed");
 
-		if (playListNavigationItem != null) playListNavigationItem.Visibility = MostPlayedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+		playListNavigationItem?.Visibility = MostPlayedToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
 		if (!MostPlayedToggle.IsOn) MainPage._instance?.RemovePageFromHistory("Most Played");
 
@@ -1439,7 +1493,7 @@ public sealed partial class SettingsPage : Page
 	private void LoadAboutSectionSettings()
 	{
 		CheckForUpdatesStartupToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CheckForUpdatesAtStatup)]?.ToString() ?? "true");
-		VersionInfoToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoOnTitleBar)]?.ToString() ?? "true");
+		VersionInfoToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString() ?? "true");
 	}
 
 	private void CheckForUpdatesStartupToggle_Toggled(object sender, RoutedEventArgs e)
@@ -1449,7 +1503,7 @@ public sealed partial class SettingsPage : Page
 
 	private void VersionInfoToggle_Toggled(object sender, RoutedEventArgs e)
 	{
-		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoOnTitleBar)] = VersionInfoToggle.IsOn;
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)] = VersionInfoToggle.IsOn;
 		MainPage._instance?.SetVersionInfoVisibility(VersionInfoToggle.IsOn);
 	}
 
@@ -1457,6 +1511,96 @@ public sealed partial class SettingsPage : Page
 	{
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ForwardRewindButtonVisibility)] = ForwardRewindButtonVisibility.IsOn;
 		App.GetService<MusicControlViewModel>().Forward_Rewind_Visibility = ForwardRewindButtonVisibility.IsOn ? Visibility.Visible : Visibility.Collapsed;
+	}
+
+	private void SleepTimerButtonToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		if (_isUpdatingSleepTimerToggle)
+			return;
+
+		if (!SleepTimerButtonToggle.IsOn && SleepTimerService.Instance.IsActive)
+		{
+			_confirmedStopSleepTimer = false;
+			_isSleepTimerConfirmFlyoutOpen = true;
+			SubscribeSleepTimerConfirmUpdates();
+			UpdateSleepTimerConfirmFlyoutText();
+			FlyoutBase.ShowAttachedFlyout(SleepTimerButtonToggle);
+			return;
+		}
+
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)] = SleepTimerButtonToggle.IsOn;
+		MainPage._instance?.SetSleepTimerButtonVisibility(SleepTimerButtonToggle.IsOn);
+	}
+
+	private void SubscribeSleepTimerConfirmUpdates()
+	{
+		SleepTimerService.Instance.PropertyChanged -= OnSleepTimerConfirmPropertyChanged;
+		SleepTimerService.Instance.PropertyChanged += OnSleepTimerConfirmPropertyChanged;
+	}
+
+	private void UnsubscribeSleepTimerConfirmUpdates()
+	{
+		_isSleepTimerConfirmFlyoutOpen = false;
+		SleepTimerService.Instance.PropertyChanged -= OnSleepTimerConfirmPropertyChanged;
+	}
+
+	private void OnSleepTimerConfirmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+	{
+		DispatcherQueue.TryEnqueue(() =>
+		{
+			if (!_isSleepTimerConfirmFlyoutOpen)
+				return;
+
+			if (!SleepTimerService.Instance.IsActive)
+			{
+				SleepTimerActiveConfirmFlyout.Hide();
+				return;
+			}
+
+			UpdateSleepTimerConfirmFlyoutText();
+		});
+	}
+
+	private void UpdateSleepTimerConfirmFlyoutText()
+	{
+		var sleepTimer = SleepTimerService.Instance;
+		SleepTimerActiveConfirmText.Text = sleepTimer.IsWaitingForSongEnd
+			? "A sleep timer is currently waiting for the current song to end. Turning this off will stop it and hide the button."
+			: $"A sleep timer ({sleepTimer.TitleBarText} remaining) is currently running. Turning this off will stop the active timer and hide the button.";
+	}
+
+	private void SleepTimerConfirmKeepButton_Click(object sender, RoutedEventArgs e)
+	{
+		SleepTimerActiveConfirmFlyout.Hide();
+	}
+
+	private void SleepTimerConfirmStopButton_Click(object sender, RoutedEventArgs e)
+	{
+		_confirmedStopSleepTimer = true;
+		UnsubscribeSleepTimerConfirmUpdates();
+		SleepTimerService.Instance.Cancel();
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)] = false;
+		MainPage._instance?.SetSleepTimerButtonVisibility(false);
+
+		_isUpdatingSleepTimerToggle = true;
+		SleepTimerButtonToggle.IsOn = false;
+		_isUpdatingSleepTimerToggle = false;
+
+		SleepTimerActiveConfirmFlyout.Hide();
+	}
+
+	private void SleepTimerActiveConfirmFlyout_Closing(FlyoutBase sender, FlyoutBaseClosingEventArgs args)
+	{
+		UnsubscribeSleepTimerConfirmUpdates();
+
+		if (!_confirmedStopSleepTimer)
+		{
+			_isUpdatingSleepTimerToggle = true;
+			SleepTimerButtonToggle.IsOn = true;
+			_isUpdatingSleepTimerToggle = false;
+		}
+
+		_confirmedStopSleepTimer = false;
 	}
 
 	private async void RateThisAppButton_Click(object sender, RoutedEventArgs e)

@@ -334,7 +334,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 																		 whereCondition: $"{SongProperty.Year.ToString()} = '{(yearModel.Year == "Unknown" ? "Unknown Year" : yearModel.Year)}'");
 
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songList.Select(s => s.Path).ToList());
-			GlobalNotification.Info($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Year {yearModel.Year} added to {playlist} playlist.");
+			GlobalNotification.Success($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Year {yearModel.Year} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -350,7 +350,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 		{
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songList.Select(s => s.Path).ToList());
 
-			GlobalNotification.Info($"All {songList.Count} {(songList.Count > 1 ? "songs/tracks" : "song/track")} of selected years, added to {playlist} playlist.");
+			GlobalNotification.Success($"All {songList.Count} {(songList.Count > 1 ? "songs/tracks" : "song/track")} of selected years, added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
 	}
 
@@ -372,6 +372,8 @@ public sealed partial class YearsViewPage : TileListPageBase
 																	 ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
 																	 whereCondition: $"{SongProperty.Year.ToString()} = '{(yearModel?.Year == "Unknown" ? "Unknown Year" : yearModel?.Year)}'");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
+		if (songPaths.Count == 0)
+			return;
 		MusicPlayer.Instance.LoadPlaylist(songPaths, songPaths[0]);
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = $"YearGroup>{yearModel?.Year}";
 		YearTileView.SelectedItem = yearModel;
@@ -398,7 +400,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Year {yearModel?.Year} added to queue.");
+		GlobalNotification.Success($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Year {yearModel?.Year} added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -433,18 +435,18 @@ public sealed partial class YearsViewPage : TileListPageBase
 			MainWindow._instance.WindowResizePermission(true);
 			if (result == ContentDialogResult.Primary)
 			{
+				int deleted = 0;
 				foreach (string songPath in songPaths)
 				{
-					if (File.Exists(songPath))
-					{
-						LibraryWatcherService.MarkSelfInitiated(songPath);
-						File.Delete(songPath);
-						await DatabaseHelper.Instance.DeleteSongFromDB(songPath);
-					}
+					if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
+						deleted++;
 				}
-				YearsGroup.Remove(yearModel!);
-				MusicPlayer.Instance.HandleAfterDelete();
-				GlobalNotification.Success($"All {songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of Year {yearModel?.Year} deleted.");
+				if (deleted > 0)
+				{
+					MusicPlayer.Instance.HandleAfterDelete();
+					GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of Year {yearModel?.Year} deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+					await UpdateListBasedOnSorting();
+				}
 			}
 			if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
 			{
@@ -532,7 +534,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
 
-		GlobalNotification.Info($"All {songList.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of selected years, added to queue.");
+		GlobalNotification.Success($"All {songList.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of selected years, added to queue.", subTitle: "Queue", duration: TimeSpan.FromSeconds(3), key: "queue-add");
 	}
 
 	/// <summary>
@@ -564,25 +566,19 @@ public sealed partial class YearsViewPage : TileListPageBase
 
 		if (result == ContentDialogResult.Primary)
 		{
+			int deleted = 0;
 			foreach (string songPath in songPaths)
 			{
-				if (File.Exists(songPath))
-				{
-					LibraryWatcherService.MarkSelfInitiated(songPath);
-					File.Delete(songPath);
-					await DatabaseHelper.Instance.DeleteSongFromDB(songPath);
-				}
+				if (await TrackFileHelper.TryDeleteTrackFileAsync(songPath))
+					deleted++;
 			}
 
-			List<YearModel> yearList = new();
-			foreach (var item in yearModels)
-				yearList.Add((YearModel)item);
-
-			foreach (var yearModel in yearList)
-				YearTileView.Items.Remove(yearModel);
-
-			MusicPlayer.Instance.HandleAfterDelete();
-			GlobalNotification.Success($"All {songPaths.Count} {(songPaths.Count > 1 ? "songs/tracks" : "song/track")} of selected years deleted.");
+			if (deleted > 0)
+			{
+				MusicPlayer.Instance.HandleAfterDelete();
+				GlobalNotification.Success($"{deleted} {(deleted > 1 ? "songs/tracks" : "song/track")} of selected years deleted.", subTitle: "Delete Track", duration: TimeSpan.FromSeconds(5), key: "delete-track");
+				await UpdateListBasedOnSorting();
+			}
 		}
 		if (await DatabaseHelper.Instance.GetSongsCount() <= 0)
 		{
@@ -747,10 +743,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 		for (int i = 0; i < itemCount; i++)
 		{
 			var container = YearTileView.ContainerFromItem(YearTileView.Items[i]) as ListViewItem;
-			if (container != null)
-			{
-				container.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
-			}
+			container?.Margin = new Thickness(adjustedMargin, 15, adjustedMargin, 15);
 		}
 
 		grid.ItemWidth = adjustedItemWidth;

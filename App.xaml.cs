@@ -1,4 +1,6 @@
-﻿using System.IO.Pipes;
+﻿using System.Collections.Concurrent;
+using System.IO.Pipes;
+using Tunetastic.Common.Services.SettingsBackup;
 using WinUIEx;
 
 namespace Tunetastic;
@@ -44,6 +46,23 @@ public partial class App : Application
 	/// Gets or sets the system tray icon for the application.
 	/// </summary>
 	public static SystemTrayIcon? TrayIcon { get; set; }
+
+	/// <summary>
+	/// Gets or sets a pending external activation (from File Explorer context menu) on cold start.
+	/// </summary>
+	private static readonly ConcurrentQueue<(string Action, string[] Paths)> _pendingExternalActivations = new();
+	private static int _instanceListenerStarted;
+
+	public static void EnqueueExternalActivation(string action, string[] paths)
+		=> _pendingExternalActivations.Enqueue((action, paths));
+
+	public static bool TryDequeueExternalActivation(out (string Action, string[] Paths) activation)
+		=> _pendingExternalActivations.TryDequeue(out activation);
+
+	/// <summary>
+	/// Gets or sets selected paths when launched solely to show the cursor playlist picker.
+	/// </summary>
+	public static string[]? PendingPlaylistPickerPaths { get; set; }
 
 	/// <summary>
 	/// Gets the audio service for media playback control.
@@ -107,10 +126,18 @@ public partial class App : Application
 	/// <param name="args">Contains event data related to the application's launch event.</param>
 	protected override async void OnLaunched(LaunchActivatedEventArgs args)
 	{
+		if (PendingPlaylistPickerPaths is { Length: > 0 } pickPaths)
+		{
+			PendingPlaylistPickerPaths = null;
+			await PlaylistPickerPopup.ShowAsync(pickPaths);
+			return;
+		}
+
 		AudioService = new AudioService();
 
 		var mainWindow = new MainWindow();
 		MainWindow = mainWindow;
+		GlobalNotification.Initialize(MainWindow.DispatcherQueue);
 		MainWindow.Title = MainWindow.AppWindow.Title = ProcessInfoHelper.ProductName;
 		MainWindow.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png"));
 
@@ -134,12 +161,13 @@ public partial class App : Application
 												  g: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorG)]?.ToString() ?? "0"),
 												  b: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorB)]?.ToString() ?? "0"));
 
-			App.Current.ThemeService.GetMicaSystemBackdrop().TintColor = color;
+			App.Current.ThemeService.GetMicaSystemBackdrop()?.TintColor = color;
 		}
 
 		bool scanAtStartup = bool.Parse(localSettings.Values[nameof(LocalSave.ScanAtStartup)]?.ToString() ?? "false");
 		bool autoSync = bool.Parse(localSettings.Values[nameof(LocalSave.AutoScanEnabled)]?.ToString() ?? "false");
 		await DatabaseHelper.Instance.InitializeDatabase();
+		AutoBackupService.Initialize();
 
 		// One-time full scan after updating to a targeted version (see PostUpdateScanService).
 		bool postUpdateScanRan = await PostUpdateScanService.RunIfEligible();
@@ -166,17 +194,18 @@ public partial class App : Application
 			RainbowFrame.StartRainbowFrame();
 			RainbowFrame.UpdateEffectSpeed(51 - int.Parse(localSettings.Values[nameof(LocalSave.RainbowFrameSpeed)]?.ToString() ?? "31"));
 		}
-
-		StartInstanceListener();
 	}
 
 	/// <summary>
 	/// Initiates a listener for external instances of the application communicating through
-	/// a named pipe. This ensures that only one instance of the application remains active,
-	/// and restores the main window if another instance attempts to launch.
+	/// a named pipe. Started before lengthy initialization so incoming activations are buffered
+	/// until <see cref="Views.MainPage"/> is ready.
 	/// </summary>
-	private static void StartInstanceListener()
+	internal static void StartInstanceListener()
 	{
+		if (Interlocked.CompareExchange(ref _instanceListenerStarted, 1, 0) != 0)
+			return;
+
 		_ = Task.Run(async () =>
 		{
 			while (true)
@@ -189,11 +218,51 @@ public partial class App : Application
 					using var reader = new StreamReader(server);
 					var message = await reader.ReadLineAsync().ConfigureAwait(false);
 
-					if (message == "PING" && MainWindow is not null)
+					if (!string.IsNullOrWhiteSpace(message))
 					{
-						MainWindow.DispatcherQueue.TryEnqueue(() =>
+						if (string.Equals(message, PlaylistPickerPopup.RefreshPlaylistsAction, StringComparison.Ordinal) ||
+							message.StartsWith($"{PlaylistPickerPopup.RefreshPlaylistsAction}|", StringComparison.Ordinal))
 						{
-							MainWindow.Restore();
+							string payload = message.Length > PlaylistPickerPopup.RefreshPlaylistsAction.Length
+								? message[(PlaylistPickerPopup.RefreshPlaylistsAction.Length + 1)..]
+								: string.Empty;
+
+							MainWindow?.DispatcherQueue.TryEnqueue(() =>
+							{
+								Views.MainPage._instance?.AddPlayLists();
+								if (PlaylistPickerPopup.TryDecodeRefreshPlaylistsPayload(payload, out var refresh) &&
+									refresh is { HasExternal: true, AddedCount: > 0 })
+								{
+									Views.MainPage.ShowExternalPlaylistAddedWarning(
+										$"Added {refresh.AddedCount} external track(s) to \"{refresh.PlaylistName}\" and library views. They live outside your configured libraries and will be removed on the next full scan unless their folder is added.",
+										refresh.ExternalFolders ?? []);
+								}
+							});
+							continue;
+						}
+
+						var parts = message.Split('|', StringSplitOptions.RemoveEmptyEntries);
+						string action = parts.Length > 0 ? parts[0] : "PING";
+						string[] paths = parts.Length > 1 ? parts.Skip(1).ToArray() : [];
+
+						var window = MainWindow;
+						if (window is null)
+						{
+							if (action != "PING" && action != "OPEN")
+								EnqueueExternalActivation(action, paths);
+							continue;
+						}
+
+						window.DispatcherQueue.TryEnqueue(() =>
+						{
+							window.Restore();
+							if (action != "PING" && action != "OPEN")
+							{
+								if (Views.MainPage._instance is not null)
+									_ = Views.MainPage._instance.HandleExternalActivationAsync(action, paths);
+								else
+									EnqueueExternalActivation(action, paths);
+							}
 						});
 					}
 				}
@@ -212,22 +281,7 @@ public partial class App : Application
 	/// </summary>
 	private async void InitializeApp()
 	{
-		ContextMenuItem menu = new ContextMenuItem
-		{
-			Title = "Open Tunetastic Here",
-			Param = @"""{path}""",
-			AcceptFileFlag = (int)FileMatchFlagEnum.All,
-			AcceptDirectoryFlag = (int)(DirectoryMatchFlagEnum.Directory | DirectoryMatchFlagEnum.Background | DirectoryMatchFlagEnum.Desktop),
-			AcceptMultipleFilesFlag = (int)FilesMatchFlagEnum.Each,
-			Index = 0,
-			Enabled = true,
-			Icon = ProcessInfoHelper.GetFileVersionInfo().FileName,
-			Exe = "Tunetastic.exe"
-		};
-
-		var menuFolder = await ContextMenuService.CreateDefualtMenusFolderAsync();
-		ContextMenuService menuService = new ContextMenuService(menuFolder);
-		await menuService.SaveAsync(menu);
+		await ContextMenuManager.InitializeAsync();
 		_ = Task.Run(CoverArtHelper.CleanOrphanedThumbnailFolders);
 	}
 }

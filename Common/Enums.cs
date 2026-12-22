@@ -283,7 +283,7 @@ public enum LocalSave
 	FolderDetailViewStyle,
 	SelectedFolder,
 	CheckForUpdatesAtStatup,
-	ShowVersionInfoOnTitleBar,
+	ShowVersionInfoWithTitle,
 	ForwardRewindButtonVisibility,
 	GivenStoreRating,
 	TaskBarOverlayStatus,
@@ -303,7 +303,18 @@ public enum LocalSave
 	CLIOutputColorEnabled,
 	WhatsNewDoneVersion,
 	CommunityTranslationNoticeShown,
-	CommunityTranslationNavDismissed
+	CommunityTranslationNavDismissed,
+	ShowSleepTimerOnTitleBar,
+	SleepTimerWaitForSongEnd,
+	SleepTimerCloseAppOnEnd,
+	BackupLocation,
+	AutoBackupEnabled,
+	AutoBackupSections,
+	AutoBackupPinEnabled,
+	AutoBackupProtectedPin,
+	AutoBackupFrequency,
+	AutoBackupMaxCount,
+	NotificationMonitor
 }
 
 public enum SystemTrayIconStyle
@@ -318,5 +329,26 @@ public enum AddPlaylistResult
 {
 	Cancelled,
 	Created
+}
+
+/// <summary>
+/// Specifies the input mode used to configure the sleep timer.
+/// </summary>
+public enum SleepTimerInputMode
+{
+	Timer,
+	ClockTime
+}
+
+/// <summary>
+/// Specifies how often automatic backups are created.
+/// </summary>
+public enum AutoBackupFrequency
+{
+	Every15Minutes,
+	Every30Minutes,
+	Every1Hour,
+	Every2Hours,
+	BeforeClosing
 }
 
