@@ -333,7 +333,9 @@ public class LibraryScanner
 			}
 
 			var librariesCount = libraries.Count;
-			var scannedLibraries = libraries;
+			var scannedLibraries = libraries
+				.Where(lib => uniqueFolders.Any(root => IsSameOrNestedPath(lib, root)))
+				.ToList();
 			var songsCount = songsContainer.Count;
 			var foldersCount = foldersWithMusic.Count;
 			extensions = null!;
