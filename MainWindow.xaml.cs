@@ -9,6 +9,9 @@ namespace Tunetastic.Views;
 
 public sealed partial class MainWindow : WindowEx
 {
+	private DevWinUI.SnowFlakeEffect? _snowFlakeOverlay;
+	private bool _snowFlakeStarted;
+
 	private OverlappedPresenter overlappedPresenter;
 	public AppWindow CurrentAppWindow { get; }
 	public static MainWindow _instance = null!;
@@ -25,6 +28,7 @@ public sealed partial class MainWindow : WindowEx
 		InitializeComponent();
 		_instance = this;
 		CaptionToolTip.Window = this;
+		UpdateSeasonalSnowFlakeEffect();
 
 		CurrentAppWindow = this.AppWindow;
 		ExtendsContentIntoTitleBar = true;
@@ -257,6 +261,75 @@ public sealed partial class MainWindow : WindowEx
 			SetWindowMinimumSizeAndToCenter(this);
 			centered = true;
 		}
+
+		UpdateSeasonalSnowFlakeEffect();
+	}
+
+	private static bool IsSnowSeason()
+	{
+		var today = DateTime.Today;
+		return (today.Month == 12 && today.Day >= 25) || (today.Month == 1 && today.Day <= 15);
+	}
+
+	private void UpdateSeasonalSnowFlakeEffect()
+	{
+		if (IsSnowSeason())
+		{
+			if (_snowFlakeOverlay is not null)
+				return;
+
+			_snowFlakeOverlay = new DevWinUI.SnowFlakeEffect
+			{
+				FlakeCount = 200,
+				IsHitTestVisible = false,
+				AutoStart = false
+			};
+			_snowFlakeStarted = false;
+			_snowFlakeOverlay.Loaded += OnSnowFlakeOverlayLoaded;
+			_snowFlakeOverlay.SizeChanged += OnSnowFlakeOverlaySizeChanged;
+
+			int insertIndex = RootGrid.Children.IndexOf(CaptionToolTip);
+			if (insertIndex >= 0)
+				RootGrid.Children.Insert(insertIndex, _snowFlakeOverlay);
+			else
+				RootGrid.Children.Add(_snowFlakeOverlay);
+
+			TryStartSnowFlakeOverlay();
+		}
+		else if (_snowFlakeOverlay is not null)
+		{
+			_snowFlakeOverlay.Loaded -= OnSnowFlakeOverlayLoaded;
+			_snowFlakeOverlay.SizeChanged -= OnSnowFlakeOverlaySizeChanged;
+			_snowFlakeOverlay.Stop();
+			RootGrid.Children.Remove(_snowFlakeOverlay);
+			_snowFlakeOverlay = null;
+			_snowFlakeStarted = false;
+		}
+	}
+
+	private void OnSnowFlakeOverlayLoaded(object sender, RoutedEventArgs e)
+	{
+		TryStartSnowFlakeOverlay();
+	}
+
+	private void OnSnowFlakeOverlaySizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		TryStartSnowFlakeOverlay();
+	}
+
+	private void TryStartSnowFlakeOverlay()
+	{
+		if (_snowFlakeStarted || _snowFlakeOverlay is null)
+			return;
+
+		if (!_snowFlakeOverlay.IsLoaded || _snowFlakeOverlay.ActualWidth <= 0 || _snowFlakeOverlay.ActualHeight <= 0)
+			return;
+
+		_snowFlakeOverlay.ApplyTemplate();
+		_snowFlakeStarted = true;
+		_snowFlakeOverlay.Loaded -= OnSnowFlakeOverlayLoaded;
+		_snowFlakeOverlay.SizeChanged -= OnSnowFlakeOverlaySizeChanged;
+		_snowFlakeOverlay.Start();
 	}
 
 	/// <summary>
