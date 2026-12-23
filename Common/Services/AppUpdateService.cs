@@ -310,16 +310,42 @@ public static partial class AppUpdateService
 
 			var bodyStack = new StackPanel { Spacing = 10, MinWidth = 360 };
 
-			var versionSummary = release.IsPrerelease
-				? $"v{currentVersionText} → v{targetVersionText} (Pre-release)"
-				: $"v{currentVersionText} → v{targetVersionText}";
-
-			bodyStack.Children.Add(new TextBlock
+			var versionRow = new StackPanel
 			{
-				Text = versionSummary,
+				Orientation = Orientation.Horizontal,
+				Spacing = 8,
+				VerticalAlignment = VerticalAlignment.Center
+			};
+
+			versionRow.Children.Add(new TextBlock
+			{
+				Text = $"v{currentVersionText} → v{targetVersionText}",
 				Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
-				Foreground = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]
+				Foreground = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
+				VerticalAlignment = VerticalAlignment.Center
 			});
+
+			if (release.IsPrerelease)
+			{
+				versionRow.Children.Add(new Border
+				{
+					CornerRadius = new CornerRadius(10),
+					Padding = new Thickness(8, 2, 8, 2),
+					VerticalAlignment = VerticalAlignment.Center,
+					Background = (Brush)Application.Current.Resources["SystemFillColorCautionBackgroundBrush"],
+					BorderBrush = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"],
+					BorderThickness = new Thickness(1),
+					Child = new TextBlock
+					{
+						Text = "Pre-release",
+						FontSize = 11,
+						FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+						Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"]
+					}
+				});
+			}
+
+			bodyStack.Children.Add(versionRow);
 
 			if (hasAsset)
 			{
@@ -373,6 +399,18 @@ public static partial class AppUpdateService
 				}));
 			}
 
+			if (release.IsPrerelease)
+			{
+				bodyStack.Children.Add(new TextBlock
+				{
+					Text = "To receive only stable updates, turn off \"Include pre-release updates\" in Settings → About.",
+					TextWrapping = TextWrapping.WrapWholeWords,
+					FontSize = 11,
+					Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+					Margin = new Thickness(0, 4, 0, 0)
+				});
+			}
+
 			var titlePanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
 			titlePanel.Children.Add(new Image
 			{
@@ -382,7 +420,7 @@ public static partial class AppUpdateService
 			});
 			titlePanel.Children.Add(new TextBlock
 			{
-				Text = release.IsPrerelease ? "Pre-release Update Available" : "Update Available",
+				Text = "Update Available",
 				Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
 				VerticalAlignment = VerticalAlignment.Center
 			});
