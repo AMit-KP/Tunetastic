@@ -32,6 +32,7 @@ public static class BackupSettingsCatalog
 		nameof(LocalSave.PostUpdateScanDoneVersion),
 		nameof(LocalSave.WhatsNewDoneVersion),
 		nameof(LocalSave.GivenStoreRating),
+		nameof(LocalSave.CheckForPreReleaseUpdates),
 		nameof(LocalSave.CommunityTranslationNoticeShown),
 		nameof(LocalSave.CommunityTranslationNavDismissed),
 
