@@ -639,6 +639,13 @@
 						<ToggleSwitch x:Name="CheckForUpdatesStartupToggle"
 						              Toggled="CheckForUpdatesStartupToggle_Toggled" />
 					</dev:SettingsCard>
+					<dev:SettingsCard x:Name="PreReleaseUpdatesCard"
+					                  Description="When turned on, update checks will also include pre-release versions from GitHub."
+					                  Header="Include pre-release updates"
+					                  Visibility="Collapsed">
+						<ToggleSwitch x:Name="CheckForPreReleaseUpdatesToggle"
+						              Toggled="CheckForPreReleaseUpdatesToggle_Toggled" />
+					</dev:SettingsCard>
 					<dev:SettingsCard Description="When turned on, the current app version will be shown on the title bar."
 					                  Header="Show version info on TitleBar">
 						<ToggleSwitch x:Name="VersionInfoToggle"

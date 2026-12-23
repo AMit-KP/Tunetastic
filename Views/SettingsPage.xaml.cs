@@ -45,6 +45,7 @@ public sealed partial class SettingsPage : Page
 	private bool _isUpdatingSleepTimerToggle;
 	private bool _confirmedStopSleepTimer;
 	private bool _isSleepTimerConfirmFlyoutOpen;
+	private bool _isLoadingAboutSettings;
 
 	public SettingsPage()
 	{
@@ -1460,45 +1461,110 @@ public sealed partial class SettingsPage : Page
 	private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
 	{
 		CheckForUpdates.ProgressRingVisibility = Visibility.Visible;
-			var context = StoreContext.GetDefault();
 
-			WinRT.Interop.InitializeWithWindow.Initialize(context,
-				WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
-
-			var updates = await context.GetAppAndOptionalStorePackageUpdatesAsync();
-
-			if (updates.Count == 0)
+		try
+		{
+			if (AppUpdateService.IsStoreInstall)
 			{
-				CheckForUpdates.ProgressRingVisibility = Visibility.Collapsed;
-				CheckForUpdates.IsChecked = false;
-				await MessageBox.ShowSuccessAsync("Your app is up to date.", "Update check", buttons: MessageBoxButtons.OK);
-			}
-			else
-			{
-				var result = await context.RequestDownloadAndInstallStorePackageUpdatesAsync(updates).AsTask();
+				var context = StoreContext.GetDefault();
 
-				if (result.OverallState == StorePackageUpdateState.Completed)
-				{
-					CheckForUpdates.ProgressRingVisibility = Visibility.Collapsed;
-					await MessageBox.ShowInfoAsync("Update installed", "The update will apply next time you launch the app.");
-				}
-				else
+				WinRT.Interop.InitializeWithWindow.Initialize(context,
+					WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
+
+				var updates = await context.GetAppAndOptionalStorePackageUpdatesAsync();
+
+				if (updates.Count == 0)
 				{
 					CheckForUpdates.ProgressRingVisibility = Visibility.Collapsed;
 					CheckForUpdates.IsChecked = false;
+					await MessageBox.ShowSuccessAsync("Your app is up to date.", "Update check", buttons: MessageBoxButtons.OK);
+				}
+				else
+				{
+					var result = await context.RequestDownloadAndInstallStorePackageUpdatesAsync(updates).AsTask();
+
+					if (result.OverallState == StorePackageUpdateState.Completed)
+					{
+						CheckForUpdates.ProgressRingVisibility = Visibility.Collapsed;
+						CheckForUpdates.IsChecked = false;
+						await MessageBox.ShowInfoAsync("Update installed", "The update will apply next time you launch the app.");
+					}
+				}
+			}
+			else
+			{
+				var result = await AppUpdateService.CheckForGitHubUpdateAsync(AppUpdateService.IncludePreReleases);
+
+				CheckForUpdates.ProgressRingVisibility = Visibility.Collapsed;
+				CheckForUpdates.IsChecked = false;
+
+				if (result.Status == UpdateCheckStatus.UpToDate)
+				{
+					await MessageBox.ShowSuccessAsync("Your app is up to date.", "Update check", buttons: MessageBoxButtons.OK);
+				}
+				else if (result.Status == UpdateCheckStatus.UpdateAvailable && result.Release is not null)
+				{
+					await AppUpdateService.ShowGitHubUpdateDialogAsync(result.Release, this.XamlRoot);
+				}
+				else
+				{
+					await MessageBox.ShowErrorAsync(
+						result.ErrorMessage ?? "Could not check for updates on GitHub.",
+						"Update check",
+						buttons: MessageBoxButtons.OK);
 				}
 			}
 		}
+		catch (Exception ex)
+		{
+			CheckForUpdates.ProgressRingVisibility = Visibility.Collapsed;
+			CheckForUpdates.IsChecked = false;
+			await MessageBox.ShowErrorAsync(
+				$"Update check failed: {ex.Message}",
+				"Update check",
+				buttons: MessageBoxButtons.OK);
+		}
+		finally
+		{
+			CheckForUpdates.ProgressRingVisibility = Visibility.Collapsed;
+			CheckForUpdates.IsChecked = false;
+		}
+	}
 
 	private void LoadAboutSectionSettings()
 	{
-		CheckForUpdatesStartupToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CheckForUpdatesAtStatup)]?.ToString() ?? "true");
-		VersionInfoToggle.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString() ?? "true");
+		_isLoadingAboutSettings = true;
+		try
+		{
+			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+			CheckForUpdatesStartupToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.CheckForUpdatesAtStatup)]?.ToString() ?? "true");
+			VersionInfoToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString() ?? "true");
+
+			PreReleaseUpdatesCard.Visibility = AppUpdateService.IsSideloadedInstall ? Visibility.Visible : Visibility.Collapsed;
+			CheckForPreReleaseUpdatesToggle.IsOn = bool.TryParse(
+				localSettings.Values[nameof(LocalSave.CheckForPreReleaseUpdates)]?.ToString(),
+				out var includePreReleases) && includePreReleases;
+		}
+		finally
+		{
+			_isLoadingAboutSettings = false;
+		}
 	}
 
 	private void CheckForUpdatesStartupToggle_Toggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingAboutSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CheckForUpdatesAtStatup)] = CheckForUpdatesStartupToggle.IsOn;
+	}
+
+	private void CheckForPreReleaseUpdatesToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		if (_isLoadingAboutSettings)
+			return;
+
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CheckForPreReleaseUpdates)] = CheckForPreReleaseUpdatesToggle.IsOn;
 	}
 
 	private void VersionInfoToggle_Toggled(object sender, RoutedEventArgs e)
