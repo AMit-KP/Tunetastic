@@ -56,9 +56,12 @@ public static partial class AppUpdateService
 	private const string LatestReleaseApiUrl = "https://api.github.com/repos/AMit-KP/Tunetastic/releases/latest";
 	private const string ReleasesListApiUrl = "https://api.github.com/repos/AMit-KP/Tunetastic/releases?per_page=20";
 
+	private const string UpdateDownloadNotificationKey = "app-update-download";
+
 	private static readonly HttpClient ApiHttpClient = CreateHttpClient(TimeSpan.FromSeconds(15));
 	private static readonly HttpClient DownloadHttpClient = CreateHttpClient(Timeout.InfiniteTimeSpan);
 	private static readonly SemaphoreSlim UpdateDialogLock = new(1, 1);
+	private static int _isDownloadingUpdate;
 
 	/// <summary>
 	/// Gets whether the running package is signed by the Microsoft Store.
@@ -416,7 +419,7 @@ public static partial class AppUpdateService
 
 			if (result == ContentDialogResult.Primary && hasAsset)
 			{
-				await DownloadAndLaunchWithProgressDialogAsync(release, xamlRoot);
+				_ = DownloadAndLaunchWithNotificationAsync(release);
 			}
 		}
 		finally
@@ -425,161 +428,144 @@ public static partial class AppUpdateService
 		}
 	}
 
-	private static async Task DownloadAndLaunchWithProgressDialogAsync(GitHubReleaseInfo release, XamlRoot xamlRoot)
+	private static async Task DownloadAndLaunchWithNotificationAsync(GitHubReleaseInfo release)
 	{
+		if (Interlocked.CompareExchange(ref _isDownloadingUpdate, 1, 0) != 0)
+		{
+			GlobalNotification.Info("An update download is already in progress.", subTitle: "App Update", key: UpdateDownloadNotificationKey);
+			return;
+		}
+
+		var versionText = release.Version.ToString(3);
+		var subTitle = release.IsPrerelease ? $"Pre-release v{versionText}" : $"Update v{versionText}";
 		using var cts = new CancellationTokenSource();
-
-		var statusText = new TextBlock
-		{
-			Text = $"Downloading {release.MsixAssetName}…",
-			TextWrapping = TextWrapping.WrapWholeWords,
-			Style = (Style)Application.Current.Resources["BodyTextBlockStyle"]
-		};
-
-		var progressBar = new ProgressBar
-		{
-			Minimum = 0,
-			Maximum = 100,
-			IsIndeterminate = true,
-			HorizontalAlignment = HorizontalAlignment.Stretch
-		};
-
-		var sizeText = new TextBlock
-		{
-			Text = release.MsixSizeBytes > 0 ? $"0 MB / {FormatBytes(release.MsixSizeBytes)}" : "Starting download…",
-			Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-			Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"]
-		};
-
-		var content = new StackPanel
-		{
-			Spacing = 12,
-			MinWidth = 340,
-			Children = { statusText, progressBar, sizeText }
-		};
-
-		var progressDialog = new ContentDialog
-		{
-			Title = $"Downloading v{release.Version.ToString(3)}",
-			Content = content,
-			CloseButtonText = "Cancel",
-			DefaultButton = ContentDialogButton.Close,
-			RequestedTheme = App.Current.ThemeService.ActualTheme,
-			Background = (Brush)Application.Current.Resources["AcrylicBackgroundFillColorBaseBrush"],
-			XamlRoot = xamlRoot
-		};
-
 		bool downloadFinished = false;
-		progressDialog.CloseButtonClick += (_, _) =>
-		{
-			if (!downloadFinished)
-				cts.Cancel();
-		};
-
-		var dispatcher = App.MainWindow.DispatcherQueue;
-		var progress = new Progress<DownloadProgress>(snap =>
-		{
-			dispatcher.TryEnqueue(() =>
-			{
-				if (snap.TotalBytes is > 0)
-				{
-					progressBar.IsIndeterminate = false;
-					progressBar.Value = Math.Clamp(snap.BytesReceived * 100.0 / snap.TotalBytes.Value, 0, 100);
-					sizeText.Text = $"{FormatBytes(snap.BytesReceived)} / {FormatBytes(snap.TotalBytes.Value)}";
-				}
-				else
-				{
-					progressBar.IsIndeterminate = true;
-					sizeText.Text = FormatBytes(snap.BytesReceived);
-				}
-			});
-		});
-
-		MainWindow._instance.WindowResizePermission(false);
-		var showTask = progressDialog.ShowAsync().AsTask();
-
-		string? downloadedPath = null;
-		Exception? failure = null;
+		bool handleCompleted = false;
+		GrowlHandle? downloadHandle = null;
 
 		try
 		{
-			downloadedPath = await DownloadMsixAsync(release, progress, cts.Token);
+			var initialMessage = release.MsixSizeBytes > 0
+				? $"Downloading {release.MsixAssetName}…\n0.0 MB / {FormatBytes(release.MsixSizeBytes)} (0%)"
+				: $"Downloading {release.MsixAssetName}…";
+
+			downloadHandle = await GlobalNotification.ShowProgressAsync(
+				initialMessage,
+				subTitle: subTitle,
+				key: UpdateDownloadNotificationKey,
+				progressType: GrowlCardProgressType.Bar,
+				progress: 0,
+				isIndeterminate: release.MsixSizeBytes <= 0,
+				actions:
+				[
+					new NotificationAction(
+						"Cancel",
+						() =>
+						{
+							if (!downloadFinished)
+								cts.Cancel();
+						},
+						CloseOnClick: false)
+				]);
+
+			var dispatcher = App.MainWindow.DispatcherQueue;
+			var progress = new Progress<DownloadProgress>(snap =>
+			{
+				if (downloadHandle is null || downloadHandle.IsClosed)
+					return;
+
+				dispatcher.TryEnqueue(() =>
+				{
+					if (downloadFinished || downloadHandle.IsClosed)
+						return;
+
+					if (snap.TotalBytes is > 0)
+					{
+						double percent = Math.Clamp(snap.BytesReceived * 100.0 / snap.TotalBytes.Value, 0, 100);
+						string message = $"Downloading {release.MsixAssetName}…\n{FormatBytes(snap.BytesReceived)} / {FormatBytes(snap.TotalBytes.Value)} ({percent:0}%)";
+						downloadHandle.Update(card =>
+						{
+							card.IsProgressIndeterminate = false;
+							card.Progress = percent;
+							card.Content = message;
+						});
+					}
+					else
+					{
+						string message = $"Downloading {release.MsixAssetName}…\n{FormatBytes(snap.BytesReceived)}";
+						downloadHandle.Update(card =>
+						{
+							card.IsProgressIndeterminate = true;
+							card.Content = message;
+						});
+					}
+				});
+			});
+
+			string downloadedPath = await DownloadMsixAsync(release, progress, cts.Token);
 			downloadFinished = true;
-			progressDialog.Hide();
+
+			bool launched = await LaunchMsixInstallerAsync(downloadedPath);
+			if (launched)
+			{
+				GlobalNotification.CompleteProgress(
+					downloadHandle,
+					GrowlCardSeverity.Success,
+					"Download complete. Launching Windows App Installer…",
+					subTitle: subTitle,
+					duration: TimeSpan.FromSeconds(6),
+					key: UpdateDownloadNotificationKey);
+			}
+			else
+			{
+				GlobalNotification.CompleteProgress(
+					downloadHandle,
+					GrowlCardSeverity.Error,
+					"The update was downloaded, but Windows App Installer could not be launched automatically.",
+					subTitle: subTitle,
+					duration: TimeSpan.FromSeconds(15),
+					key: UpdateDownloadNotificationKey,
+					actions:
+					[
+						new NotificationAction("Open Release Page", () => _ = OpenReleasePageAsync(release.HtmlUrl), IsAccent: true)
+					]);
+			}
+			handleCompleted = true;
 		}
 		catch (OperationCanceledException)
 		{
 			downloadFinished = true;
-			try { progressDialog.Hide(); } catch { }
+			GlobalNotification.CompleteProgress(
+				downloadHandle,
+				GrowlCardSeverity.Info,
+				"Update download cancelled.",
+				subTitle: subTitle,
+				duration: TimeSpan.FromSeconds(4),
+				key: UpdateDownloadNotificationKey);
+			handleCompleted = true;
 		}
 		catch (Exception ex)
 		{
-			failure = ex;
 			downloadFinished = true;
-			try { progressDialog.Hide(); } catch { }
+			GlobalNotification.CompleteProgress(
+				downloadHandle,
+				GrowlCardSeverity.Error,
+				$"Could not download the update package.\n{ex.Message}",
+				subTitle: subTitle,
+				duration: TimeSpan.FromSeconds(15),
+				key: UpdateDownloadNotificationKey,
+				actions:
+				[
+					new NotificationAction("Open Release Page", () => _ = OpenReleasePageAsync(release.HtmlUrl), IsAccent: true)
+				]);
+			handleCompleted = true;
 		}
 		finally
 		{
-			try { await showTask; } catch { }
-			MainWindow._instance.WindowResizePermission(true);
-		}
+			if (!handleCompleted)
+				downloadHandle?.Close();
 
-		if (failure is not null)
-		{
-			await ShowFailureWithOpenPageAsync(
-				"Update download failed",
-				$"Could not download the update package.\n\n{failure.Message}",
-				release.HtmlUrl,
-				xamlRoot);
-			return;
-		}
-
-		if (downloadedPath is null)
-			return;
-
-		bool launched = await LaunchMsixInstallerAsync(downloadedPath);
-		if (!launched)
-		{
-			await ShowFailureWithOpenPageAsync(
-				"Could not launch installer",
-				"The update was downloaded, but Windows App Installer could not be launched automatically. You can open the release page to download and install it manually.",
-				release.HtmlUrl,
-				xamlRoot);
-		}
-	}
-
-	private static async Task ShowFailureWithOpenPageAsync(string title, string message, string releaseUrl, XamlRoot xamlRoot)
-	{
-		var dialog = new ContentDialog
-		{
-			Title = title,
-			Content = new TextBlock
-			{
-				Text = message,
-				TextWrapping = TextWrapping.WrapWholeWords
-			},
-			PrimaryButtonText = "Open Release Page",
-			CloseButtonText = "Close",
-			DefaultButton = ContentDialogButton.Primary,
-			RequestedTheme = App.Current.ThemeService.ActualTheme,
-			Background = (Brush)Application.Current.Resources["AcrylicBackgroundFillColorBaseBrush"],
-			XamlRoot = xamlRoot
-		};
-
-		MainWindow._instance.WindowResizePermission(false);
-		ContentDialogResult result;
-		try
-		{
-			result = await dialog.ShowAsync();
-		}
-		finally
-		{
-			MainWindow._instance.WindowResizePermission(true);
-		}
-
-		if (result == ContentDialogResult.Primary)
-		{
-			await OpenReleasePageAsync(releaseUrl);
+			Interlocked.Exchange(ref _isDownloadingUpdate, 0);
 		}
 	}
 
