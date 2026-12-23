@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel;
 using Windows.Storage;
 using Windows.System;
@@ -40,6 +42,11 @@ public sealed record GitHubUpdateCheckResult(
 	string? ErrorMessage = null);
 
 /// <summary>
+/// Progress snapshot reported while downloading an MSIX update package.
+/// </summary>
+public sealed record DownloadProgress(long BytesReceived, long? TotalBytes);
+
+/// <summary>
 /// Centralizes install-source detection and GitHub Releases update checking for sideloaded MSIX installs.
 /// </summary>
 public static partial class AppUpdateService
@@ -50,6 +57,8 @@ public static partial class AppUpdateService
 	private const string ReleasesListApiUrl = "https://api.github.com/repos/AMit-KP/Tunetastic/releases?per_page=20";
 
 	private static readonly HttpClient ApiHttpClient = CreateHttpClient(TimeSpan.FromSeconds(15));
+	private static readonly HttpClient DownloadHttpClient = CreateHttpClient(Timeout.InfiniteTimeSpan);
+	private static readonly SemaphoreSlim UpdateDialogLock = new(1, 1);
 
 	/// <summary>
 	/// Gets whether the running package is signed by the Microsoft Store.
@@ -179,6 +188,448 @@ public static partial class AppUpdateService
 			: new Uri(ReleasesPageUrl);
 
 		await Launcher.LaunchUriAsync(target);
+	}
+
+	/// <summary>
+	/// Downloads the matching MSIX asset from GitHub to a temporary updates directory.
+	/// </summary>
+	public static async Task<string> DownloadMsixAsync(
+		GitHubReleaseInfo release,
+		IProgress<DownloadProgress>? progress = null,
+		CancellationToken cancellationToken = default)
+	{
+		if (string.IsNullOrWhiteSpace(release.MsixDownloadUrl) || !IsTrustedGitHubDownloadUrl(release.MsixDownloadUrl))
+		{
+			throw new InvalidOperationException("The release does not provide a valid GitHub MSIX download URL.");
+		}
+
+		var updatesDir = Path.Combine(Path.GetTempPath(), "Tunetastic", "Updates");
+		Directory.CreateDirectory(updatesDir);
+		CleanupOldDownloads(updatesDir);
+
+		var rawName = string.IsNullOrWhiteSpace(release.MsixAssetName)
+			? $"Tunetastic_{release.Version.ToString(3)}.msix"
+			: release.MsixAssetName;
+		var safeFileName = Path.GetFileName(rawName);
+		if (!safeFileName.EndsWith(".msix", StringComparison.OrdinalIgnoreCase))
+			safeFileName += ".msix";
+
+		var targetPath = Path.Combine(updatesDir, safeFileName);
+		var partialPath = targetPath + ".partial";
+
+		try
+		{
+			using var response = await DownloadHttpClient.GetAsync(
+				release.MsixDownloadUrl,
+				HttpCompletionOption.ResponseHeadersRead,
+				cancellationToken);
+			response.EnsureSuccessStatusCode();
+
+			var totalBytes = response.Content.Headers.ContentLength ?? (release.MsixSizeBytes > 0 ? release.MsixSizeBytes : null);
+			await using var sourceStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+			await using (var targetStream = new FileStream(partialPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+			{
+				var buffer = new byte[81920];
+				long bytesReceived = 0;
+				long lastReportTick = Environment.TickCount64;
+
+				int read;
+				while ((read = await sourceStream.ReadAsync(buffer, cancellationToken)) > 0)
+				{
+					await targetStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+					bytesReceived += read;
+
+					long now = Environment.TickCount64;
+					if (now - lastReportTick >= 100)
+					{
+						lastReportTick = now;
+						progress?.Report(new DownloadProgress(bytesReceived, totalBytes));
+					}
+				}
+
+				await targetStream.FlushAsync(cancellationToken);
+				progress?.Report(new DownloadProgress(bytesReceived, totalBytes));
+			}
+
+			File.Move(partialPath, targetPath, overwrite: true);
+			return targetPath;
+		}
+		catch
+		{
+			TryDeleteFile(partialPath);
+			throw;
+		}
+	}
+
+	/// <summary>
+	/// Launches a downloaded MSIX package via Windows App Installer (with a shell-execute fallback).
+	/// </summary>
+	public static async Task<bool> LaunchMsixInstallerAsync(string msixPath)
+	{
+		if (string.IsNullOrWhiteSpace(msixPath) || !File.Exists(msixPath))
+			return false;
+
+		try
+		{
+			var file = await StorageFile.GetFileFromPathAsync(msixPath);
+			if (await Launcher.LaunchFileAsync(file))
+				return true;
+		}
+		catch
+		{
+			// Fall through to shell execute fallback
+		}
+
+		try
+		{
+			Process.Start(new ProcessStartInfo(msixPath) { UseShellExecute = true });
+			return true;
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Displays the GitHub update prompt dialog and optionally downloads and launches the MSIX installer.
+	/// </summary>
+	public static async Task ShowGitHubUpdateDialogAsync(GitHubReleaseInfo release, XamlRoot xamlRoot)
+	{
+		if (!await UpdateDialogLock.WaitAsync(0))
+			return;
+
+		try
+		{
+			var currentVersionText = ParseVersion(GetCurrentVersionString())?.ToString(3) ?? "current";
+			var targetVersionText = release.Version.ToString(3);
+			bool hasAsset = !string.IsNullOrWhiteSpace(release.MsixDownloadUrl);
+
+			var bodyStack = new StackPanel { Spacing = 10, MinWidth = 360 };
+
+			var versionSummary = release.IsPrerelease
+				? $"v{currentVersionText} → v{targetVersionText} (Pre-release)"
+				: $"v{currentVersionText} → v{targetVersionText}";
+
+			bodyStack.Children.Add(new TextBlock
+			{
+				Text = versionSummary,
+				Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+				Foreground = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]
+			});
+
+			if (hasAsset)
+			{
+				var sizeText = release.MsixSizeBytes > 0
+					? $" ({FormatBytes(release.MsixSizeBytes)})"
+					: string.Empty;
+				bodyStack.Children.Add(new TextBlock
+				{
+					Text = $"Package ready for download: {release.MsixAssetName}{sizeText}. Installing will hand off to Windows App Installer.",
+					TextWrapping = TextWrapping.WrapWholeWords,
+					Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+					Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"]
+				});
+			}
+			else
+			{
+				bodyStack.Children.Add(new TextBlock
+				{
+					Text = "The MSIX package for your architecture is not attached yet (it may still be building on GitHub). You can open the release page to check progress.",
+					TextWrapping = TextWrapping.WrapWholeWords,
+					Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+					Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"]
+				});
+			}
+
+			if (!string.IsNullOrWhiteSpace(release.Body))
+			{
+				bodyStack.Children.Add(new TextBlock
+				{
+					Text = "Release notes",
+					Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+					Margin = new Thickness(0, 4, 0, 0)
+				});
+
+				var notesText = release.Body.Trim();
+				if (notesText.Length > 2500)
+					notesText = notesText[..2500] + "\n…";
+
+				var notesBlock = new TextBlock
+				{
+					Text = notesText,
+					TextWrapping = TextWrapping.WrapWholeWords,
+					IsTextSelectionEnabled = true,
+					Style = (Style)Application.Current.Resources["BodyTextBlockStyle"]
+				};
+
+				bodyStack.Children.Add(CustomScrollbar.Wrap(new ScrollViewer
+				{
+					MaxHeight = 220,
+					Content = notesBlock
+				}));
+			}
+
+			var titlePanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+			titlePanel.Children.Add(new Image
+			{
+				Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png")),
+				Width = 24,
+				Height = 24
+			});
+			titlePanel.Children.Add(new TextBlock
+			{
+				Text = release.IsPrerelease ? "Pre-release Update Available" : "Update Available",
+				Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+				VerticalAlignment = VerticalAlignment.Center
+			});
+
+			var dialog = new ContentDialog
+			{
+				Title = titlePanel,
+				Content = bodyStack,
+				PrimaryButtonText = hasAsset ? "Download & Install" : null,
+				SecondaryButtonText = "Open Release Page",
+				CloseButtonText = "Later",
+				DefaultButton = hasAsset ? ContentDialogButton.Primary : ContentDialogButton.Secondary,
+				RequestedTheme = App.Current.ThemeService.ActualTheme,
+				Background = (Brush)Application.Current.Resources["AcrylicBackgroundFillColorBaseBrush"],
+				XamlRoot = xamlRoot
+			};
+
+			MainWindow._instance.WindowResizePermission(false);
+			ContentDialogResult result;
+			try
+			{
+				result = await dialog.ShowAsync();
+			}
+			finally
+			{
+				MainWindow._instance.WindowResizePermission(true);
+			}
+
+			if (result == ContentDialogResult.Secondary)
+			{
+				await OpenReleasePageAsync(release.HtmlUrl);
+				return;
+			}
+
+			if (result == ContentDialogResult.Primary && hasAsset)
+			{
+				await DownloadAndLaunchWithProgressDialogAsync(release, xamlRoot);
+			}
+		}
+		finally
+		{
+			UpdateDialogLock.Release();
+		}
+	}
+
+	private static async Task DownloadAndLaunchWithProgressDialogAsync(GitHubReleaseInfo release, XamlRoot xamlRoot)
+	{
+		using var cts = new CancellationTokenSource();
+
+		var statusText = new TextBlock
+		{
+			Text = $"Downloading {release.MsixAssetName}…",
+			TextWrapping = TextWrapping.WrapWholeWords,
+			Style = (Style)Application.Current.Resources["BodyTextBlockStyle"]
+		};
+
+		var progressBar = new ProgressBar
+		{
+			Minimum = 0,
+			Maximum = 100,
+			IsIndeterminate = true,
+			HorizontalAlignment = HorizontalAlignment.Stretch
+		};
+
+		var sizeText = new TextBlock
+		{
+			Text = release.MsixSizeBytes > 0 ? $"0 MB / {FormatBytes(release.MsixSizeBytes)}" : "Starting download…",
+			Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+			Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"]
+		};
+
+		var content = new StackPanel
+		{
+			Spacing = 12,
+			MinWidth = 340,
+			Children = { statusText, progressBar, sizeText }
+		};
+
+		var progressDialog = new ContentDialog
+		{
+			Title = $"Downloading v{release.Version.ToString(3)}",
+			Content = content,
+			CloseButtonText = "Cancel",
+			DefaultButton = ContentDialogButton.Close,
+			RequestedTheme = App.Current.ThemeService.ActualTheme,
+			Background = (Brush)Application.Current.Resources["AcrylicBackgroundFillColorBaseBrush"],
+			XamlRoot = xamlRoot
+		};
+
+		bool downloadFinished = false;
+		progressDialog.CloseButtonClick += (_, _) =>
+		{
+			if (!downloadFinished)
+				cts.Cancel();
+		};
+
+		var dispatcher = App.MainWindow.DispatcherQueue;
+		var progress = new Progress<DownloadProgress>(snap =>
+		{
+			dispatcher.TryEnqueue(() =>
+			{
+				if (snap.TotalBytes is > 0)
+				{
+					progressBar.IsIndeterminate = false;
+					progressBar.Value = Math.Clamp(snap.BytesReceived * 100.0 / snap.TotalBytes.Value, 0, 100);
+					sizeText.Text = $"{FormatBytes(snap.BytesReceived)} / {FormatBytes(snap.TotalBytes.Value)}";
+				}
+				else
+				{
+					progressBar.IsIndeterminate = true;
+					sizeText.Text = FormatBytes(snap.BytesReceived);
+				}
+			});
+		});
+
+		MainWindow._instance.WindowResizePermission(false);
+		var showTask = progressDialog.ShowAsync().AsTask();
+
+		string? downloadedPath = null;
+		Exception? failure = null;
+
+		try
+		{
+			downloadedPath = await DownloadMsixAsync(release, progress, cts.Token);
+			downloadFinished = true;
+			progressDialog.Hide();
+		}
+		catch (OperationCanceledException)
+		{
+			downloadFinished = true;
+			try { progressDialog.Hide(); } catch { }
+		}
+		catch (Exception ex)
+		{
+			failure = ex;
+			downloadFinished = true;
+			try { progressDialog.Hide(); } catch { }
+		}
+		finally
+		{
+			try { await showTask; } catch { }
+			MainWindow._instance.WindowResizePermission(true);
+		}
+
+		if (failure is not null)
+		{
+			await ShowFailureWithOpenPageAsync(
+				"Update download failed",
+				$"Could not download the update package.\n\n{failure.Message}",
+				release.HtmlUrl,
+				xamlRoot);
+			return;
+		}
+
+		if (downloadedPath is null)
+			return;
+
+		bool launched = await LaunchMsixInstallerAsync(downloadedPath);
+		if (!launched)
+		{
+			await ShowFailureWithOpenPageAsync(
+				"Could not launch installer",
+				"The update was downloaded, but Windows App Installer could not be launched automatically. You can open the release page to download and install it manually.",
+				release.HtmlUrl,
+				xamlRoot);
+		}
+	}
+
+	private static async Task ShowFailureWithOpenPageAsync(string title, string message, string releaseUrl, XamlRoot xamlRoot)
+	{
+		var dialog = new ContentDialog
+		{
+			Title = title,
+			Content = new TextBlock
+			{
+				Text = message,
+				TextWrapping = TextWrapping.WrapWholeWords
+			},
+			PrimaryButtonText = "Open Release Page",
+			CloseButtonText = "Close",
+			DefaultButton = ContentDialogButton.Primary,
+			RequestedTheme = App.Current.ThemeService.ActualTheme,
+			Background = (Brush)Application.Current.Resources["AcrylicBackgroundFillColorBaseBrush"],
+			XamlRoot = xamlRoot
+		};
+
+		MainWindow._instance.WindowResizePermission(false);
+		ContentDialogResult result;
+		try
+		{
+			result = await dialog.ShowAsync();
+		}
+		finally
+		{
+			MainWindow._instance.WindowResizePermission(true);
+		}
+
+		if (result == ContentDialogResult.Primary)
+		{
+			await OpenReleasePageAsync(releaseUrl);
+		}
+	}
+
+	private static bool IsTrustedGitHubDownloadUrl(string url)
+	{
+		if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+			return false;
+
+		var host = uri.Host;
+		return host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+			|| host.EndsWith(".github.com", StringComparison.OrdinalIgnoreCase)
+			|| host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+	}
+
+	private static void CleanupOldDownloads(string updatesDir)
+	{
+		try
+		{
+			foreach (var file in Directory.EnumerateFiles(updatesDir))
+			{
+				if (file.EndsWith(".msix", StringComparison.OrdinalIgnoreCase)
+					|| file.EndsWith(".partial", StringComparison.OrdinalIgnoreCase))
+				{
+					TryDeleteFile(file);
+				}
+			}
+		}
+		catch
+		{
+			// Ignore cleanup failures
+		}
+	}
+
+	private static void TryDeleteFile(string path)
+	{
+		try
+		{
+			if (File.Exists(path))
+				File.Delete(path);
+		}
+		catch
+		{
+			// File may still be held by Windows App Installer
+		}
+	}
+
+	private static string FormatBytes(long bytes)
+	{
+		double mb = bytes / (1024.0 * 1024.0);
+		return $"{mb:0.0} MB";
 	}
 
 	private static GitHubReleaseInfo? SelectBestPreReleaseCandidate(
