@@ -1541,9 +1541,9 @@ public sealed partial class SettingsPage : Page
 			VersionInfoToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString() ?? "true");
 
 			PreReleaseUpdatesCard.Visibility = AppUpdateService.IsSideloadedInstall ? Visibility.Visible : Visibility.Collapsed;
-			CheckForPreReleaseUpdatesToggle.IsOn = bool.TryParse(
+			CheckForPreReleaseUpdatesToggle.IsOn = !bool.TryParse(
 				localSettings.Values[nameof(LocalSave.CheckForPreReleaseUpdates)]?.ToString(),
-				out var includePreReleases) && includePreReleases;
+				out var includePreReleases) || includePreReleases;
 		}
 		finally
 		{

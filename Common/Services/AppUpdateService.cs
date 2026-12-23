@@ -66,13 +66,13 @@ public static partial class AppUpdateService
 	public static bool IsStoreInstall => GetSignatureKind() == PackageSignatureKind.Store;
 
 	/// <summary>
-	/// Gets whether the running package is a sideloaded (developer- or enterprise-signed) MSIX.
+	/// Gets whether the running package is a sideloaded or loose-file debug install (anything non-Store and non-System).
 	/// </summary>
-	public static bool IsSideloadedInstall => GetSignatureKind() is PackageSignatureKind.Developer or PackageSignatureKind.Enterprise;
+	public static bool IsSideloadedInstall => GetSignatureKind() is PackageSignatureKind.Developer or PackageSignatureKind.Enterprise or PackageSignatureKind.None;
 
 	/// <summary>
 	/// Gets whether the user has opted into pre-release GitHub update checks.
-	/// Defaults to <see langword="false"/>.
+	/// Defaults to <see langword="true"/>.
 	/// </summary>
 	public static bool IncludePreReleases
 	{
@@ -81,11 +81,11 @@ public static partial class AppUpdateService
 			try
 			{
 				var raw = ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CheckForPreReleaseUpdates)]?.ToString();
-				return bool.TryParse(raw, out var enabled) && enabled;
+				return !bool.TryParse(raw, out var enabled) || enabled;
 			}
 			catch
 			{
-				return false;
+				return true;
 			}
 		}
 	}
