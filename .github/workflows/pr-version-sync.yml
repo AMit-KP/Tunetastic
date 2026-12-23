@@ -344,8 +344,10 @@ jobs:
         id: commit
         if: steps.pr.outputs.found == 'true' && steps.sync.outputs.bumped == 'true'
         env:
+          GH_TOKEN: ${{ secrets.VERSION_BUMP_PAT || github.token }}
           HEAD_REPO: ${{ steps.pr.outputs.repo }}
           PR_BRANCH: ${{ steps.pr.outputs.branch }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
           VERSION: ${{ steps.sync.outputs.short }}
           HAS_PAT: ${{ steps.patcheck.outputs.has_pat }}
           # The PAT (or default token as a fallback) is used only here, at
@@ -356,6 +358,8 @@ jobs:
           git add -- Tunetastic.csproj Package.appxmanifest
           if git diff --cached --quiet; then
             echo "Versions already in sync - nothing to commit."
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+              -f body="$(printf 'Synced version to %s.0.\n\n@coderabbitai review' "$VERSION")" > /dev/null
             exit 0
           fi
           git commit -m "Bump version to $VERSION"
@@ -363,6 +367,8 @@ jobs:
           # on "Allow edits by maintainers".
           git push "https://x-access-token:${PUSH_TOKEN}@github.com/${HEAD_REPO}.git" "HEAD:$PR_BRANCH"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+            -f body="$(printf 'Synced version to %s.0.\n\n@coderabbitai review' "$VERSION")" > /dev/null
           if [ "$HAS_PAT" != "true" ]; then
             echo "::warning::VERSION_BUMP_PAT is not set, so this commit did not re-trigger Build. Required checks on the new head commit will stay pending until Build is re-run."
           fi
@@ -604,7 +610,7 @@ jobs:
         id: commit
         if: steps.cmd.outputs.ok == 'true' && steps.pr.outputs.state == 'open' && steps.sync.outputs.older != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.VERSION_BUMP_PAT || github.token }}
           HEAD_REPO: ${{ steps.pr.outputs.repo }}
           PR_BRANCH: ${{ steps.pr.outputs.branch }}
           PR_NUMBER: ${{ github.event.issue.number }}
@@ -617,7 +623,8 @@ jobs:
           git add -- Tunetastic.csproj Package.appxmanifest
           if git diff --cached --quiet; then
             echo "Versions already set - nothing to commit."
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="All four version fields already match $VERSION - nothing to change." > /dev/null
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+              -f body="$(printf 'Set version to %s\n\n@coderabbitai review' "$VERSION")" > /dev/null
             exit 0
           fi
           git commit -m "Set version to $VERSION"
@@ -625,10 +632,11 @@ jobs:
           # on "Allow edits by maintainers".
           git push "https://x-access-token:${PUSH_TOKEN}@github.com/${HEAD_REPO}.git" "HEAD:$PR_BRANCH"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          body="Set version to $VERSION (AssemblyVersion and FileVersion), and synced the Version property in Tunetastic.csproj and the Version in Package.appxmanifest to match."
+          body="Set version to $VERSION"
           if [ "$HAS_PAT" != "true" ]; then
             body="$body Note: this commit did not re-trigger Build (VERSION_BUMP_PAT is not set), so re-run Build if the PR needs passing checks."
           fi
+          body="$(printf '%s\n\n@coderabbitai review' "$body")"
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
 
       - name: Auto-approve the re-triggered Build run
