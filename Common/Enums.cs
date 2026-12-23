@@ -283,6 +283,7 @@ public enum LocalSave
 	FolderDetailViewStyle,
 	SelectedFolder,
 	CheckForUpdatesAtStatup,
+	CheckForPreReleaseUpdates,
 	ShowVersionInfoWithTitle,
 	ForwardRewindButtonVisibility,
 	GivenStoreRating,

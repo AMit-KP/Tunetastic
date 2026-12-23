@@ -1919,16 +1919,45 @@ ShowEditSongInfo:
 
 	private async void CheckForUpdate()
 	{
-		var context = StoreContext.GetDefault();
+		try
+		{
+			if (AppUpdateService.IsStoreInstall)
+			{
+				var context = StoreContext.GetDefault();
 
-		WinRT.Interop.InitializeWithWindow.Initialize(context,
-			WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
+				WinRT.Interop.InitializeWithWindow.Initialize(context,
+					WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
 
-		var updates = await context.GetAppAndOptionalStorePackageUpdatesAsync();
+				var updates = await context.GetAppAndOptionalStorePackageUpdatesAsync();
 
-		if (updates.Count != 0)
-			await MessageBox.ShowInfoAsync("App update is available.\n\nOpen Settings. Click 'Check for New Version' under About section to install it. Or open Microsoft Store to install it.", "Update check",
-				buttons: MessageBoxButtons.OK);
+				if (updates.Count != 0)
+					await MessageBox.ShowInfoAsync("App update is available.\n\nOpen Settings. Click 'Check for New Version' under About section to install it. Or open Microsoft Store to install it.", "Update check",
+						buttons: MessageBoxButtons.OK);
+			}
+			else
+			{
+				var result = await AppUpdateService.CheckForGitHubUpdateAsync(AppUpdateService.IncludePreReleases);
+
+				if (result.Status == UpdateCheckStatus.UpdateAvailable
+					&& result.Release?.MsixDownloadUrl is not null)
+				{
+					// Wait briefly if called during early window startup before XamlRoot is attached
+					var xamlRoot = App.MainWindow.Content?.XamlRoot;
+					if (xamlRoot is null)
+					{
+						await Task.Delay(500);
+						xamlRoot = App.MainWindow.Content?.XamlRoot;
+					}
+
+					if (xamlRoot is not null)
+						await AppUpdateService.ShowGitHubUpdateDialogAsync(result.Release, xamlRoot);
+				}
+			}
+		}
+		catch
+		{
+			// Fail silently on startup when offline or if update services are unavailable
+		}
 	}
 
 	public void SetVersionInfoVisibility(bool visible)
