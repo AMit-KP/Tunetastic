@@ -722,11 +722,19 @@ public static partial class AppUpdateService
 	{
 		try
 		{
-			return ProcessInfoHelper.GetFileVersionInfo().FileVersion ?? string.Empty;
+			var pkgVersion = Package.Current.Id.Version;
+			return $"{pkgVersion.Major}.{pkgVersion.Minor}.{pkgVersion.Build}";
 		}
 		catch
 		{
-			return string.Empty;
+			try
+			{
+				return ProcessInfoHelper.GetFileVersionInfo().FileVersion ?? string.Empty;
+			}
+			catch
+			{
+				return string.Empty;
+			}
 		}
 	}
 
