@@ -57,11 +57,15 @@ public static partial class AppUpdateService
 	private const string ReleasesListApiUrl = "https://api.github.com/repos/AMit-KP/Tunetastic/releases?per_page=20";
 
 	private const string UpdateDownloadNotificationKey = "app-update-download";
+	private const string UpdateDownloadInProgressNotificationKey = "app-update-download-in-progress";
+	private static readonly TimeSpan DownloadReadInactivityTimeout = TimeSpan.FromSeconds(30);
 
 	private static readonly HttpClient ApiHttpClient = CreateHttpClient(TimeSpan.FromSeconds(15));
 	private static readonly HttpClient DownloadHttpClient = CreateHttpClient(Timeout.InfiniteTimeSpan);
 	private static readonly SemaphoreSlim UpdateDialogLock = new(1, 1);
 	private static int _isDownloadingUpdate;
+	private static string? _lastDownloadNotificationKey;
+	private static CancellationTokenSource? _activeDownloadCts;
 
 	/// <summary>
 	/// Gets whether the running package is signed by the Microsoft Store.
@@ -220,25 +224,32 @@ public static partial class AppUpdateService
 		var targetPath = Path.Combine(updatesDir, safeFileName);
 		var partialPath = targetPath + ".partial";
 
+		using var inactivityCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
 		try
 		{
+			inactivityCts.CancelAfter(DownloadReadInactivityTimeout);
 			using var response = await DownloadHttpClient.GetAsync(
 				release.MsixDownloadUrl,
 				HttpCompletionOption.ResponseHeadersRead,
-				cancellationToken);
+				inactivityCts.Token);
 			response.EnsureSuccessStatusCode();
 
 			var totalBytes = response.Content.Headers.ContentLength ?? (release.MsixSizeBytes > 0 ? release.MsixSizeBytes : null);
-			await using var sourceStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+			await using var sourceStream = await response.Content.ReadAsStreamAsync(inactivityCts.Token);
 			await using (var targetStream = new FileStream(partialPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
 			{
 				var buffer = new byte[81920];
 				long bytesReceived = 0;
 				long lastReportTick = Environment.TickCount64;
 
-				int read;
-				while ((read = await sourceStream.ReadAsync(buffer, cancellationToken)) > 0)
+				while (true)
 				{
+					inactivityCts.CancelAfter(DownloadReadInactivityTimeout);
+					int read = await sourceStream.ReadAsync(buffer, inactivityCts.Token);
+					if (read == 0)
+						break;
+
 					await targetStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
 					bytesReceived += read;
 
@@ -250,12 +261,18 @@ public static partial class AppUpdateService
 					}
 				}
 
+				inactivityCts.CancelAfter(Timeout.InfiniteTimeSpan);
 				await targetStream.FlushAsync(cancellationToken);
 				progress?.Report(new DownloadProgress(bytesReceived, totalBytes));
 			}
 
 			File.Move(partialPath, targetPath, overwrite: true);
 			return targetPath;
+		}
+		catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+		{
+			TryDeleteFile(partialPath);
+			throw new TimeoutException("Download timed out due to inactivity.");
 		}
 		catch
 		{
@@ -470,13 +487,26 @@ public static partial class AppUpdateService
 	{
 		if (Interlocked.CompareExchange(ref _isDownloadingUpdate, 1, 0) != 0)
 		{
-			GlobalNotification.Info("An update download is already in progress.", subTitle: "App Update", key: UpdateDownloadNotificationKey);
+			GlobalNotification.Info(
+				"An update download is already in progress.",
+				subTitle: "App Update",
+				key: UpdateDownloadInProgressNotificationKey,
+				actions:
+				[
+					new NotificationAction("Cancel", CancelActiveDownload)
+				]);
 			return;
 		}
 
 		var versionText = release.Version.ToString(3);
 		var subTitle = release.IsPrerelease ? $"Pre-release v{versionText}" : $"Update v{versionText}";
+		var notificationKey = $"{UpdateDownloadNotificationKey}-{Guid.NewGuid():N}";
+		var previousKey = Interlocked.Exchange(ref _lastDownloadNotificationKey, notificationKey);
+		if (!string.IsNullOrEmpty(previousKey))
+			GlobalNotification.Dismiss(previousKey);
+
 		using var cts = new CancellationTokenSource();
+		Volatile.Write(ref _activeDownloadCts, cts);
 		bool downloadFinished = false;
 		bool handleCompleted = false;
 		GrowlHandle? downloadHandle = null;
@@ -490,7 +520,7 @@ public static partial class AppUpdateService
 			downloadHandle = await GlobalNotification.ShowProgressAsync(
 				initialMessage,
 				subTitle: subTitle,
-				key: UpdateDownloadNotificationKey,
+				key: notificationKey,
 				progressType: GrowlCardProgressType.Bar,
 				progress: 0,
 				isIndeterminate: release.MsixSizeBytes <= 0,
@@ -552,7 +582,7 @@ public static partial class AppUpdateService
 					"Download complete. Launching Windows App Installer…",
 					subTitle: subTitle,
 					duration: TimeSpan.FromSeconds(6),
-					key: UpdateDownloadNotificationKey);
+					key: notificationKey);
 			}
 			else
 			{
@@ -562,7 +592,7 @@ public static partial class AppUpdateService
 					"The update was downloaded, but Windows App Installer could not be launched automatically.",
 					subTitle: subTitle,
 					duration: TimeSpan.FromSeconds(15),
-					key: UpdateDownloadNotificationKey,
+					key: notificationKey,
 					actions:
 					[
 						new NotificationAction("Open Release Page", () => _ = OpenReleasePageAsync(release.HtmlUrl), IsAccent: true)
@@ -579,7 +609,7 @@ public static partial class AppUpdateService
 				"Update download cancelled.",
 				subTitle: subTitle,
 				duration: TimeSpan.FromSeconds(4),
-				key: UpdateDownloadNotificationKey);
+				key: notificationKey);
 			handleCompleted = true;
 		}
 		catch (Exception ex)
@@ -591,7 +621,7 @@ public static partial class AppUpdateService
 				$"Could not download the update package.\n{ex.Message}",
 				subTitle: subTitle,
 				duration: TimeSpan.FromSeconds(15),
-				key: UpdateDownloadNotificationKey,
+				key: notificationKey,
 				actions:
 				[
 					new NotificationAction("Open Release Page", () => _ = OpenReleasePageAsync(release.HtmlUrl), IsAccent: true)
@@ -603,7 +633,24 @@ public static partial class AppUpdateService
 			if (!handleCompleted)
 				downloadHandle?.Close();
 
+			Interlocked.CompareExchange(ref _activeDownloadCts, null, cts);
 			Interlocked.Exchange(ref _isDownloadingUpdate, 0);
+		}
+	}
+
+	private static void CancelActiveDownload()
+	{
+		var cts = Volatile.Read(ref _activeDownloadCts);
+		if (cts is null)
+			return;
+
+		try
+		{
+			cts.Cancel();
+		}
+		catch (ObjectDisposedException)
+		{
+			// Download finished between reading and canceling
 		}
 	}
 
