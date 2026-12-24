@@ -1455,6 +1455,9 @@ public class MusicPlayer
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		localSettings.Values[nameof(LocalSave.PlayBackPosition)] = MusicControl._instance?.ViewModel?.ProgressBarValue ?? 0;
 
+		if (MusicControl._instance?.ViewModel is { } vm)
+			await vm.FlushListenSecondsAsync();
+
 		return await ProcessPendingTagWritesAsync(isExiting: true);
 	}
 
