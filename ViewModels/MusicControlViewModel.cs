@@ -460,11 +460,15 @@ public partial class MusicControlViewModel : ObservableRecipient
 		if (LibraryScanner.IsScanning)
 			return;
 
-		await SnapshotAndFlushBeforeManualResetAsync();
+		var (outgoingPath, delta) = CaptureSnapshotAndConsumeListenSeconds();
 		ProgressBarValue = 0;
 		_midpointTimer?.Stop();
 		_midpointTimer?.Tick -= MidpointTimer_Tick;
 		_playbackTracker.Reset();
+
+		if (delta > 0 && !string.IsNullOrWhiteSpace(outgoingPath))
+			_ = DatabaseHelper.Instance.AddListenSecondsAsync(outgoingPath, delta);
+
 		try
 		{
 			await _musicPlayer.Next();
@@ -484,11 +488,15 @@ public partial class MusicControlViewModel : ObservableRecipient
 		if (LibraryScanner.IsScanning)
 			return;
 
-		await SnapshotAndFlushBeforeManualResetAsync();
+		var (outgoingPath, delta) = CaptureSnapshotAndConsumeListenSeconds();
 		ProgressBarValue = 0;
 		_midpointTimer?.Stop();
 		_midpointTimer?.Tick -= MidpointTimer_Tick;
 		_playbackTracker.Reset();
+
+		if (delta > 0 && !string.IsNullOrWhiteSpace(outgoingPath))
+			_ = DatabaseHelper.Instance.AddListenSecondsAsync(outgoingPath, delta);
+
 		try
 		{
 			await _musicPlayer.Previous();
@@ -715,22 +723,28 @@ public partial class MusicControlViewModel : ObservableRecipient
 		_midpointTimer.Start();
 	}
 
-	private async Task SnapshotAndFlushBeforeManualResetAsync()
+	private (string? OutgoingPath, double DeltaSeconds) CaptureSnapshotAndConsumeListenSeconds()
 	{
 		var outgoingPath = !string.IsNullOrEmpty(_activeTrackedSongPath)
 			? _activeTrackedSongPath
 			: _musicPlayer.CurrentSong;
 
 		if (string.IsNullOrWhiteSpace(outgoingPath))
-			return;
+			return (null, 0);
 
 		var totalPlayed = _playbackTracker.GetTotalPlayTime();
 		var alreadyCounted = _playbackTracker.AlreadyCounted;
 		double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
-		_pendingOutgoingSnapshot = new OutgoingTrackSnapshot(outgoingPath, totalPlayed, alreadyCounted);
 
-		if (delta > 0)
-			await DatabaseHelper.Instance.AddListenSecondsAsync(outgoingPath, delta);
+		// Guard against rapid double-presses overwriting a valid snapshot with a post-reset 0s snapshot.
+		bool shouldUpdateSnapshot = _pendingOutgoingSnapshot is not { } existing
+			|| !string.Equals(existing.SongPath, outgoingPath, StringComparison.OrdinalIgnoreCase)
+			|| totalPlayed >= existing.TotalPlayTime;
+
+		if (shouldUpdateSnapshot)
+			_pendingOutgoingSnapshot = new OutgoingTrackSnapshot(outgoingPath, totalPlayed, alreadyCounted);
+
+		return (outgoingPath, delta);
 	}
 
 	/// <summary>
