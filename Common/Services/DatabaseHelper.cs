@@ -1731,9 +1731,49 @@ public partial class DatabaseHelper
 	public static event Action? OnPlayCountUpdated;
 
 	/// <summary>
-	/// Increments the play count of a song in the database.
-	/// This method updates the `PlayCount` field of the song record
-	/// corresponding to the specified file path by adding one to its current value.
+	/// Returns the current local calendar month key in <c>yyyy-MM</c> format for <c>SongActivity</c>.
+	/// </summary>
+	public static string GetCurrentYearMonth()
+		=> DateTime.Now.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+	/// <summary>
+	/// Resolves the canonical <c>Songs.Path</c> value case-insensitively so <c>SongActivity</c> foreign keys
+	/// match <c>Songs(Path)</c> character-for-character and external non-library tracks safely no-op.
+	/// </summary>
+	private static string? ResolveCanonicalSongPathInTransaction(SQLiteConnection conn, string? songPath)
+	{
+		if (string.IsNullOrWhiteSpace(songPath))
+			return null;
+
+		return conn.ExecuteScalar<string?>(
+			"SELECT Path FROM Songs WHERE Path = ? COLLATE NOCASE LIMIT 1",
+			songPath);
+	}
+
+	private static void UpsertSongActivityDeltaInTransaction(
+		SQLiteConnection conn,
+		string canonicalSongPath,
+		string yearMonth,
+		int playCountDelta = 0,
+		int skipCountDelta = 0,
+		int directPickCountDelta = 0,
+		int replayCountDelta = 0,
+		double listenSecondsDelta = 0)
+	{
+		conn.Execute(@"INSERT INTO SongActivity (SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds)
+					   VALUES (?, ?, ?, ?, ?, ?, ?)
+					   ON CONFLICT(SongPath, YearMonth) DO UPDATE SET
+					   PlayCount = PlayCount + excluded.PlayCount,
+					   SkipCount = SkipCount + excluded.SkipCount,
+					   DirectPickCount = DirectPickCount + excluded.DirectPickCount,
+					   ReplayCount = ReplayCount + excluded.ReplayCount,
+					   ListenSeconds = ListenSeconds + excluded.ListenSeconds",
+			canonicalSongPath, yearMonth, playCountDelta, skipCountDelta, directPickCountDelta, replayCountDelta, listenSecondsDelta);
+	}
+
+	/// <summary>
+	/// Increments the play count of a song atomically in both <c>Songs</c> and the current month's
+	/// <c>SongActivity</c> bucket. Safely no-ops for external non-library tracks.
 	/// </summary>
 	/// <param name="songPath">
 	/// The file path of the song whose play count should be incremented.
@@ -1743,8 +1783,92 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task IncrementPlayCount(string songPath)
 	{
-		await _database.ExecuteAsync("UPDATE Songs SET PlayCount = PlayCount + 1 WHERE Path = ?", songPath);
-		OnPlayCountUpdated?.Invoke();
+		bool updated = false;
+		string yearMonth = GetCurrentYearMonth();
+		await _database.RunInTransactionAsync(conn =>
+		{
+			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
+			if (canonicalPath is null)
+				return;
+
+			conn.Execute("UPDATE Songs SET PlayCount = COALESCE(PlayCount, 0) + 1 WHERE Path = ?", canonicalPath);
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, playCountDelta: 1);
+			updated = true;
+		});
+
+		if (updated)
+			OnPlayCountUpdated?.Invoke();
+	}
+
+	/// <summary>
+	/// Increments <c>SkipCount</c> for the current month in <c>SongActivity</c>.
+	/// Safely no-ops for external non-library tracks.
+	/// </summary>
+	public async Task RecordSkipAsync(string songPath)
+	{
+		string yearMonth = GetCurrentYearMonth();
+		await _database.RunInTransactionAsync(conn =>
+		{
+			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
+			if (canonicalPath is null)
+				return;
+
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, skipCountDelta: 1);
+		});
+	}
+
+	/// <summary>
+	/// Increments <c>DirectPickCount</c> for the current month in <c>SongActivity</c>.
+	/// Safely no-ops for external non-library tracks.
+	/// </summary>
+	public async Task RecordDirectPickAsync(string songPath)
+	{
+		string yearMonth = GetCurrentYearMonth();
+		await _database.RunInTransactionAsync(conn =>
+		{
+			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
+			if (canonicalPath is null)
+				return;
+
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, directPickCountDelta: 1);
+		});
+	}
+
+	/// <summary>
+	/// Increments <c>ReplayCount</c> for the current month in <c>SongActivity</c>.
+	/// Safely no-ops for external non-library tracks.
+	/// </summary>
+	public async Task RecordReplayAsync(string songPath)
+	{
+		string yearMonth = GetCurrentYearMonth();
+		await _database.RunInTransactionAsync(conn =>
+		{
+			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
+			if (canonicalPath is null)
+				return;
+
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, replayCountDelta: 1);
+		});
+	}
+
+	/// <summary>
+	/// Adds active listening time in seconds to the current month's <c>SongActivity</c> bucket.
+	/// Ignores non-positive or non-finite values and safely no-ops for external non-library tracks.
+	/// </summary>
+	public async Task AddListenSecondsAsync(string songPath, double seconds)
+	{
+		if (seconds <= 0 || double.IsNaN(seconds) || double.IsInfinity(seconds))
+			return;
+
+		string yearMonth = GetCurrentYearMonth();
+		await _database.RunInTransactionAsync(conn =>
+		{
+			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
+			if (canonicalPath is null)
+				return;
+
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, listenSecondsDelta: seconds);
+		});
 	}
 
 	/// <summary>
