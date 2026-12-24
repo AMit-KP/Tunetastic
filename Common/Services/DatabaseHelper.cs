@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using SQLite;
 using Tunetastic.Common.Services.SettingsBackup;
@@ -26,6 +27,11 @@ public partial class DatabaseHelper
 
 	[GeneratedRegex(@"^\d{4}$")]
 	private static partial Regex FourDigitYearRegex();
+	/// <summary>
+	/// Legacy <c>YearMonth</c> bucket used in <c>SongActivity</c> to hold pre-update play counts (Option B).
+	/// </summary>
+	public const string LegacyMonthBucket = "0000-00";
+
 	private static DatabaseHelper _instance = null!;
 	private SQLiteAsyncConnection _database = null!;
 	private readonly ConcurrentDictionary<string, SemaphoreSlim> _pendingTagWritePathLocks = new(StringComparer.OrdinalIgnoreCase);
@@ -296,7 +302,8 @@ public partial class DatabaseHelper
 									   Id INTEGER PRIMARY KEY AUTOINCREMENT,
 									   Path TEXT NOT NULL,
 									   Position INTEGER,
-									   IsExternal INTEGER NOT NULL DEFAULT 0)");
+									   IsExternal INTEGER NOT NULL DEFAULT 0,
+									   IsManualPick INTEGER NOT NULL DEFAULT 1)");
 
 		var queueTableSql = await _database.ExecuteScalarAsync<string>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'QueuedPlayingList'");
 		if (!string.IsNullOrEmpty(queueTableSql) && queueTableSql.Contains("FOREIGN KEY", StringComparison.OrdinalIgnoreCase))
@@ -311,9 +318,10 @@ public partial class DatabaseHelper
 								   Id INTEGER PRIMARY KEY AUTOINCREMENT,
 								   Path TEXT NOT NULL,
 								   Position INTEGER,
-								   IsExternal INTEGER NOT NULL DEFAULT 0)");
-					conn.Execute(@"INSERT INTO QueuedPlayingList_new (Id, Path, Position, IsExternal)
-								   SELECT Id, Path, Position, 0 FROM QueuedPlayingList");
+								   IsExternal INTEGER NOT NULL DEFAULT 0,
+								   IsManualPick INTEGER NOT NULL DEFAULT 1)");
+					conn.Execute(@"INSERT INTO QueuedPlayingList_new (Id, Path, Position, IsExternal, IsManualPick)
+								   SELECT Id, Path, Position, 0, 1 FROM QueuedPlayingList");
 					conn.Execute("DROP TABLE QueuedPlayingList");
 					conn.Execute("ALTER TABLE QueuedPlayingList_new RENAME TO QueuedPlayingList");
 				});
@@ -326,6 +334,7 @@ public partial class DatabaseHelper
 		else
 		{
 			await AddColumnIfMissing("QueuedPlayingList", "IsExternal", "INTEGER NOT NULL DEFAULT 0");
+			await AddColumnIfMissing("QueuedPlayingList", "IsManualPick", "INTEGER NOT NULL DEFAULT 1");
 		}
 
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_QueuedPlayingList_Path_Position ON QueuedPlayingList(Path, Position)");
@@ -461,12 +470,58 @@ public partial class DatabaseHelper
 									   LastScannedUtc INTEGER NOT NULL,
 									   FOREIGN KEY (Path) REFERENCES Songs(Path) ON DELETE CASCADE);");
 
+		var songActivityExists = await _database.ExecuteScalarAsync<int>(
+			"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'SongActivity'") > 0;
+
+		await _database.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS SongActivity (
+									   SongPath TEXT NOT NULL,
+									   YearMonth TEXT NOT NULL,
+									   PlayCount INTEGER NOT NULL DEFAULT 0,
+									   SkipCount INTEGER NOT NULL DEFAULT 0,
+									   DirectPickCount INTEGER NOT NULL DEFAULT 0,
+									   ReplayCount INTEGER NOT NULL DEFAULT 0,
+									   ListenSeconds REAL NOT NULL DEFAULT 0,
+									   PRIMARY KEY (SongPath, YearMonth),
+									   FOREIGN KEY (SongPath) REFERENCES Songs(Path) ON DELETE CASCADE)");
+
+		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_SongActivity_YearMonth ON SongActivity(YearMonth)");
+
+		if (!songActivityExists)
+		{
+			await _database.RunInTransactionAsync(conn =>
+			{
+				conn.Execute(@"INSERT OR IGNORE INTO SongActivity (SongPath, YearMonth, PlayCount)
+							   SELECT Path, ?, PlayCount
+							   FROM Songs
+							   WHERE PlayCount > 0", LegacyMonthBucket);
+			});
+			TryInitializeDetailedStatsStartMonth();
+		}
+
 		await PopulateMusicFormatTable();
 
 		await EnsureDefaultArtistRules();
 		await ReloadArtistSplitRules();
 
 		await EnsureArtistLinksPopulated();
+	}
+
+	/// <summary>
+	/// Records the initial <c>yyyy-MM</c> month when detailed <c>SongActivity</c> tracking began,
+	/// if not already configured. Safe no-op in unpackaged CLI/test contexts.
+	/// </summary>
+	private static void TryInitializeDetailedStatsStartMonth()
+	{
+		try
+		{
+			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+			if (!localSettings.Values.ContainsKey(nameof(LocalSave.DetailedStatsStartMonth)))
+				localSettings.Values[nameof(LocalSave.DetailedStatsStartMonth)] = DateTime.Now.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+		}
+		catch (Exception)
+		{
+			// ApplicationData.Current may be unavailable in unpackaged CLI/test contexts.
+		}
 	}
 
 	/// <summary>
@@ -2401,13 +2456,14 @@ public partial class DatabaseHelper
 	/// <returns>
 	/// A task that represents the asynchronous operation of adding the provided songs to the queue.
 	/// </returns>
-	public Task AddSongsToQueuedPlayingList(List<string> songPaths, bool isExternal = false)
-		=> AddSongsToQueuedPlayingList(songPaths.Select(p => (p, isExternal)));
+	public Task AddSongsToQueuedPlayingList(List<string> songPaths, bool isExternal = false, bool isManualPick = true)
+		=> AddSongsToQueuedPlayingList(songPaths.Select(p => (p, isExternal)), isManualPick);
 
 	/// <summary>
-	/// Adds songs to the end of the queued playing list while preserving selection order and per-track external state.
+	/// Adds songs to the end of the queued playing list while preserving selection order, per-track external state,
+	/// and whether the enqueue was a manual user pick.
 	/// </summary>
-	public async Task AddSongsToQueuedPlayingList(IEnumerable<(string Path, bool IsExternal)> songs)
+	public async Task AddSongsToQueuedPlayingList(IEnumerable<(string Path, bool IsExternal)> songs, bool isManualPick = true)
 	{
 		var items = songs.ToList();
 		if (items.Count == 0)
@@ -2426,10 +2482,28 @@ public partial class DatabaseHelper
 					if (exists > 0) continue;
 				}
 
-				conn.Execute(@"INSERT INTO QueuedPlayingList (Path, Position, IsExternal) VALUES (?, ?, ?)", songPath, position++, isExternal ? 1 : 0);
+				conn.Execute(@"INSERT INTO QueuedPlayingList (Path, Position, IsExternal, IsManualPick) VALUES (?, ?, ?, ?)",
+					songPath, position++, isExternal ? 1 : 0, isManualPick ? 1 : 0);
 			}
 		});
 		MusicControl._instance?.ViewModel.CurrentSongInfoForUpdateOverlay();
+	}
+
+	private sealed class QueuedPickRow
+	{
+		public string Path { get; set; } = string.Empty;
+		public int IsManualPick { get; set; }
+	}
+
+	/// <summary>
+	/// Peeks at the next item in <c>QueuedPlayingList</c> along with its <c>IsManualPick</c> flag,
+	/// or returns <c>null</c> when the queue is empty.
+	/// </summary>
+	public async Task<(string Path, bool IsManualPick)?> PeekNextQueuedItemAsync()
+	{
+		var row = (await _database.QueryAsync<QueuedPickRow>(
+			"SELECT Path, IsManualPick FROM QueuedPlayingList ORDER BY Position ASC LIMIT 1")).FirstOrDefault();
+		return row is null ? null : (row.Path, row.IsManualPick != 0);
 	}
 
 	/// <summary>
