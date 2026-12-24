@@ -41,7 +41,7 @@ public static class BackupSettingsCatalog
 		nameof(LocalSave.AutoBackupProtectedPin),
 
 		// Backed up and restored directly with PlayHistory on BackupPayload instead of AppSettings
-		nameof(LocalSave.DetailedStatsStartMonth)
+		nameof(LocalSave.DetailedStatsStartDate)
 	};
 
 	private static readonly HashSet<string> PageExactKeys = new(StringComparer.Ordinal)

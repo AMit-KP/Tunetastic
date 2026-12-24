@@ -211,8 +211,6 @@ public partial class DatabaseHelper
 	/// <returns>A <see cref="Task"/> that completes once schema creation, migration, and seeding have finished.</returns>
 	public async Task InitializeDatabase()
 	{
-		// Testing hook: point the CLI (or any caller) at an isolated database file.
-		// When unset, the app's packaged LocalState database is used as before.
 		string? overridePath = Environment.GetEnvironmentVariable("TUNETASTIC_DB_PATH");
 		var dbPath = !string.IsNullOrWhiteSpace(overridePath)
 			? overridePath!
@@ -495,7 +493,7 @@ public partial class DatabaseHelper
 							   FROM Songs
 							   WHERE PlayCount > 0", LegacyMonthBucket);
 			});
-			TryInitializeDetailedStatsStartMonth();
+			TryInitializeDetailedStatsStartDate();
 		}
 
 		await PopulateMusicFormatTable();
@@ -507,16 +505,16 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Records the initial <c>yyyy-MM</c> month when detailed <c>SongActivity</c> tracking began,
+	/// Records the initial local <c>yyyy-MM-dd</c> date when detailed <c>SongActivity</c> tracking began,
 	/// if not already configured. Safe no-op in unpackaged CLI/test contexts.
 	/// </summary>
-	private static void TryInitializeDetailedStatsStartMonth()
+	private static void TryInitializeDetailedStatsStartDate()
 	{
 		try
 		{
 			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-			if (!localSettings.Values.ContainsKey(nameof(LocalSave.DetailedStatsStartMonth)))
-				localSettings.Values[nameof(LocalSave.DetailedStatsStartMonth)] = DateTime.Now.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+			if (!localSettings.Values.ContainsKey(nameof(LocalSave.DetailedStatsStartDate)))
+				localSettings.Values[nameof(LocalSave.DetailedStatsStartDate)] = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 		}
 		catch (Exception)
 		{

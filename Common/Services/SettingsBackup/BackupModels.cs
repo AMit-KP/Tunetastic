@@ -147,7 +147,8 @@ public partial class BackupPayload
 	public List<ArtistRuleBackupEntry> ArtistSplitRules { get; set; } = [];
 	public List<SongHistoryBackupEntry> PlayHistory { get; set; } = [];
 	public List<PlaylistBackupEntry> Playlists { get; set; } = [];
-	public string? DetailedStatsStartMonth { get; set; }
+	/// <summary>Exact local date (<c>yyyy-MM-dd</c>) when detailed <c>SongActivity</c> tracking began.</summary>
+	public string? DetailedStatsStartDate { get; set; }
 }
 
 /// <summary>

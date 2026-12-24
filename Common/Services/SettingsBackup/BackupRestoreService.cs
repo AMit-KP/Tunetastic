@@ -160,7 +160,7 @@ public static class BackupRestoreService
 
 		if (sections.HasFlag(BackupSections.PlayHistory))
 		{
-			payload.DetailedStatsStartMonth = TryGetDetailedStatsStartMonth();
+			payload.DetailedStatsStartDate = TryGetDetailedStatsStartDate();
 			var stats = await db.GetPlaybackStatsForBackupAsync().ConfigureAwait(false);
 			var extendedStats = await db.GetExtendedPlaybackStatsForBackupAsync().ConfigureAwait(false);
 
@@ -388,7 +388,7 @@ public static class BackupRestoreService
 			}
 
 			var dbMissing = await db.RestorePlayHistoryAsync(resolvedHistory, conflictMode).ConfigureAwait(false);
-			TryRestoreDetailedStatsStartMonth(payload, conflictMode);
+			TryRestoreDetailedStatsStartDate(payload, conflictMode);
 			missingPlayHistory.AddRange(dbMissing);
 			playHistoryMatched = Math.Max(0, resolvedHistory.Count - dbMissing.Count);
 		}
@@ -434,12 +434,12 @@ public static class BackupRestoreService
 		};
 	}
 
-	private static string? TryGetDetailedStatsStartMonth()
+	private static string? TryGetDetailedStatsStartDate()
 	{
 		try
 		{
-			var raw = ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.DetailedStatsStartMonth)]?.ToString();
-			return string.IsNullOrWhiteSpace(raw) ? null : raw;
+			var raw = ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.DetailedStatsStartDate)]?.ToString();
+			return NormalizeDetailedStatsStartDate(raw);
 		}
 		catch (Exception)
 		{
@@ -447,36 +447,50 @@ public static class BackupRestoreService
 		}
 	}
 
-	private static void TryRestoreDetailedStatsStartMonth(BackupPayload payload, RestoreConflictMode conflictMode)
+	private static string? NormalizeDetailedStatsStartDate(string? raw)
+	{
+		if (string.IsNullOrWhiteSpace(raw))
+			return null;
+
+		string trimmed = raw.Trim();
+		// Normalize month-only values ("yyyy-MM") to the first day of that month for consistent "yyyy-MM-dd" storage.
+		return trimmed.Length == 7 && trimmed[4] == '-' ? trimmed + "-01" : trimmed;
+	}
+
+	private static void TryRestoreDetailedStatsStartDate(BackupPayload payload, RestoreConflictMode conflictMode)
 	{
 		try
 		{
-			string? candidate = payload.DetailedStatsStartMonth;
-			if (string.IsNullOrWhiteSpace(candidate))
+			string? candidate = NormalizeDetailedStatsStartDate(payload.DetailedStatsStartDate);
+			if (candidate is null)
 			{
-				candidate = payload.PlayHistory
-					.SelectMany(h => h.MonthlyStats ?? [])
-					.Select(m => m.YearMonth)
-					.Where(ym => !string.IsNullOrWhiteSpace(ym) && ym != DatabaseHelper.LegacyMonthBucket)
-					.OrderBy(ym => ym, StringComparer.Ordinal)
-					.FirstOrDefault();
+				candidate = NormalizeDetailedStatsStartDate(
+					payload.PlayHistory
+						.SelectMany(h => h.MonthlyStats ?? [])
+						.Select(m => m.YearMonth)
+						.Where(ym => !string.IsNullOrWhiteSpace(ym) && ym != DatabaseHelper.LegacyMonthBucket)
+						.OrderBy(ym => ym, StringComparer.Ordinal)
+						.FirstOrDefault());
 			}
 
-			if (string.IsNullOrWhiteSpace(candidate))
+			if (candidate is null)
 				return;
 
 			var values = ApplicationData.Current.LocalSettings.Values;
-			if (conflictMode == RestoreConflictMode.Replace
-				|| !values.TryGetValue(nameof(LocalSave.DetailedStatsStartMonth), out var existingObj)
-				|| string.IsNullOrWhiteSpace(existingObj?.ToString()))
+			string? existing = values.TryGetValue(nameof(LocalSave.DetailedStatsStartDate), out var existingObj)
+				? NormalizeDetailedStatsStartDate(existingObj?.ToString())
+				: null;
+
+			if (conflictMode == RestoreConflictMode.Replace || existing is null)
 			{
-				values[nameof(LocalSave.DetailedStatsStartMonth)] = candidate;
+				values[nameof(LocalSave.DetailedStatsStartDate)] = candidate;
 				return;
 			}
 
-			string existing = existingObj.ToString()!;
 			if (string.CompareOrdinal(candidate, existing) < 0)
-				values[nameof(LocalSave.DetailedStatsStartMonth)] = candidate;
+				values[nameof(LocalSave.DetailedStatsStartDate)] = candidate;
+			else if (!string.Equals(existingObj?.ToString(), existing, StringComparison.Ordinal))
+				values[nameof(LocalSave.DetailedStatsStartDate)] = existing;
 		}
 		catch (Exception)
 		{

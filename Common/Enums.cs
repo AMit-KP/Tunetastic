@@ -316,7 +316,7 @@ public enum LocalSave
 	AutoBackupFrequency,
 	AutoBackupMaxCount,
 	NotificationMonitor,
-	DetailedStatsStartMonth
+	DetailedStatsStartDate
 }
 
 public enum SystemTrayIconStyle
