@@ -20,6 +20,23 @@ public class PlaybackTracker
 	/// </summary>
 	public bool AlreadyCounted { get; private set; } = false;
 
+	/// <summary>
+	/// Gets or sets how the current playback session was initiated.
+	/// </summary>
+	public PlayOrigin Origin { get; set; } = PlayOrigin.AutoAdvance;
+
+	/// <summary>
+	/// Indicates whether the session's origin counter (<c>DirectPickCount</c> or <c>ReplayCount</c>)
+	/// has already been recorded so pause/resume does not double-count.
+	/// </summary>
+	public bool HasRecordedOriginCount { get; private set; } = false;
+
+	/// <summary>
+	/// Tracks how many seconds of <see cref="_totalPlayTime"/> have already been flushed to the database
+	/// so repeated flushes (pause, track change, exit) never double-count listening time.
+	/// </summary>
+	private double _flushedListenSeconds = 0;
+
 
 	/// <summary>
 	/// Tracks the timestamp marking the start of the most recent playback session.
@@ -79,13 +96,41 @@ public class PlaybackTracker
 	}
 
 	/// <summary>
-	/// Resets the playback tracker by clearing all tracking data, including total play time,
-	/// maximum playback position, playback count state, and playback start timestamp.
+	/// Marks the session's origin counter (<c>DirectPickCount</c> or <c>ReplayCount</c>) as recorded
+	/// so subsequent resume events do not increment it again.
 	/// </summary>
-	public void Reset()
+	public void MarkOriginCountRecorded()
+	{
+		HasRecordedOriginCount = true;
+	}
+
+	/// <summary>
+	/// Returns the number of active playback seconds accumulated since the previous flush
+	/// and advances the flushed watermark so listening time is never double-counted.
+	/// </summary>
+	public double ConsumeUnflushedListenSeconds()
+	{
+		double totalSeconds = GetTotalPlayTime().TotalSeconds;
+		double delta = totalSeconds - _flushedListenSeconds;
+		if (delta <= 0)
+			return 0;
+
+		_flushedListenSeconds = totalSeconds;
+		return delta;
+	}
+
+	/// <summary>
+	/// Resets the playback tracker by clearing all tracking data, including total play time,
+	/// playback count state, origin attribution state, flushed listen watermark, and playback start timestamp.
+	/// </summary>
+	/// <param name="origin">The origin to assign to the new playback session.</param>
+	public void Reset(PlayOrigin origin = PlayOrigin.AutoAdvance)
 	{
 		_totalPlayTime = TimeSpan.Zero;
 		_lastPlayStart = null;
 		AlreadyCounted = false;
+		Origin = origin;
+		HasRecordedOriginCount = false;
+		_flushedListenSeconds = 0;
 	}
 }
