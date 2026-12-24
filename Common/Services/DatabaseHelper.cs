@@ -4445,7 +4445,11 @@ public partial class DatabaseHelper
 	public async Task<List<Song>> GetPlaybackStatsForBackupAsync()
 	{
 		return await _database.QueryAsync<Song>(
-			"SELECT Path, PlayCount, DateLastPlayed FROM Songs WHERE PlayCount > 0 OR DateLastPlayed IS NOT NULL");
+			@"SELECT Path, PlayCount, DateLastPlayed
+			  FROM Songs
+			  WHERE PlayCount > 0
+			     OR DateLastPlayed IS NOT NULL
+			     OR EXISTS (SELECT 1 FROM SongActivity WHERE SongPath = Songs.Path)");
 	}
 
 	private sealed class PlaylistSongBackupRow
@@ -4476,19 +4480,32 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Future-ready placeholder hook to read extended per-song playback stats
-	/// (<c>SkipCount</c>, <c>CompletionCount</c>, <c>SongMonthlyStats</c> buckets, and exact play timestamps)
-	/// for backup export.
+	/// Reads all <c>SongActivity</c> rows grouped by <c>SongPath</c> for backup export.
 	/// </summary>
-	/// <remarks>
-	/// Modify this method once <c>SkipCount</c>, <c>CompletionCount</c>, and the <c>SongMonthlyStats</c>
-	/// table (<c>SongPath, YearMonth, PlayCount, SkipCount, CompletionCount, ListenSeconds</c>) are added.
-	/// </remarks>
-	public Task<Dictionary<string, ExtendedSongStatsSnapshot>> GetExtendedPlaybackStatsForBackupAsync()
+	public async Task<Dictionary<string, ExtendedSongStatsSnapshot>> GetExtendedPlaybackStatsForBackupAsync()
 	{
-		// TODO: Query Songs.SkipCount, Songs.CompletionCount, and SongMonthlyStats grouped by SongPath
-		// once those columns/tables are introduced in InitializeDatabase().
-		return Task.FromResult(new Dictionary<string, ExtendedSongStatsSnapshot>(StringComparer.OrdinalIgnoreCase));
+		var rows = await _database.QueryAsync<SongActivity>(
+			@"SELECT SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds
+			  FROM SongActivity
+			  ORDER BY SongPath ASC, YearMonth ASC");
+
+		var result = new Dictionary<string, ExtendedSongStatsSnapshot>(StringComparer.OrdinalIgnoreCase);
+		foreach (var group in rows.GroupBy(r => r.SongPath, StringComparer.OrdinalIgnoreCase))
+		{
+			result[group.Key] = new ExtendedSongStatsSnapshot
+			{
+				MonthlyStats = group.Select(r => new MonthlySongStatBackupEntry
+				{
+					YearMonth = r.YearMonth,
+					PlayCount = r.PlayCount,
+					SkipCount = r.SkipCount,
+					DirectPickCount = r.DirectPickCount,
+					ReplayCount = r.ReplayCount,
+					ListenSeconds = r.ListenSeconds
+				}).ToList()
+			};
+		}
+		return result;
 	}
 
 	/// <summary>
@@ -4746,22 +4763,17 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Future-ready placeholder hook called inside <see cref="RestorePlayHistoryAsync"/> (Replace mode)
-	/// to reset extended playback stats (<c>SkipCount</c>, <c>CompletionCount</c>, <c>SongMonthlyStats</c>)
+	/// Clears <c>SongActivity</c> inside <see cref="RestorePlayHistoryAsync"/> (Replace mode)
 	/// before applying backup rows.
 	/// </summary>
 	private static void ClearExtendedPlaybackStatsInTransaction(SQLiteConnection conn)
 	{
-		// TODO: Once SkipCount / CompletionCount / SongMonthlyStats are added:
-		// conn.Execute("UPDATE Songs SET SkipCount = 0, CompletionCount = 0");
-		// conn.Execute("DELETE FROM SongMonthlyStats");
-		_ = conn;
+		conn.Execute("DELETE FROM SongActivity");
 	}
 
 	/// <summary>
-	/// Future-ready placeholder hook called inside <see cref="RestorePlayHistoryAsync"/> for each matched song
-	/// to restore <c>SkipCount</c>, <c>CompletionCount</c>, <c>SongMonthlyStats</c> (<c>YearMonth</c> buckets),
-	/// and exact play timestamps.
+	/// Restores per-song <c>SongActivity</c> rows for each matched song inside <see cref="RestorePlayHistoryAsync"/>.
+	/// Falls back to the <c>"0000-00"</c> legacy bucket when restoring an older backup without <c>MonthlyStats</c>.
 	/// </summary>
 	private static void RestoreExtendedPlaybackStatsInTransaction(
 		SQLiteConnection conn,
@@ -4769,36 +4781,48 @@ public partial class DatabaseHelper
 		ResolvedSongHistoryRestoreItem entry,
 		RestoreConflictMode mode)
 	{
-		// TODO: Once SkipCount, CompletionCount, and SongMonthlyStats are added:
-		// 1. Update Songs.SkipCount & Songs.CompletionCount (Replace: overwrite; Merge: existing + entry).
-		// 2. Upsert entry.MonthlyStats into SongMonthlyStats (SongPath, YearMonth, PlayCount, SkipCount, CompletionCount, ListenSeconds):
-		//    - Replace: INSERT OR REPLACE
-		//    - Merge:   ON CONFLICT(SongPath, YearMonth) DO UPDATE SET PlayCount = PlayCount + excluded.PlayCount, ...
-		// 3. Optionally restore entry.PlayTimestampsUtcTicks if an event-log table is added.
-		_ = conn;
-		_ = exactSongPath;
-		_ = entry;
-		_ = mode;
-	}
+		if (entry.MonthlyStats is { Count: > 0 } monthlyStats)
+		{
+			foreach (var stat in monthlyStats)
+			{
+				if (string.IsNullOrWhiteSpace(stat.YearMonth))
+					continue;
 
-	/// <summary>
-	/// Future-ready placeholder documenting the <c>SongMonthlyStats</c> table schema to be created in
-	/// <see cref="InitializeDatabase"/> when monthly bucket tracking is implemented.
-	/// </summary>
-	private static Task EnsureMonthlyStatsSchemaPlaceholder()
-	{
-		// TODO: Execute inside InitializeDatabase() when implementing SkipCount / CompletionCount / Monthly Buckets:
-		// CREATE TABLE IF NOT EXISTS SongMonthlyStats (
-		//     SongPath TEXT NOT NULL,
-		//     YearMonth TEXT NOT NULL,
-		//     PlayCount INTEGER NOT NULL DEFAULT 0,
-		//     SkipCount INTEGER NOT NULL DEFAULT 0,
-		//     CompletionCount INTEGER NOT NULL DEFAULT 0,
-		//     ListenSeconds REAL NOT NULL DEFAULT 0,
-		//     PRIMARY KEY (SongPath, YearMonth),
-		//     FOREIGN KEY (SongPath) REFERENCES Songs(Path) ON DELETE CASCADE
-		// );
-		return Task.CompletedTask;
+				if (mode == RestoreConflictMode.Replace)
+				{
+					conn.Execute(
+						@"INSERT OR REPLACE INTO SongActivity (SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds)
+						  VALUES (?, ?, ?, ?, ?, ?, ?)",
+						exactSongPath, stat.YearMonth, stat.PlayCount, stat.SkipCount,
+						stat.DirectPickCount, stat.ReplayCount, stat.ListenSeconds);
+				}
+				else
+				{
+					UpsertSongActivityDeltaInTransaction(
+						conn, exactSongPath, stat.YearMonth,
+						playCountDelta: stat.PlayCount,
+						skipCountDelta: stat.SkipCount,
+						directPickCountDelta: stat.DirectPickCount,
+						replayCountDelta: stat.ReplayCount,
+						listenSecondsDelta: stat.ListenSeconds);
+				}
+			}
+		}
+		else if (entry.PlayCount > 0)
+		{
+			// Legacy .ttbak fallback: keep Option B invariant SUM(SongActivity.PlayCount) == Songs.PlayCount.
+			if (mode == RestoreConflictMode.Replace)
+			{
+				conn.Execute(
+					@"INSERT OR REPLACE INTO SongActivity (SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds)
+					  VALUES (?, ?, ?, 0, 0, 0, 0)",
+					exactSongPath, LegacyMonthBucket, entry.PlayCount);
+			}
+			else
+			{
+				UpsertSongActivityDeltaInTransaction(conn, exactSongPath, LegacyMonthBucket, playCountDelta: entry.PlayCount);
+			}
+		}
 	}
 
 	private static DateTime? PickLaterLocalDateTime(DateTime? existing, DateTime? incoming)

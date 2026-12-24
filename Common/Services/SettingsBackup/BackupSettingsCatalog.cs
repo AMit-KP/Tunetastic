@@ -38,7 +38,10 @@ public static class BackupSettingsCatalog
 
 		// Device-bound DPAPI auto-backup PIN (excluded so backups stay portable across devices)
 		nameof(LocalSave.AutoBackupPinEnabled),
-		nameof(LocalSave.AutoBackupProtectedPin)
+		nameof(LocalSave.AutoBackupProtectedPin),
+
+		// Backed up and restored directly with PlayHistory on BackupPayload instead of AppSettings
+		nameof(LocalSave.DetailedStatsStartMonth)
 	};
 
 	private static readonly HashSet<string> PageExactKeys = new(StringComparer.Ordinal)

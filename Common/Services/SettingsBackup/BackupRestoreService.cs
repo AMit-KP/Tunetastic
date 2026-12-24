@@ -160,6 +160,7 @@ public static class BackupRestoreService
 
 		if (sections.HasFlag(BackupSections.PlayHistory))
 		{
+			payload.DetailedStatsStartMonth = TryGetDetailedStatsStartMonth();
 			var stats = await db.GetPlaybackStatsForBackupAsync().ConfigureAwait(false);
 			var extendedStats = await db.GetExtendedPlaybackStatsForBackupAsync().ConfigureAwait(false);
 
@@ -178,10 +179,7 @@ public static class BackupRestoreService
 					Path = relOrFullPath,
 					PlayCount = song.PlayCount,
 					DateLastPlayedUtcTicks = lastPlayedUtcTicks,
-					SkipCount = ext?.SkipCount ?? 0,
-					CompletionCount = ext?.CompletionCount ?? 0,
-					MonthlyStats = ext?.MonthlyStats,
-					PlayTimestampsUtcTicks = ext?.PlayTimestampsUtcTicks
+					MonthlyStats = ext?.MonthlyStats
 				});
 			}
 		}
@@ -385,14 +383,12 @@ public static class BackupRestoreService
 					ResolvedPath = resolvedPath,
 					PlayCount = item.PlayCount,
 					DateLastPlayed = localLastPlayed,
-					SkipCount = item.SkipCount,
-					CompletionCount = item.CompletionCount,
-					MonthlyStats = item.MonthlyStats,
-					PlayTimestampsUtcTicks = item.PlayTimestampsUtcTicks
+					MonthlyStats = item.MonthlyStats
 				});
 			}
 
 			var dbMissing = await db.RestorePlayHistoryAsync(resolvedHistory, conflictMode).ConfigureAwait(false);
+			TryRestoreDetailedStatsStartMonth(payload, conflictMode);
 			missingPlayHistory.AddRange(dbMissing);
 			playHistoryMatched = Math.Max(0, resolvedHistory.Count - dbMissing.Count);
 		}
@@ -436,6 +432,56 @@ public static class BackupRestoreService
 			MissingPlayHistoryPaths = missingPlayHistory,
 			MissingPlaylistSongs = missingPlaylistSongs
 		};
+	}
+
+	private static string? TryGetDetailedStatsStartMonth()
+	{
+		try
+		{
+			var raw = ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.DetailedStatsStartMonth)]?.ToString();
+			return string.IsNullOrWhiteSpace(raw) ? null : raw;
+		}
+		catch (Exception)
+		{
+			return null;
+		}
+	}
+
+	private static void TryRestoreDetailedStatsStartMonth(BackupPayload payload, RestoreConflictMode conflictMode)
+	{
+		try
+		{
+			string? candidate = payload.DetailedStatsStartMonth;
+			if (string.IsNullOrWhiteSpace(candidate))
+			{
+				candidate = payload.PlayHistory
+					.SelectMany(h => h.MonthlyStats ?? [])
+					.Select(m => m.YearMonth)
+					.Where(ym => !string.IsNullOrWhiteSpace(ym) && ym != DatabaseHelper.LegacyMonthBucket)
+					.OrderBy(ym => ym, StringComparer.Ordinal)
+					.FirstOrDefault();
+			}
+
+			if (string.IsNullOrWhiteSpace(candidate))
+				return;
+
+			var values = ApplicationData.Current.LocalSettings.Values;
+			if (conflictMode == RestoreConflictMode.Replace
+				|| !values.TryGetValue(nameof(LocalSave.DetailedStatsStartMonth), out var existingObj)
+				|| string.IsNullOrWhiteSpace(existingObj?.ToString()))
+			{
+				values[nameof(LocalSave.DetailedStatsStartMonth)] = candidate;
+				return;
+			}
+
+			string existing = existingObj.ToString()!;
+			if (string.CompareOrdinal(candidate, existing) < 0)
+				values[nameof(LocalSave.DetailedStatsStartMonth)] = candidate;
+		}
+		catch (Exception)
+		{
+			// ApplicationData.Current may be unavailable in unpackaged CLI/test contexts.
+		}
 	}
 
 	/// <summary>
