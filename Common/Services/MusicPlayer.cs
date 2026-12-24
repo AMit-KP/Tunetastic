@@ -982,8 +982,7 @@ public class MusicPlayer
 					fadeType,
 					pauseGeneration: capturedPauseGeneration,
 					origin: isManualPick ? PlayOrigin.DirectPick : PlayOrigin.AutoAdvance,
-					isManualChange: isManualLeave,
-					isUnplayableFailure: isRecovery);
+					isManualChange: isManualLeave);
 				if (!loaded)
 				{
 					DatabaseHelper.Instance.SetActiveExternalPlaybackPath(CurrentSong);
@@ -1041,7 +1040,6 @@ public class MusicPlayer
 							pauseGeneration: capturedPauseGeneration,
 							origin: origin,
 							isManualChange: isManualLeave,
-							isUnplayableFailure: isRecovery,
 							forceReload: isRepeatOneLoop),
 						path);
 				}
@@ -1076,8 +1074,7 @@ public class MusicPlayer
 					FadeType.None,
 					pauseGeneration: pauseGeneration,
 					origin: PlayOrigin.AutoAdvance,
-					isManualChange: isRecovery ? isManualRecoveryOrigin : true,
-					isUnplayableFailure: isRecovery),
+					isManualChange: isRecovery ? isManualRecoveryOrigin : true),
 				path);
 		}
 		catch (Exception)
