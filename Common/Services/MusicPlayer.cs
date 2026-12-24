@@ -24,6 +24,23 @@ public class PlaybackStateChangedArgs : EventArgs
 	public PlaybackStateChangedArgs(PlaybackState state) => State = state;
 }
 
+/// <summary>
+/// Event arguments describing a confirmed transition away from the previously active song.
+/// </summary>
+public sealed class TrackLeavingEventArgs : EventArgs
+{
+	public string OutgoingSongPath { get; }
+	public bool IsManualChange { get; }
+	public bool IsUnplayableFailure { get; }
+
+	public TrackLeavingEventArgs(string outgoingSongPath, bool isManualChange, bool isUnplayableFailure)
+	{
+		OutgoingSongPath = outgoingSongPath;
+		IsManualChange = isManualChange;
+		IsUnplayableFailure = isUnplayableFailure;
+	}
+}
+
 // ─────────────────────────────────────────────────────────────
 //  MusicPlayer singleton
 // ─────────────────────────────────────────────────────────────
@@ -99,8 +116,23 @@ public class MusicPlayer
 	/// <summary>Fires after the active track changes and the new track has opened (or playback is cleared).</summary>
 	public event EventHandler<string>? TrackChanged;
 
+	/// <summary>Fires once per confirmed outgoing transition before a new track replaces the previous one.</summary>
+	public event EventHandler<TrackLeavingEventArgs>? TrackLeaving;
+
+	/// <summary>Fires when the currently active track is confirmed to have restarted from the beginning.</summary>
+	public event EventHandler<string>? TrackReplayed;
+
+	/// <summary>Fires when a requested track transition does not change or restart the active track.</summary>
+	public event EventHandler? TrackTransitionCanceled;
+
 	/// <summary>Fires when the shuffle status changes.</summary>
 	public event EventHandler<ShuffleMode>? ShuffleStatusChanged;
+
+	/// <summary>
+	/// Gets the play origin assigned to the active/pending load session so <see cref="PlaybackTracker"/>
+	/// can attribute <c>DirectPickCount</c> or <c>ReplayCount</c> once playback is confirmed.
+	/// </summary>
+	public PlayOrigin PendingOrigin { get; private set; } = PlayOrigin.AutoAdvance;
 
 	/// <summary>
 	/// Gets or sets the path of the currently playing song.
@@ -332,21 +364,27 @@ public class MusicPlayer
 	/// A boolean indicating whether to avoid reloading the currently playing song if it's part of the new playlist.
 	/// Defaults to false.
 	/// </param>
-	public async void LoadPlaylist(List<string> songPaths, string? startingSong = null, bool play = true, bool dontReloadCurrent = false)
+	public async void LoadPlaylist(List<string> songPaths, string? startingSong = null, bool play = true, bool dontReloadCurrent = false, PlayOrigin origin = PlayOrigin.AutoAdvance)
 	{
 		if (Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)]?.ToString() != "ExternalSelection")
 			_ = DatabaseHelper.Instance.ClearExternalSongsAsync();
 
 		CancelSkipUnplayableSongs();
 		var firstSong = startingSong ?? songPaths[0];
-		bool loaded = await TryLoadSong(firstSong, play, dontReloadCurrent: dontReloadCurrent);
+		bool loaded = await TryLoadSong(
+			firstSong,
+			play,
+			dontReloadCurrent: dontReloadCurrent,
+			origin: origin,
+			isManualChange: !dontReloadCurrent,
+			forceReload: origin == PlayOrigin.Replay);
 		await Task.Run(() =>
 		{
 			OriginalPlaylist = new List<string>(songPaths);
 			ShuffleSongs(startingSong);
 		});
 		// Skip only once the new playlist is in place, so it moves on within this playlist, not the previous one.
-		if (!loaded) await SkipUnplayableSongs(firstSong, play);
+		if (!loaded) await SkipUnplayableSongs(firstSong, play, isManualChange: !dontReloadCurrent);
 	}
 
 	/// <summary>
@@ -357,10 +395,19 @@ public class MusicPlayer
 	/// <param name="play">Indicates whether to start playback automatically after loading the playlist. Default is true.</param>
 	/// <param name="dontReloadCurrent">If true, prevents reloading the current playing song if it is already loaded. Default is false.</param>
 	/// <param name="startup">Indicates whether this is a startup load operation. Default is false.</param>
-	public async void LoadPlaylist(string? startingSong, bool play = true, bool dontReloadCurrent = false, bool startup = false)
+	public async void LoadPlaylist(string? startingSong, bool play = true, bool dontReloadCurrent = false, bool startup = false, PlayOrigin origin = PlayOrigin.AutoAdvance)
 	{
 		CancelSkipUnplayableSongs();
-		bool loaded = await TryLoadSong(startingSong, play, dontReloadCurrent: dontReloadCurrent, startup: startup);
+		PlayOrigin effectiveOrigin = startup ? PlayOrigin.AutoAdvance : origin;
+		bool isManual = !startup && !dontReloadCurrent;
+		bool loaded = await TryLoadSong(
+			startingSong,
+			play,
+			dontReloadCurrent: dontReloadCurrent,
+			startup: startup,
+			origin: effectiveOrigin,
+			isManualChange: isManual,
+			forceReload: !startup && effectiveOrigin == PlayOrigin.Replay);
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var currentList = localSettings.Values[nameof(LocalSave.CurrentPlayinglist)]?.ToString();
@@ -464,7 +511,7 @@ public class MusicPlayer
 			OriginalPlaylist = new List<string>(list);
 			ShuffleSongs(startingSong);
 		});
-		if (!loaded) await SkipUnplayableSongs(startingSong, play);
+		if (!loaded) await SkipUnplayableSongs(startingSong, play, isManualChange: isManual);
 	}
 
 	// ─────────────────────────────────────────────────────────
@@ -511,22 +558,46 @@ public class MusicPlayer
 	/// <param name="dontReloadCurrent">If true, prevents reloading the current song if it's already loaded. Default is false.</param>
 	/// <param name="startup">Indicates whether this is a startup load operation. Default is false.</param>
 	/// <remarks>If the song cannot be loaded, playback skips forward to the next song that can.</remarks>
-	public async Task LoadSong(string? songPath, bool play = true, FadeType? fadeType = null, bool dontReloadCurrent = false, bool startup = false)
+	public async Task LoadSong(string? songPath, bool play = true, FadeType? fadeType = null, bool dontReloadCurrent = false, bool startup = false, PlayOrigin origin = PlayOrigin.AutoAdvance)
 	{
 		CancelSkipUnplayableSongs();
-		if (!await TryLoadSong(songPath, play, fadeType, dontReloadCurrent, startup))
-			await SkipUnplayableSongs(songPath, play);
+		PlayOrigin effectiveOrigin = startup ? PlayOrigin.AutoAdvance : origin;
+		bool isManual = !startup && !dontReloadCurrent;
+		if (!await TryLoadSong(
+			songPath,
+			play,
+			fadeType,
+			dontReloadCurrent,
+			startup,
+			origin: effectiveOrigin,
+			isManualChange: isManual,
+			forceReload: !startup && effectiveOrigin == PlayOrigin.Replay))
+			await SkipUnplayableSongs(songPath, play, isManualChange: isManual);
 	}
 
 	/// <summary>
 	/// Loads a song into the music player without any recovery if it fails.
 	/// </summary>
 	/// <returns>False if the song could not be loaded.</returns>
-	private async Task<bool> TryLoadSong(string? songPath, bool play = true, FadeType? fadeType = null, bool dontReloadCurrent = false, bool startup = false, int? pauseGeneration = null)
+	private async Task<bool> TryLoadSong(
+		string? songPath,
+		bool play = true,
+		FadeType? fadeType = null,
+		bool dontReloadCurrent = false,
+		bool startup = false,
+		int? pauseGeneration = null,
+		PlayOrigin origin = PlayOrigin.AutoAdvance,
+		bool isManualChange = false,
+		bool isUnplayableFailure = false,
+		bool forceReload = false)
 	{
 		try
 		{
-			if (string.IsNullOrWhiteSpace(songPath)) return true;
+			if (string.IsNullOrWhiteSpace(songPath))
+			{
+				TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
+				return true;
+			}
 			int loadId = Interlocked.Increment(ref _loadGeneration);
 			int capturedPauseGeneration = pauseGeneration ?? Volatile.Read(ref _sleepTimerPauseGeneration);
 
@@ -536,20 +607,26 @@ public class MusicPlayer
 			var playerType = await DatabaseHelper.Instance.GetPlayerTypeByPath(songPath);
 			var requiredBackend = playerType == "Windows" ? BackendType.Windows : BackendType.Flyleaf;
 
+			bool isSameTrackRestart = false;
 			if (songPath == CurrentSong)
 			{
 				if (dontReloadCurrent)
 				{
 					if (!IsPlaying && play && capturedPauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration)) Play(playBackPosition: position);
+					TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
 					return true;
 				}
-				if (bool.Parse(localSettings.Values[nameof(LocalSave.RestartTrackOnSelectionStatus)]?.ToString() ?? "false"))
+				bool restartOnSelection = bool.Parse(localSettings.Values[nameof(LocalSave.RestartTrackOnSelectionStatus)]?.ToString() ?? "false");
+				if (forceReload || restartOnSelection)
 				{
-					//fadeType = bool.Parse(localSettings.Values[nameof(LocalSave.ManualTrackChangeStatus)]?.ToString() ?? "false") ? FadeType.Manual : FadeType.None;
+					isSameTrackRestart = true;
+					if (origin == PlayOrigin.DirectPick && restartOnSelection)
+						origin = PlayOrigin.Replay;
 				}
 				else
 				{
 					if (!IsPlaying && play && capturedPauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration)) Play();
+					TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
 					return true;
 				}
 			}
@@ -601,7 +678,9 @@ public class MusicPlayer
 				}*/
 
 			var previousSong = CurrentSong;
+			var previousOrigin = PendingOrigin;
 			CurrentSong = capturedSong;
+			PendingOrigin = origin;
 
 			bool opened = await _activeBackend.OpenAsync(capturedSong);
 			// A newer load started while this one was opening. It owns playback now, so this one
@@ -610,10 +689,29 @@ public class MusicPlayer
 			if (!opened)
 			{
 				CurrentSong = previousSong;
+				PendingOrigin = previousOrigin;
 				return false;
 			}
 
 			var previousConfirmedSong = _lastConfirmedSong;
+			if (isSameTrackRestart)
+			{
+				_lastConfirmedSong = capturedSong;
+				DatabaseHelper.Instance.SetActiveExternalPlaybackPath(capturedSong);
+				localSettings.Values[nameof(LocalSave.LastPlayedTrack)] = CurrentSong;
+
+				if (capturedPlay && capturedPauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration)) Play(capturedPosition);
+
+				TrackReplayed?.Invoke(this, capturedSong);
+				return true;
+			}
+
+			if (!string.IsNullOrEmpty(previousConfirmedSong) &&
+				!string.Equals(previousConfirmedSong, capturedSong, StringComparison.OrdinalIgnoreCase))
+			{
+				TrackLeaving?.Invoke(this, new TrackLeavingEventArgs(previousConfirmedSong, isManualChange, isUnplayableFailure));
+			}
+
 			_lastConfirmedSong = capturedSong;
 			DatabaseHelper.Instance.SetActiveExternalPlaybackPath(capturedSong);
 			if (!string.IsNullOrEmpty(previousConfirmedSong) &&
@@ -759,7 +857,11 @@ public class MusicPlayer
 	/// </summary>
 	public async Task Previous()
 	{
-		if (LibraryScanner.IsScanning) return;
+		if (LibraryScanner.IsScanning)
+		{
+			TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
+			return;
+		}
 		try
 		{
 			if (ActualPlaylist?.Count > 0)
@@ -769,6 +871,7 @@ public class MusicPlayer
 				bool restartOnPrevious = bool.Parse(localSettings.Values[nameof(LocalSave.PreviousResetStatus)]?.ToString() ?? "false");
 
 				string? songToPlay = null;
+				bool isRestart = false;
 
 				if (!restartOnPrevious || TimeSpan.FromTicks(CurTimeTicks).TotalSeconds < 5)
 				{
@@ -778,15 +881,29 @@ public class MusicPlayer
 				else
 				{
 					songToPlay = CurrentSong;
+					isRestart = true;
 				}
 
 				int pauseGeneration = Volatile.Read(ref _sleepTimerPauseGeneration);
 				bool isPlaying = IsPlaying;
 				bool manualCrossfadeEnabled = bool.Parse(localSettings.Values[nameof(LocalSave.ManualTrackChangeStatus)]?.ToString() ?? "false");
-				if (!await TryLoadSong(songToPlay, isPlaying, isPlaying && manualCrossfadeEnabled ? FadeType.Manual : FadeType.None, pauseGeneration: pauseGeneration))
-					await SkipUnplayableSongs(songToPlay, isPlaying && pauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration), backward: true, pauseGeneration: pauseGeneration);
+				PlayOrigin origin = isRestart ? PlayOrigin.Replay : PlayOrigin.AutoAdvance;
+				bool isManualLeave = !isRestart;
+				if (!await TryLoadSong(
+					songToPlay,
+					isPlaying,
+					isPlaying && manualCrossfadeEnabled ? FadeType.Manual : FadeType.None,
+					pauseGeneration: pauseGeneration,
+					origin: origin,
+					isManualChange: isManualLeave,
+					forceReload: isRestart))
+					await SkipUnplayableSongs(songToPlay, isPlaying && pauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration), backward: true, pauseGeneration: pauseGeneration, isManualChange: isManualLeave);
 			}
-			else return;
+			else
+			{
+				TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
+				return;
+			}
 		}
 		catch (Exception)
 		{
@@ -804,7 +921,11 @@ public class MusicPlayer
 		if (autoChange && SleepTimerService.Instance.ConsumePendingEndOfTrack())
 			return;
 
-		if (LibraryScanner.IsScanning) return;
+		if (LibraryScanner.IsScanning)
+		{
+			TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
+			return;
+		}
 
 		try
 		{
@@ -813,7 +934,7 @@ public class MusicPlayer
 			bool play = autoChange || IsPlaying;
 			var result = await AdvanceAndLoad(autoChange, play, pauseGeneration);
 			if (result is { Loaded: false })
-				await SkipUnplayableSongs(result.Value.Path, play && pauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration), pauseGeneration: pauseGeneration);
+				await SkipUnplayableSongs(result.Value.Path, play && pauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration), pauseGeneration: pauseGeneration, isManualChange: !autoChange);
 		}
 		catch (Exception)
 		{
@@ -834,7 +955,7 @@ public class MusicPlayer
 	/// <param name="autoChange">Whether the previous song ended on its own.</param>
 	/// <param name="play">Whether the loaded song should start playing.</param>
 	/// <returns>The outcome, or null if there is nothing left to play.</returns>
-	private async Task<AdvanceResult?> AdvanceAndLoad(bool autoChange, bool play, int? pauseGeneration = null)
+	private async Task<AdvanceResult?> AdvanceAndLoad(bool autoChange, bool play, int? pauseGeneration = null, bool isRecovery = false, bool isManualRecoveryOrigin = false)
 	{
 		try
 		{
@@ -844,15 +965,25 @@ public class MusicPlayer
 				? bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[autoChange ? nameof(LocalSave.AutoAdvanceStatus) : nameof(LocalSave.ManualTrackChangeStatus)]?.ToString() ?? "false")
 					? (autoChange ? FadeType.AutoAdvance : FadeType.Manual) : FadeType.None
 				: FadeType.None;
+			bool isManualLeave = isRecovery ? isManualRecoveryOrigin : !autoChange;
 
 			if (queuedList?.Count > 0)
 			{
+				var nextQueued = await DatabaseHelper.Instance.PeekNextQueuedItemAsync();
 				var queuedPath = queuedList[0].Path;
+				bool isManualPick = !isRecovery && (nextQueued?.IsManualPick ?? true);
 				// Protect the queued track's ExternalSongs row while it is dequeued, loaded, and playing.
 				DatabaseHelper.Instance.SetActiveExternalPlaybackPath(queuedPath);
 				// Take the song off the queue before trying it, so a song that fails isn't picked again.
 				await DatabaseHelper.Instance.ClearFromQueue(queuedPath);
-				bool loaded = await TryLoadSong(queuedPath, play, fadeType, pauseGeneration: capturedPauseGeneration);
+				bool loaded = await TryLoadSong(
+					queuedPath,
+					play,
+					fadeType,
+					pauseGeneration: capturedPauseGeneration,
+					origin: isManualPick ? PlayOrigin.DirectPick : PlayOrigin.AutoAdvance,
+					isManualChange: isManualLeave,
+					isUnplayableFailure: isRecovery);
 				if (!loaded)
 				{
 					DatabaseHelper.Instance.SetActiveExternalPlaybackPath(CurrentSong);
@@ -870,9 +1001,11 @@ public class MusicPlayer
 
 			if (OriginalPlaylist?.Count > 0)
 			{
+				bool isRepeatOneLoop = false;
 				if (autoChange && RepeatStatus == RepeatMode.One)
 				{
 					// Song ended naturally + Repeat One -> replay the same song, don't advance.
+					isRepeatOneLoop = true;
 				}
 				else if (currentIndex < OriginalPlaylist.Count - 1)
 				{
@@ -892,15 +1025,28 @@ public class MusicPlayer
 							break;
 						case RepeatMode.None:
 							if (autoChange) Pause();
+							else TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
 							return null;
 					}
 				}
 				if (ActualPlaylist != null)
 				{
 					var path = ActualPlaylist[currentIndex];
-					return new AdvanceResult(await TryLoadSong(path, play, fadeType, pauseGeneration: capturedPauseGeneration), path);
+					PlayOrigin origin = isRepeatOneLoop ? PlayOrigin.Replay : PlayOrigin.AutoAdvance;
+					return new AdvanceResult(
+						await TryLoadSong(
+							path,
+							play,
+							fadeType,
+							pauseGeneration: capturedPauseGeneration,
+							origin: origin,
+							isManualChange: isManualLeave,
+							isUnplayableFailure: isRecovery,
+							forceReload: isRepeatOneLoop),
+						path);
 				}
 			}
+			TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
 			return null;
 		}
 		catch (Exception)
@@ -914,7 +1060,7 @@ public class MusicPlayer
 	/// </summary>
 	/// <param name="play">Whether the loaded song should start playing.</param>
 	/// <returns>The outcome, or null if there is no earlier song to try.</returns>
-	private async Task<AdvanceResult?> RetreatAndLoad(bool play, int? pauseGeneration = null)
+	private async Task<AdvanceResult?> RetreatAndLoad(bool play, int? pauseGeneration = null, bool isRecovery = false, bool isManualRecoveryOrigin = false)
 	{
 		try
 		{
@@ -923,7 +1069,16 @@ public class MusicPlayer
 
 			currentIndex = currentIndex == 0 ? ActualPlaylist.Count - 1 : currentIndex - 1;
 			var path = ActualPlaylist[currentIndex];
-			return new AdvanceResult(await TryLoadSong(path, play, FadeType.None, pauseGeneration: pauseGeneration), path);
+			return new AdvanceResult(
+				await TryLoadSong(
+					path,
+					play,
+					FadeType.None,
+					pauseGeneration: pauseGeneration,
+					origin: PlayOrigin.AutoAdvance,
+					isManualChange: isRecovery ? isManualRecoveryOrigin : true,
+					isUnplayableFailure: isRecovery),
+				path);
 		}
 		catch (Exception)
 		{
@@ -1000,8 +1155,11 @@ public class MusicPlayer
 	/// True when the failure came from Previous. Skipping forward instead would land back on the song
 	/// the user just left, so Previous could never get past a missing song.
 	/// </param>
-	private async Task SkipUnplayableSongs(string? failedPath, bool play, bool backward = false, int? pauseGeneration = null)
+	private async Task SkipUnplayableSongs(string? failedPath, bool play, bool backward = false, int? pauseGeneration = null, bool isManualChange = false)
 	{
+		// Fallback tracks must never inherit DirectPick or Replay from the initial failed selection.
+		PendingOrigin = PlayOrigin.AutoAdvance;
+
 		int capturedPauseGeneration = pauseGeneration ?? Volatile.Read(ref _sleepTimerPauseGeneration);
 		CancellationTokenSource cts;
 		lock (_skipLock)
@@ -1029,6 +1187,7 @@ public class MusicPlayer
 				if (unavailableFolder != null)
 				{
 					Pause();
+					TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
 					NotifyOnce(
 						$"Music folder is not available:\n{unavailableFolder}\nReconnect it and try again.",
 						warning: false,
@@ -1046,6 +1205,7 @@ public class MusicPlayer
 				if (skipped.Count >= MaxSongsToSkip)
 				{
 					Pause();
+					TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
 					NotifyOnce($"Stopped after {skipped.Count} songs in a row could not be played.\nIf files were moved or deleted, rescan your library.", warning: false);
 					return;
 				}
@@ -1053,13 +1213,14 @@ public class MusicPlayer
 				// Always move on here, even with Repeat One; replaying the song that just failed would fail again.
 				bool shouldPlay = play && capturedPauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration);
 				var result = backward
-					? await RetreatAndLoad(shouldPlay, capturedPauseGeneration)
-					: await AdvanceAndLoad(autoChange: false, shouldPlay, capturedPauseGeneration);
+					? await RetreatAndLoad(shouldPlay, capturedPauseGeneration, isRecovery: true, isManualRecoveryOrigin: isManualChange)
+					: await AdvanceAndLoad(autoChange: false, shouldPlay, capturedPauseGeneration, isRecovery: true, isManualRecoveryOrigin: isManualChange);
 				if (token.IsCancellationRequested) return;
 
 				if (result == null)
 				{
 					Pause();
+					TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
 					break;
 				}
 
@@ -1070,6 +1231,7 @@ public class MusicPlayer
 				{
 					// Wrapped back to a track that already failed; stop instead of retrying the same missing file.
 					Pause();
+					TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
 					break;
 				}
 				skipped.Add(failedPath);
