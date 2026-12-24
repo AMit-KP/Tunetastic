@@ -1223,10 +1223,12 @@ public partial class DatabaseHelper
 							.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
 						: new Dictionary<string, Song>(StringComparer.Ordinal);
 
-					// Read PlaylistSongs inside the same transaction immediately before DELETE FROM Songs
-					// so concurrent playlist edits/restores cannot be overwritten by a stale snapshot.
+					// Read PlaylistSongs and SongActivity inside the same transaction immediately before DELETE FROM Songs
+					// so concurrent edits/restores cannot be overwritten and ON DELETE CASCADE does not lose history.
 					var existingPlaylistLinks = conn.Query<PlaylistSongSnapshotRow>(
 						"SELECT PlaylistId, SongPath, Position FROM PlaylistSongs");
+					var existingSongActivity = conn.Query<SongActivity>(
+						"SELECT SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds FROM SongActivity");
 
 					conn.Execute("DELETE FROM Songs");
 
@@ -1268,6 +1270,18 @@ public partial class DatabaseHelper
 						// Position is restored too, so playlist order survives a re-scan.
 						if (restoredPaths.Contains(link.SongPath))
 							conn.Execute("INSERT OR IGNORE INTO PlaylistSongs (PlaylistId, SongPath, Position) VALUES (?, ?, ?)", link.PlaylistId, link.SongPath, link.Position);
+					}
+
+					foreach (var activity in existingSongActivity)
+					{
+						if (restoredPaths.Contains(activity.SongPath))
+						{
+							conn.Execute(
+								@"INSERT OR REPLACE INTO SongActivity (SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds)
+								  VALUES (?, ?, ?, ?, ?, ?, ?)",
+								activity.SongPath, activity.YearMonth, activity.PlayCount, activity.SkipCount,
+								activity.DirectPickCount, activity.ReplayCount, activity.ListenSeconds);
+						}
 					}
 				});
 			});
@@ -1872,13 +1886,17 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Resets the play count of a specific song to zero in the database.
+	/// Resets the play count of a specific song to zero and removes its <c>SongActivity</c> rows.
 	/// </summary>
 	/// <param name="songPath">The file path of the song whose play count is to be reset.</param>
 	/// <returns>A task representing the asynchronous operation.</returns>
 	public async Task ResetPlayCount(string songPath)
 	{
-		await _database.ExecuteAsync("UPDATE Songs SET PlayCount = 0 WHERE Path = ?", songPath);
+		await _database.RunInTransactionAsync(conn =>
+		{
+			conn.Execute("UPDATE Songs SET PlayCount = 0 WHERE Path = ?", songPath);
+			conn.Execute("DELETE FROM SongActivity WHERE SongPath = ? COLLATE NOCASE", songPath);
+		});
 	}
 
 	/// <summary>
@@ -1914,12 +1932,16 @@ public partial class DatabaseHelper
 
 	/// <summary>
 	/// Resets the playback history for all songs in the database.
-	/// Sets <c>PlayCount</c> to 0 and <c>DateLastPlayed</c> to NULL for all songs.
+	/// Sets <c>PlayCount</c> to 0 and <c>DateLastPlayed</c> to NULL for all songs and clears <c>SongActivity</c>.
 	/// </summary>
 	/// <returns>A task representing the asynchronous operation.</returns>
 	public async Task ResetAllPlaybackHistory()
 	{
-		await _database.ExecuteAsync("UPDATE Songs SET PlayCount = 0, DateLastPlayed = NULL");
+		await _database.RunInTransactionAsync(conn =>
+		{
+			conn.Execute("UPDATE Songs SET PlayCount = 0, DateLastPlayed = NULL");
+			conn.Execute("DELETE FROM SongActivity");
+		});
 		OnPlayCountUpdated?.Invoke();
 		OnDateLastPlayedUpdated?.Invoke();
 	}
@@ -3695,6 +3717,17 @@ public partial class DatabaseHelper
 		conn.Execute("DELETE FROM QueuedPlayingList WHERE Path = ?", oldPath);
 		conn.Execute("UPDATE OR IGNORE PendingTagWrites SET Path = ? WHERE Path = ?", newPath, oldPath);
 		conn.Execute("DELETE FROM PendingTagWrites WHERE Path = ?", oldPath);
+		conn.Execute(@"INSERT INTO SongActivity (SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds)
+					   SELECT ?, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds
+					   FROM SongActivity
+					   WHERE SongPath = ?
+					   ON CONFLICT(SongPath, YearMonth) DO UPDATE SET
+					   PlayCount = PlayCount + excluded.PlayCount,
+					   SkipCount = SkipCount + excluded.SkipCount,
+					   DirectPickCount = DirectPickCount + excluded.DirectPickCount,
+					   ReplayCount = ReplayCount + excluded.ReplayCount,
+					   ListenSeconds = ListenSeconds + excluded.ListenSeconds", newPath, oldPath);
+		conn.Execute("DELETE FROM SongActivity WHERE SongPath = ?", oldPath);
 	}
 
 	/// <summary>
