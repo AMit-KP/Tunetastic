@@ -608,7 +608,8 @@ public class MusicPlayer
 			var requiredBackend = playerType == "Windows" ? BackendType.Windows : BackendType.Flyleaf;
 
 			bool isSameTrackRestart = false;
-			if (songPath == CurrentSong)
+			if (!string.IsNullOrEmpty(_lastConfirmedSong) &&
+				string.Equals(songPath, _lastConfirmedSong, StringComparison.OrdinalIgnoreCase))
 			{
 				if (dontReloadCurrent)
 				{
