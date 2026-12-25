@@ -32,7 +32,10 @@ public partial class MusicControlViewModel : ObservableRecipient
 	private readonly record struct OutgoingTrackSnapshot(
 		string SongPath,
 		TimeSpan TotalPlayTime,
-		bool AlreadyCounted);
+		bool AlreadyCounted,
+		PlayOrigin Origin = PlayOrigin.AutoAdvance,
+		bool HasRecordedOriginCount = false,
+		double FlushedListenSeconds = 0);
 
 	private readonly MusicPlayer _musicPlayer = MusicPlayer.Instance;
 	private PlaybackTracker _playbackTracker = new();
@@ -734,7 +737,10 @@ public partial class MusicControlViewModel : ObservableRecipient
 
 		var totalPlayed = _playbackTracker.GetTotalPlayTime();
 		var alreadyCounted = _playbackTracker.AlreadyCounted;
+		var origin = _playbackTracker.Origin;
+		var hasRecordedOriginCount = _playbackTracker.HasRecordedOriginCount;
 		double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
+		double flushedListenSeconds = totalPlayed.TotalSeconds;
 
 		// Guard against rapid double-presses overwriting a valid snapshot with a post-reset 0s snapshot.
 		bool shouldUpdateSnapshot = _pendingOutgoingSnapshot is not { } existing
@@ -742,7 +748,15 @@ public partial class MusicControlViewModel : ObservableRecipient
 			|| totalPlayed >= existing.TotalPlayTime;
 
 		if (shouldUpdateSnapshot)
-			_pendingOutgoingSnapshot = new OutgoingTrackSnapshot(outgoingPath, totalPlayed, alreadyCounted);
+		{
+			_pendingOutgoingSnapshot = new OutgoingTrackSnapshot(
+				outgoingPath,
+				totalPlayed,
+				alreadyCounted,
+				origin,
+				hasRecordedOriginCount,
+				flushedListenSeconds);
+		}
 
 		return (outgoingPath, delta);
 	}
@@ -854,7 +868,31 @@ public partial class MusicControlViewModel : ObservableRecipient
 
 	private void OnTrackTransitionCanceled(object? sender, EventArgs e)
 	{
-		void Handle() => _pendingOutgoingSnapshot = null;
+		void Handle()
+		{
+			if (_pendingOutgoingSnapshot is not { } snapshot)
+				return;
+
+			_pendingOutgoingSnapshot = null;
+
+			if (!string.Equals(snapshot.SongPath, _musicPlayer.CurrentSong, StringComparison.OrdinalIgnoreCase))
+				return;
+
+			// Restore the pre-reset tracker state so listening time and play-count tracking continue seamlessly.
+			_activeTrackedSongPath = snapshot.SongPath;
+			_playbackTracker.Restore(
+				snapshot.TotalPlayTime,
+				snapshot.AlreadyCounted,
+				snapshot.Origin,
+				snapshot.HasRecordedOriginCount,
+				snapshot.FlushedListenSeconds);
+
+			if (!snapshot.AlreadyCounted)
+				RestartMidpointTimer();
+
+			if (_musicPlayer.IsPlaying)
+				_playbackTracker.StartPlayback();
+		}
 
 		if (_dispatcherQueue.HasThreadAccess) Handle();
 		else _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, Handle);

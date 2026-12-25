@@ -133,4 +133,23 @@ public class PlaybackTracker
 		HasRecordedOriginCount = false;
 		_flushedListenSeconds = 0;
 	}
+
+	/// <summary>
+	/// Restores a previously captured session state when a requested track transition is canceled,
+	/// preserving accumulated play time, count flags, origin attribution, and the flushed watermark.
+	/// </summary>
+	public void Restore(
+		TimeSpan totalPlayTime,
+		bool alreadyCounted,
+		PlayOrigin origin,
+		bool hasRecordedOriginCount,
+		double flushedListenSeconds)
+	{
+		_totalPlayTime = totalPlayTime;
+		_lastPlayStart = null;
+		AlreadyCounted = alreadyCounted;
+		Origin = origin;
+		HasRecordedOriginCount = hasRecordedOriginCount;
+		_flushedListenSeconds = flushedListenSeconds;
+	}
 }
