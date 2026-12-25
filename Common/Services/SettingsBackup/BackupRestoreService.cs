@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using Tunetastic.Common.Services.TaskbarOverlay;
 using Windows.Storage;
@@ -60,6 +61,7 @@ public sealed class RestoreReport
 	public int PlaylistsApplied { get; init; }
 	public List<string> MissingPlayHistoryPaths { get; init; } = [];
 	public List<(string PlaylistName, string SongPath)> MissingPlaylistSongs { get; init; } = [];
+	public bool DetailedStatsStartDateUpdateFailed { get; init; }
 
 	public int TotalMissingTracks => MissingPlayHistoryPaths.Count + MissingPlaylistSongs.Count;
 
@@ -366,6 +368,7 @@ public static class BackupRestoreService
 
 		// 5. PlayHistory
 		int playHistoryMatched = 0;
+		bool detailedStatsStartDateUpdateFailed = false;
 		List<string> missingPlayHistory = [];
 		if (sections.HasFlag(BackupSections.PlayHistory))
 		{
@@ -393,7 +396,9 @@ public static class BackupRestoreService
 			}
 
 			var dbMissing = await db.RestorePlayHistoryAsync(resolvedHistory, conflictMode).ConfigureAwait(false);
-			TryRestoreDetailedStatsStartDate(payload, conflictMode);
+			var missingSet = dbMissing.ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var matchedHistory = resolvedHistory.Where(h => !missingSet.Contains(h.ResolvedPath));
+			detailedStatsStartDateUpdateFailed = !TryRestoreDetailedStatsStartDate(payload, matchedHistory, conflictMode);
 			missingPlayHistory.AddRange(dbMissing);
 			playHistoryMatched = Math.Max(0, resolvedHistory.Count - dbMissing.Count);
 		}
@@ -435,7 +440,8 @@ public static class BackupRestoreService
 			PlayHistoryMatched = playHistoryMatched,
 			PlaylistsApplied = playlistsApplied,
 			MissingPlayHistoryPaths = missingPlayHistory,
-			MissingPlaylistSongs = missingPlaylistSongs
+			MissingPlaylistSongs = missingPlaylistSongs,
+			DetailedStatsStartDateUpdateFailed = detailedStatsStartDateUpdateFailed
 		};
 	}
 
@@ -462,7 +468,10 @@ public static class BackupRestoreService
 		return trimmed.Length == 7 && trimmed[4] == '-' ? trimmed + "-01" : trimmed;
 	}
 
-	private static void TryRestoreDetailedStatsStartDate(BackupPayload payload, RestoreConflictMode conflictMode)
+	private static bool TryRestoreDetailedStatsStartDate(
+		BackupPayload payload,
+		IEnumerable<ResolvedSongHistoryRestoreItem> matchedHistory,
+		RestoreConflictMode conflictMode)
 	{
 		try
 		{
@@ -470,7 +479,7 @@ public static class BackupRestoreService
 			if (candidate is null)
 			{
 				candidate = NormalizeDetailedStatsStartDate(
-					payload.PlayHistory
+					matchedHistory
 						.SelectMany(h => h.MonthlyStats ?? [])
 						.Select(m => m.YearMonth)
 						.Where(ym => !string.IsNullOrWhiteSpace(ym) && ym != DatabaseHelper.LegacyMonthBucket)
@@ -478,10 +487,15 @@ public static class BackupRestoreService
 						.FirstOrDefault());
 			}
 
-			if (candidate is null)
-				return;
-
 			var values = ApplicationData.Current.LocalSettings.Values;
+			if (candidate is null)
+			{
+				if (conflictMode == RestoreConflictMode.Replace)
+					values[nameof(LocalSave.DetailedStatsStartDate)] = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+				return true;
+			}
+
 			string? existing = values.TryGetValue(nameof(LocalSave.DetailedStatsStartDate), out var existingObj)
 				? NormalizeDetailedStatsStartDate(existingObj?.ToString())
 				: null;
@@ -489,17 +503,21 @@ public static class BackupRestoreService
 			if (conflictMode == RestoreConflictMode.Replace || existing is null)
 			{
 				values[nameof(LocalSave.DetailedStatsStartDate)] = candidate;
-				return;
+				return true;
 			}
 
 			if (string.CompareOrdinal(candidate, existing) < 0)
 				values[nameof(LocalSave.DetailedStatsStartDate)] = candidate;
 			else if (!string.Equals(existingObj?.ToString(), existing, StringComparison.Ordinal))
 				values[nameof(LocalSave.DetailedStatsStartDate)] = existing;
+
+			return true;
 		}
 		catch (Exception)
 		{
-			// ApplicationData.Current may be unavailable in unpackaged CLI/test contexts.
+			// ApplicationData.Current may be unavailable in unpackaged CLI/test contexts;
+			// callers can inspect RestoreReport.DetailedStatsStartDateUpdateFailed.
+			return false;
 		}
 	}
 
