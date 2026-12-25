@@ -468,33 +468,37 @@ public partial class DatabaseHelper
 									   LastScannedUtc INTEGER NOT NULL,
 									   FOREIGN KEY (Path) REFERENCES Songs(Path) ON DELETE CASCADE);");
 
-		var songActivityExists = await _database.ExecuteScalarAsync<int>(
-			"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'SongActivity'") > 0;
-
-		await _database.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS SongActivity (
-									   SongPath TEXT NOT NULL,
-									   YearMonth TEXT NOT NULL,
-									   PlayCount INTEGER NOT NULL DEFAULT 0,
-									   SkipCount INTEGER NOT NULL DEFAULT 0,
-									   DirectPickCount INTEGER NOT NULL DEFAULT 0,
-									   ReplayCount INTEGER NOT NULL DEFAULT 0,
-									   ListenSeconds REAL NOT NULL DEFAULT 0,
-									   PRIMARY KEY (SongPath, YearMonth),
-									   FOREIGN KEY (SongPath) REFERENCES Songs(Path) ON DELETE CASCADE)");
-
-		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_SongActivity_YearMonth ON SongActivity(YearMonth)");
-
-		if (!songActivityExists)
+		bool songActivityCreated = false;
+		await _database.RunInTransactionAsync(conn =>
 		{
-			await _database.RunInTransactionAsync(conn =>
+			bool songActivityExists = conn.ExecuteScalar<int>(
+				"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'SongActivity'") > 0;
+
+			conn.Execute(@"CREATE TABLE IF NOT EXISTS SongActivity (
+						   SongPath TEXT NOT NULL,
+						   YearMonth TEXT NOT NULL,
+						   PlayCount INTEGER NOT NULL DEFAULT 0,
+						   SkipCount INTEGER NOT NULL DEFAULT 0,
+						   DirectPickCount INTEGER NOT NULL DEFAULT 0,
+						   ReplayCount INTEGER NOT NULL DEFAULT 0,
+						   ListenSeconds REAL NOT NULL DEFAULT 0,
+						   PRIMARY KEY (SongPath, YearMonth),
+						   FOREIGN KEY (SongPath) REFERENCES Songs(Path) ON DELETE CASCADE)");
+
+			conn.Execute(@"CREATE INDEX IF NOT EXISTS idx_SongActivity_YearMonth ON SongActivity(YearMonth)");
+
+			if (!songActivityExists)
 			{
 				conn.Execute(@"INSERT OR IGNORE INTO SongActivity (SongPath, YearMonth, PlayCount)
 							   SELECT Path, ?, PlayCount
 							   FROM Songs
 							   WHERE PlayCount > 0", LegacyMonthBucket);
-			});
+				songActivityCreated = true;
+			}
+		});
+
+		if (songActivityCreated)
 			TryInitializeDetailedStatsStartDate();
-		}
 
 		await PopulateMusicFormatTable();
 
