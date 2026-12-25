@@ -9,8 +9,6 @@ namespace Tunetastic.Views;
 
 public sealed partial class MainWindow : WindowEx
 {
-	private static readonly DateTime SnowStartDate = new(2026, 12, 25);
-	private static readonly DateTime SnowEndDate = new(2027, 1, 15);
 	private DevWinUI.SnowFlakeEffect? _snowFlakeOverlay;
 	private bool _snowFlakeStarted;
 
@@ -270,7 +268,7 @@ public sealed partial class MainWindow : WindowEx
 	private static bool IsSnowSeason()
 	{
 		var today = DateTime.Today;
-		return today >= SnowStartDate && today <= SnowEndDate;
+		return (today.Month == 12 && today.Day >= 25) || (today.Month == 1 && today.Day <= 15);
 	}
 
 	private void UpdateSeasonalSnowFlakeEffect()

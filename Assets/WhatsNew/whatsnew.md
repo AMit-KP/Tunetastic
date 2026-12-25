@@ -1,4 +1,4 @@
-﻿## 1.90.28
+﻿## 1.92.4
 - Sleep timer added
   - Clock style
   - Timer style
@@ -12,6 +12,7 @@
 - Minor fixes
 - Minor UI changes
 - Minor improvements
+- Snowflake Effect for Christmas and New Year.
 
 ## 1.82.27
 - Add dynamic system tray icon style option
