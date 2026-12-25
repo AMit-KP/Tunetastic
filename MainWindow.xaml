@@ -9,7 +9,7 @@
                   PersistenceId="Tunetastic"
                   mc:Ignorable="d">
 
-	<Grid>
+	<Grid x:Name="RootGrid">
 		<Grid.Resources>
 			<MenuFlyout x:Key="TitlebarMenuFlyout"
 			            x:Name="TitlebarMenuFlyout"
