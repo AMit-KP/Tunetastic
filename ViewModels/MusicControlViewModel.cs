@@ -35,12 +35,15 @@ public partial class MusicControlViewModel : ObservableRecipient
 		bool AlreadyCounted,
 		PlayOrigin Origin = PlayOrigin.AutoAdvance,
 		bool HasRecordedOriginCount = false,
-		double FlushedListenSeconds = 0);
+		double FlushedListenSeconds = 0,
+		long SessionId = 0);
 
 	private readonly MusicPlayer _musicPlayer = MusicPlayer.Instance;
 	private PlaybackTracker _playbackTracker = new();
 	private OutgoingTrackSnapshot? _pendingOutgoingSnapshot;
 	private string _activeTrackedSongPath = string.Empty;
+	private long _playbackSessionId = 0;
+	private long _lastHandledLeaveSessionId = -1;
 	private DispatcherTimer? _midpointTimer;
 	private double _startupPosition = 0;
 	private ThumbnailToolBarButton Play_Pause_Button = null!;
@@ -646,15 +649,24 @@ public partial class MusicControlViewModel : ObservableRecipient
 					_startupPosition = 0;
 
 				// Snapshot and flush the outgoing song before resetting, in case OpenCompleted ran before TrackLeaving.
+				// Skip creating a snapshot if OnTrackLeaving already handled this outgoing session.
 				if (!string.IsNullOrEmpty(_activeTrackedSongPath))
 				{
 					bool isSameTrack = string.Equals(_activeTrackedSongPath, songPath, StringComparison.OrdinalIgnoreCase);
-					if (!isSameTrack && _pendingOutgoingSnapshot is null)
+					bool leaveAlreadyHandled = _lastHandledLeaveSessionId == _playbackSessionId;
+					if (!isSameTrack && !leaveAlreadyHandled && _pendingOutgoingSnapshot is null)
 					{
 						var totalPlayed = _playbackTracker.GetTotalPlayTime();
 						var alreadyCounted = _playbackTracker.AlreadyCounted;
 						double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
-						_pendingOutgoingSnapshot = new OutgoingTrackSnapshot(_activeTrackedSongPath, totalPlayed, alreadyCounted);
+						_pendingOutgoingSnapshot = new OutgoingTrackSnapshot(
+							_activeTrackedSongPath,
+							totalPlayed,
+							alreadyCounted,
+							_playbackTracker.Origin,
+							_playbackTracker.HasRecordedOriginCount,
+							totalPlayed.TotalSeconds,
+							_playbackSessionId);
 						if (delta > 0)
 							_ = DatabaseHelper.Instance.AddListenSecondsAsync(_activeTrackedSongPath, delta);
 					}
@@ -666,6 +678,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 					}
 				}
 
+				_playbackSessionId++;
 				_activeTrackedSongPath = songPath;
 				_playbackTracker.Reset(_musicPlayer.PendingOrigin);
 				_thresoldDuration = TimeSpan.FromSeconds(DurationOfSong * 0.6);
@@ -744,6 +757,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 
 		// Guard against rapid double-presses overwriting a valid snapshot with a post-reset 0s snapshot.
 		bool shouldUpdateSnapshot = _pendingOutgoingSnapshot is not { } existing
+			|| existing.SessionId != _playbackSessionId
 			|| !string.Equals(existing.SongPath, outgoingPath, StringComparison.OrdinalIgnoreCase)
 			|| totalPlayed >= existing.TotalPlayTime;
 
@@ -755,7 +769,8 @@ public partial class MusicControlViewModel : ObservableRecipient
 				alreadyCounted,
 				origin,
 				hasRecordedOriginCount,
-				flushedListenSeconds);
+				flushedListenSeconds,
+				_playbackSessionId);
 		}
 
 		return (outgoingPath, delta);
@@ -810,13 +825,19 @@ public partial class MusicControlViewModel : ObservableRecipient
 			{
 				snapshot = pending;
 				_pendingOutgoingSnapshot = null;
+				_lastHandledLeaveSessionId = pending.SessionId;
 			}
 			else if (string.Equals(_activeTrackedSongPath, e.OutgoingSongPath, StringComparison.OrdinalIgnoreCase))
 			{
 				var totalPlayed = _playbackTracker.GetTotalPlayTime();
 				var alreadyCounted = _playbackTracker.AlreadyCounted;
 				double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
-				snapshot = new OutgoingTrackSnapshot(e.OutgoingSongPath, totalPlayed, alreadyCounted);
+				snapshot = new OutgoingTrackSnapshot(
+					e.OutgoingSongPath,
+					totalPlayed,
+					alreadyCounted,
+					SessionId: _playbackSessionId);
+				_lastHandledLeaveSessionId = _playbackSessionId;
 				if (delta > 0)
 					_ = DatabaseHelper.Instance.AddListenSecondsAsync(e.OutgoingSongPath, delta);
 			}
@@ -851,6 +872,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 					_ = DatabaseHelper.Instance.AddListenSecondsAsync(songPath, delta);
 			}
 
+			_playbackSessionId++;
 			_activeTrackedSongPath = songPath;
 			_playbackTracker.Reset(PlayOrigin.Replay);
 			RestartMidpointTimer();
@@ -943,6 +965,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 			_midpointTimer?.Stop();
 			await FlushListenSecondsAsync();
 			_pendingOutgoingSnapshot = null;
+			_playbackSessionId++;
 			_activeTrackedSongPath = string.Empty;
 			_playbackTracker.Reset();
 
