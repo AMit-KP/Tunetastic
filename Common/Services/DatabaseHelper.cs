@@ -4708,15 +4708,15 @@ public partial class DatabaseHelper
 		List<ResolvedSongHistoryRestoreItem> entries,
 		RestoreConflictMode mode)
 	{
-		var existingSongs = await _database.QueryAsync<Song>("SELECT Path, PlayCount, DateLastPlayed FROM Songs");
-		var songsByPath = new Dictionary<string, Song>(existingSongs.Count, StringComparer.OrdinalIgnoreCase);
-		foreach (var s in existingSongs)
-			songsByPath.TryAdd(s.Path, s);
-
 		var missingPaths = new List<string>();
 
 		await _database.RunInTransactionAsync(conn =>
 		{
+			var existingSongs = conn.Query<Song>("SELECT Path, PlayCount, DateLastPlayed FROM Songs");
+			var songsByPath = new Dictionary<string, Song>(existingSongs.Count, StringComparer.OrdinalIgnoreCase);
+			foreach (var s in existingSongs)
+				songsByPath.TryAdd(s.Path, s);
+
 			if (mode == RestoreConflictMode.Replace)
 			{
 				conn.Execute("UPDATE Songs SET PlayCount = 0, DateLastPlayed = NULL");
@@ -4753,6 +4753,9 @@ public partial class DatabaseHelper
 					targetPlayCount,
 					targetLastPlayed,
 					existing.Path);
+
+				existing.PlayCount = targetPlayCount;
+				existing.DateLastPlayed = targetLastPlayed;
 
 				RestoreExtendedPlaybackStatsInTransaction(conn, existing.Path, entry, mode);
 			}

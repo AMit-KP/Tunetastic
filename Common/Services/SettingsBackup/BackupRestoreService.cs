@@ -202,8 +202,14 @@ public static class BackupRestoreService
 			}
 		}
 
+		bool hasExtendedPlayHistory = sections.HasFlag(BackupSections.PlayHistory)
+			&& (!string.IsNullOrWhiteSpace(payload.DetailedStatsStartDate)
+				|| payload.PlayHistory.Any(h => h.MonthlyStats is { Count: > 0 }));
+		ushort targetFormatVersion = hasExtendedPlayHistory ? BackupContainer.CurrentFormatVersion : (ushort)1;
+		payload.PayloadSchemaVersion = targetFormatVersion;
+
 		string appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
-		await BackupContainer.WriteAsync(outputPath, payload, sections, appVersion, pinOrPassword, cancellationToken).ConfigureAwait(false);
+		await BackupContainer.WriteAsync(outputPath, payload, sections, appVersion, pinOrPassword, cancellationToken, formatVersion: targetFormatVersion).ConfigureAwait(false);
 
 		var fileInfo = new FileInfo(outputPath);
 		return new BackupSummary
