@@ -46,6 +46,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 	private long _lastHandledLeaveSessionId = -1;
 	private int _activeLoadGeneration = -1;
 	private int _lastOriginRecordedLoadGeneration = -1;
+	private long _sessionResetEpoch = 0;
 	private DispatcherTimer? _midpointTimer;
 	private double _startupPosition = 0;
 	private ThumbnailToolBarButton Play_Pause_Button = null!;
@@ -176,6 +177,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 		_musicPlayer.TrackLeaving += OnTrackLeaving;
 		_musicPlayer.TrackReplayed += OnTrackReplayed;
 		_musicPlayer.TrackTransitionCanceled += OnTrackTransitionCanceled;
+		DatabaseHelper.OnPlaybackHistoryReset += OnPlaybackHistoryReset;
 
 		_musicPlayer.ShuffleStatusChanged += _musicPlayer_ShuffleStatusChanged;
 
@@ -751,8 +753,69 @@ public partial class MusicControlViewModel : ObservableRecipient
 		_midpointTimer.Start();
 	}
 
+	private bool DiscardIfResetEpochChanged()
+	{
+		long currentEpoch = DatabaseHelper.Instance.PlaybackResetEpoch;
+		if (currentEpoch == _sessionResetEpoch)
+			return false;
+
+		_sessionResetEpoch = currentEpoch;
+		_pendingOutgoingSnapshot = null;
+		_playbackSessionId++;
+		var origin = _playbackTracker.Origin;
+		_playbackTracker.Reset(origin);
+		_playbackTracker.MarkOriginCountRecorded();
+		if (_musicPlayer.IsPlaying)
+		{
+			_playbackTracker.StartPlayback();
+			RestartMidpointTimer();
+		}
+		return true;
+	}
+
+	private void OnPlaybackHistoryReset(string? songPath)
+	{
+		void Handle()
+		{
+			bool resetAll = songPath is null;
+			if (resetAll)
+				_sessionResetEpoch = DatabaseHelper.Instance.PlaybackResetEpoch;
+
+			if (resetAll ||
+				(_pendingOutgoingSnapshot is { } pending &&
+					string.Equals(pending.SongPath, songPath, StringComparison.OrdinalIgnoreCase)))
+			{
+				_pendingOutgoingSnapshot = null;
+			}
+
+			bool affectsActiveTrack = resetAll
+				|| string.Equals(_activeTrackedSongPath, songPath, StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(_musicPlayer.CurrentSong, songPath, StringComparison.OrdinalIgnoreCase);
+
+			if (!affectsActiveTrack)
+				return;
+
+			_playbackSessionId++;
+			var origin = _playbackTracker.Origin;
+			_playbackTracker.Reset(origin);
+			_playbackTracker.MarkOriginCountRecorded();
+
+			if (_musicPlayer.IsPlaying)
+			{
+				_playbackTracker.StartPlayback();
+				RestartMidpointTimer();
+			}
+		}
+
+		if (_dispatcherQueue.HasThreadAccess) Handle();
+		else _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, Handle);
+	}
+
 	private (string? OutgoingPath, double DeltaSeconds) CaptureSnapshotAndConsumeListenSeconds()
 	{
+		if (DiscardIfResetEpochChanged())
+			return (null, 0);
+
 		var outgoingPath = !string.IsNullOrEmpty(_activeTrackedSongPath)
 			? _activeTrackedSongPath
 			: _musicPlayer.CurrentSong;
@@ -794,6 +857,9 @@ public partial class MusicControlViewModel : ObservableRecipient
 	/// </summary>
 	public async Task FlushListenSecondsAsync()
 	{
+		if (DiscardIfResetEpochChanged())
+			return;
+
 		var songPath = !string.IsNullOrEmpty(_activeTrackedSongPath)
 			? _activeTrackedSongPath
 			: _musicPlayer.CurrentSong;
@@ -835,6 +901,9 @@ public partial class MusicControlViewModel : ObservableRecipient
 	{
 		void Handle()
 		{
+			if (DiscardIfResetEpochChanged())
+				return;
+
 			OutgoingTrackSnapshot? snapshot = null;
 			if (_pendingOutgoingSnapshot is { } pending &&
 				string.Equals(pending.SongPath, e.OutgoingSongPath, StringComparison.OrdinalIgnoreCase))

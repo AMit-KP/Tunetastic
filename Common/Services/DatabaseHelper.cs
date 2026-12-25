@@ -1887,6 +1887,19 @@ public partial class DatabaseHelper
 		});
 	}
 
+	private long _playbackResetEpoch;
+
+	/// <summary>
+	/// Gets the monotonic counter incremented whenever <see cref="ResetAllPlaybackHistory"/> commits,
+	/// allowing in-memory trackers to discard unflushed pre-reset activity even across threads.
+	/// </summary>
+	public long PlaybackResetEpoch => Interlocked.Read(ref _playbackResetEpoch);
+
+	/// <summary>
+	/// Raised after playback history is reset for a single song (non-null path) or all songs (null path).
+	/// </summary>
+	public static event Action<string?>? OnPlaybackHistoryReset;
+
 	/// <summary>
 	/// Resets the play count of a specific song to zero and removes its <c>SongActivity</c> rows.
 	/// </summary>
@@ -1899,6 +1912,7 @@ public partial class DatabaseHelper
 			conn.Execute("UPDATE Songs SET PlayCount = 0 WHERE Path = ?", songPath);
 			conn.Execute("DELETE FROM SongActivity WHERE SongPath = ? COLLATE NOCASE", songPath);
 		});
+		OnPlaybackHistoryReset?.Invoke(songPath);
 	}
 
 	/// <summary>
@@ -1943,7 +1957,9 @@ public partial class DatabaseHelper
 		{
 			conn.Execute("UPDATE Songs SET PlayCount = 0, DateLastPlayed = NULL");
 			conn.Execute("DELETE FROM SongActivity");
+			Interlocked.Increment(ref _playbackResetEpoch);
 		});
+		OnPlaybackHistoryReset?.Invoke(null);
 		OnPlayCountUpdated?.Invoke();
 		OnDateLastPlayedUpdated?.Invoke();
 	}
