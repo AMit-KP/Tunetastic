@@ -135,6 +135,12 @@ public class MusicPlayer
 	public PlayOrigin PendingOrigin { get; private set; } = PlayOrigin.AutoAdvance;
 
 	/// <summary>
+	/// Gets the monotonic load-generation token for the most recently initiated track load,
+	/// allowing listeners to deduplicate callbacks that belong to the same load/replay attempt.
+	/// </summary>
+	public int CurrentLoadGeneration => _loadGeneration;
+
+	/// <summary>
 	/// Gets or sets the path of the currently playing song.
 	/// </summary>
 	public string CurrentSong
