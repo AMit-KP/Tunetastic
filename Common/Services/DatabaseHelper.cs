@@ -4457,6 +4457,49 @@ public partial class DatabaseHelper
 		return _database.QueryAsync<LibraryModel>("SELECT Name, Path, Scanned FROM Library ORDER BY rowid ASC");
 	}
 
+	/// <summary>
+	/// Reads <c>Songs</c> playback totals and <c>SongActivity</c> rows within a single transaction
+	/// so backups always capture a consistent snapshot even during live playback writes.
+	/// </summary>
+	public async Task<(List<Song> Stats, Dictionary<string, ExtendedSongStatsSnapshot> ExtendedStats)> GetPlayHistorySnapshotForBackupAsync()
+	{
+		List<Song> stats = [];
+		var extendedStats = new Dictionary<string, ExtendedSongStatsSnapshot>(StringComparer.OrdinalIgnoreCase);
+
+		await _database.RunInTransactionAsync(conn =>
+		{
+			stats = conn.Query<Song>(
+				@"SELECT Path, PlayCount, DateLastPlayed
+				  FROM Songs
+				  WHERE PlayCount > 0
+				     OR DateLastPlayed IS NOT NULL
+				     OR EXISTS (SELECT 1 FROM SongActivity WHERE SongPath = Songs.Path)");
+
+			var rows = conn.Query<SongActivity>(
+				@"SELECT SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds
+				  FROM SongActivity
+				  ORDER BY SongPath ASC, YearMonth ASC");
+
+			foreach (var group in rows.GroupBy(r => r.SongPath, StringComparer.OrdinalIgnoreCase))
+			{
+				extendedStats[group.Key] = new ExtendedSongStatsSnapshot
+				{
+					MonthlyStats = group.Select(r => new MonthlySongStatBackupEntry
+					{
+						YearMonth = r.YearMonth,
+						PlayCount = r.PlayCount,
+						SkipCount = r.SkipCount,
+						DirectPickCount = r.DirectPickCount,
+						ReplayCount = r.ReplayCount,
+						ListenSeconds = r.ListenSeconds
+					}).ToList()
+				};
+			}
+		});
+
+		return (stats, extendedStats);
+	}
+
 	public async Task<List<Song>> GetPlaybackStatsForBackupAsync()
 	{
 		return await _database.QueryAsync<Song>(

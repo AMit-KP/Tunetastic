@@ -161,8 +161,7 @@ public static class BackupRestoreService
 		if (sections.HasFlag(BackupSections.PlayHistory))
 		{
 			payload.DetailedStatsStartDate = TryGetDetailedStatsStartDate();
-			var stats = await db.GetPlaybackStatsForBackupAsync().ConfigureAwait(false);
-			var extendedStats = await db.GetExtendedPlaybackStatsForBackupAsync().ConfigureAwait(false);
+			var (stats, extendedStats) = await db.GetPlayHistorySnapshotForBackupAsync().ConfigureAwait(false);
 
 			foreach (var song in stats)
 			{
