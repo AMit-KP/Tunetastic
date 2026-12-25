@@ -3749,11 +3749,24 @@ public partial class DatabaseHelper
 		{
 			conn.Execute("PRAGMA defer_foreign_keys = ON");
 
-			conn.Execute(@"UPDATE Songs SET
-							   PlayCount = COALESCE((SELECT PlayCount FROM Songs WHERE Path = ?), PlayCount),
-							   DateLastPlayed = COALESCE((SELECT DateLastPlayed FROM Songs WHERE Path = ?), DateLastPlayed),
-							   DateAdded = COALESCE((SELECT DateAdded FROM Songs WHERE Path = ?), DateAdded)
-						   WHERE Path = ?", oldPath, oldPath, oldPath, newPath);
+			var oldSong = conn.Query<Song>("SELECT PlayCount, DateLastPlayed, DateAdded FROM Songs WHERE Path = ? LIMIT 1", oldPath).FirstOrDefault();
+			var newSong = conn.Query<Song>("SELECT PlayCount, DateLastPlayed, DateAdded FROM Songs WHERE Path = ? LIMIT 1", newPath).FirstOrDefault();
+
+			if (oldSong is not null && newSong is not null)
+			{
+				int mergedPlayCount = newSong.PlayCount + oldSong.PlayCount;
+				DateTime? mergedLastPlayed = PickLaterLocalDateTime(newSong.DateLastPlayed, oldSong.DateLastPlayed);
+
+				conn.Execute(@"UPDATE Songs SET
+								   PlayCount = ?,
+								   DateLastPlayed = ?,
+								   DateAdded = ?
+							   WHERE Path = ?",
+					mergedPlayCount,
+					mergedLastPlayed,
+					oldSong.DateAdded,
+					newPath);
+			}
 
 			MoveSongLinks(conn, oldPath, newPath);
 
