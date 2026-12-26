@@ -3058,7 +3058,8 @@ public partial class DatabaseHelper
 	/// It defines patterns for common separators such as ",", "&amp;", "and", "feat.", "ft.", "x", etc.,
 	/// ensuring case-insensitivity and cultural variance while using a compiled regex for optimal performance.
 	/// </summary>
-	private Regex _artistSplitRegex = new(@"\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\bx\b)\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+	private static readonly TimeSpan ArtistRegexTimeout = TimeSpan.FromMilliseconds(250);
+	private Regex _artistSplitRegex = new(DefaultArtistSplitPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, ArtistRegexTimeout);
 
 	/// <summary>
 	/// A private field used to store a collection of active exception patterns for artist name splitting.
@@ -3134,7 +3135,7 @@ public partial class DatabaseHelper
 		}
 
 		string pattern = parts.Count > 0 ? @"\s*(?:" + string.Join("|", parts) + @")\s*" : DefaultArtistSplitPattern;
-		return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+		return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, ArtistRegexTimeout);
 	}
 
 	private async Task ReloadArtistSplitRules()
@@ -3183,7 +3184,7 @@ public partial class DatabaseHelper
 			}
 			catch (ArgumentException)
 			{
-				_artistSplitRegex = new Regex(DefaultArtistSplitPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+				_artistSplitRegex = new Regex(DefaultArtistSplitPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, ArtistRegexTimeout);
 			}
 		}
 
@@ -3235,7 +3236,17 @@ public partial class DatabaseHelper
 			placeholderMap[placeholder] = exc;
 		}
 
-		foreach (var raw in _artistSplitRegex.Split(source))
+		string[] rawTokens;
+		try
+		{
+			rawTokens = _artistSplitRegex.Split(source);
+		}
+		catch (RegexMatchTimeoutException)
+		{
+			rawTokens = [source];
+		}
+
+		foreach (var raw in rawTokens)
 		{
 			var token = NormalizeArtist(raw);
 			if (token.Length == 0) continue;
