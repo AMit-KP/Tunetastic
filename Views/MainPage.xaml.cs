@@ -747,10 +747,8 @@ public sealed partial class MainPage : Page
 			ShowNewLibraryScanNotification(msg);
 		}
 
-		while (App.TryDequeueExternalActivation(out var pending))
-		{
-			await HandleExternalActivationAsync(pending.Action, pending.Paths);
-		}
+		_externalActivationsReady = true;
+		await DrainExternalActivationsAsync();
 	}
 
 	/// <summary>
@@ -2679,6 +2677,39 @@ ShowEditSongInfo:
 	private static async Task LaunchStoreFallbackAsync()
 	{
 		await Windows.System.Launcher.LaunchUriAsync(new Uri("https://apps.microsoft.com/detail/9PCCNQZTD6PX?mode=full"));
+	}
+
+	private bool _externalActivationsReady;
+	private bool _isDrainingExternalActivations;
+
+	/// <summary>
+	/// Drains buffered and incoming external activations strictly in FIFO order.
+	/// Must be called on the UI thread.
+	/// </summary>
+	public async Task DrainExternalActivationsAsync()
+	{
+		if (!_externalActivationsReady || _isDrainingExternalActivations)
+			return;
+
+		_isDrainingExternalActivations = true;
+		try
+		{
+			while (App.TryDequeueExternalActivation(out var pending))
+			{
+				try
+				{
+					await HandleExternalActivationAsync(pending.Action, pending.Paths);
+				}
+				catch (Exception ex)
+				{
+					System.Diagnostics.Debug.WriteLine($"External activation '{pending.Action}' failed: {ex.Message}");
+				}
+			}
+		}
+		finally
+		{
+			_isDrainingExternalActivations = false;
+		}
 	}
 
 	/// <summary>

@@ -263,10 +263,8 @@ public partial class App : Application
 							window.Restore();
 							if (action != "PING" && action != "OPEN")
 							{
-								if (Views.MainPage._instance is not null)
-									_ = Views.MainPage._instance.HandleExternalActivationAsync(action, paths);
-								else
-									EnqueueExternalActivation(action, paths);
+								EnqueueExternalActivation(action, paths);
+								_ = Views.MainPage._instance?.DrainExternalActivationsAsync();
 							}
 						});
 					}
