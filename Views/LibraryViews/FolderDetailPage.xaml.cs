@@ -201,7 +201,7 @@ public sealed partial class FolderDetailPage : SongListPageBase
 			}
 
 			List<string> songPaths = FolderGroupSongs.Where(s => !s.IsFolder).Select(s => s.Path).ToList();
-			MusicPlayer.Instance.LoadPlaylist(songPaths, track.Path);
+			MusicPlayer.Instance.LoadPlaylist(songPaths, track.Path, origin: PlayOrigin.DirectPick);
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = $"FolderGroup>{CurrentFolderPath}";
 		}
 	}
@@ -224,7 +224,7 @@ public sealed partial class FolderDetailPage : SongListPageBase
 		else
 		{
 			List<string> songPaths = FolderGroupSongs.Where(s => !s.IsFolder).Select(s => s.Path).ToList();
-			MusicPlayer.Instance.LoadPlaylist(songPaths, songData.Path);
+			MusicPlayer.Instance.LoadPlaylist(songPaths, songData.Path, origin: PlayOrigin.DirectPick);
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = $"FolderGroup>{CurrentFolderPath}";
 		}
 	}

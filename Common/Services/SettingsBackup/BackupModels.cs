@@ -83,16 +83,17 @@ public partial class ArtistRuleBackupEntry
 }
 
 /// <summary>
-/// Future-ready monthly playback statistics bucket for a song (<c>SongMonthlyStats</c>).
+/// Monthly playback activity bucket for a song (<c>SongActivity</c>).
 /// </summary>
 [MessagePackObject(keyAsPropertyName: true)]
 public partial class MonthlySongStatBackupEntry
 {
-	/// <summary>Month bucket key in <c>yyyy-MM</c> format (e.g., <c>"2026-12"</c>).</summary>
+	/// <summary>Month bucket key in <c>yyyy-MM</c> format (e.g., <c>"2026-12"</c>) or <c>"0000-00"</c> for legacy plays.</summary>
 	public string YearMonth { get; set; } = string.Empty;
 	public int PlayCount { get; set; }
 	public int SkipCount { get; set; }
-	public int CompletionCount { get; set; }
+	public int DirectPickCount { get; set; }
+	public int ReplayCount { get; set; }
 	public double ListenSeconds { get; set; }
 }
 
@@ -108,11 +109,8 @@ public partial class SongHistoryBackupEntry
 	public int PlayCount { get; set; }
 	public long? DateLastPlayedUtcTicks { get; set; }
 
-	// Future-ready extensible fields (0/null today; safe across versions via string-keyed MessagePack maps).
-	public int SkipCount { get; set; }
-	public int CompletionCount { get; set; }
+	// Extensible monthly SongActivity buckets (null/empty in legacy backups; safe via string-keyed MessagePack maps).
 	public List<MonthlySongStatBackupEntry>? MonthlyStats { get; set; }
-	public List<long>? PlayTimestampsUtcTicks { get; set; }
 }
 
 /// <summary>
@@ -149,17 +147,16 @@ public partial class BackupPayload
 	public List<ArtistRuleBackupEntry> ArtistSplitRules { get; set; } = [];
 	public List<SongHistoryBackupEntry> PlayHistory { get; set; } = [];
 	public List<PlaylistBackupEntry> Playlists { get; set; } = [];
+	/// <summary>Exact local date (<c>yyyy-MM-dd</c>) when detailed <c>SongActivity</c> tracking began.</summary>
+	public string? DetailedStatsStartDate { get; set; }
 }
 
 /// <summary>
-/// In-memory snapshot of future extended per-song statistics read from the database during backup.
+/// In-memory snapshot of per-song <c>SongActivity</c> rows read from the database during backup.
 /// </summary>
 public sealed class ExtendedSongStatsSnapshot
 {
-	public int SkipCount { get; init; }
-	public int CompletionCount { get; init; }
 	public List<MonthlySongStatBackupEntry>? MonthlyStats { get; init; }
-	public List<long>? PlayTimestampsUtcTicks { get; init; }
 }
 
 /// <summary>
@@ -170,9 +167,6 @@ public sealed class ResolvedSongHistoryRestoreItem
 	public string ResolvedPath { get; init; } = string.Empty;
 	public int PlayCount { get; init; }
 	public DateTime? DateLastPlayed { get; init; }
-	public int SkipCount { get; init; }
-	public int CompletionCount { get; init; }
 	public List<MonthlySongStatBackupEntry>? MonthlyStats { get; init; }
-	public List<long>? PlayTimestampsUtcTicks { get; init; }
 }
 

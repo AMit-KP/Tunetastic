@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using Tunetastic.Common.Services.TaskbarOverlay;
 using Windows.Storage;
@@ -60,6 +61,7 @@ public sealed class RestoreReport
 	public int PlaylistsApplied { get; init; }
 	public List<string> MissingPlayHistoryPaths { get; init; } = [];
 	public List<(string PlaylistName, string SongPath)> MissingPlaylistSongs { get; init; } = [];
+	public bool DetailedStatsStartDateUpdateFailed { get; init; }
 
 	public int TotalMissingTracks => MissingPlayHistoryPaths.Count + MissingPlaylistSongs.Count;
 
@@ -160,8 +162,8 @@ public static class BackupRestoreService
 
 		if (sections.HasFlag(BackupSections.PlayHistory))
 		{
-			var stats = await db.GetPlaybackStatsForBackupAsync().ConfigureAwait(false);
-			var extendedStats = await db.GetExtendedPlaybackStatsForBackupAsync().ConfigureAwait(false);
+			payload.DetailedStatsStartDate = TryGetDetailedStatsStartDate();
+			var (stats, extendedStats) = await db.GetPlayHistorySnapshotForBackupAsync().ConfigureAwait(false);
 
 			foreach (var song in stats)
 			{
@@ -178,10 +180,7 @@ public static class BackupRestoreService
 					Path = relOrFullPath,
 					PlayCount = song.PlayCount,
 					DateLastPlayedUtcTicks = lastPlayedUtcTicks,
-					SkipCount = ext?.SkipCount ?? 0,
-					CompletionCount = ext?.CompletionCount ?? 0,
-					MonthlyStats = ext?.MonthlyStats,
-					PlayTimestampsUtcTicks = ext?.PlayTimestampsUtcTicks
+					MonthlyStats = ext?.MonthlyStats
 				});
 			}
 		}
@@ -205,8 +204,14 @@ public static class BackupRestoreService
 			}
 		}
 
+		bool hasExtendedPlayHistory = sections.HasFlag(BackupSections.PlayHistory)
+			&& (!string.IsNullOrWhiteSpace(payload.DetailedStatsStartDate)
+				|| payload.PlayHistory.Any(h => h.MonthlyStats is { Count: > 0 }));
+		ushort targetFormatVersion = hasExtendedPlayHistory ? BackupContainer.CurrentFormatVersion : (ushort)1;
+		payload.PayloadSchemaVersion = targetFormatVersion;
+
 		string appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
-		await BackupContainer.WriteAsync(outputPath, payload, sections, appVersion, pinOrPassword, cancellationToken).ConfigureAwait(false);
+		await BackupContainer.WriteAsync(outputPath, payload, sections, appVersion, pinOrPassword, cancellationToken, formatVersion: targetFormatVersion).ConfigureAwait(false);
 
 		var fileInfo = new FileInfo(outputPath);
 		return new BackupSummary
@@ -363,6 +368,7 @@ public static class BackupRestoreService
 
 		// 5. PlayHistory
 		int playHistoryMatched = 0;
+		bool detailedStatsStartDateUpdateFailed = false;
 		List<string> missingPlayHistory = [];
 		if (sections.HasFlag(BackupSections.PlayHistory))
 		{
@@ -385,14 +391,14 @@ public static class BackupRestoreService
 					ResolvedPath = resolvedPath,
 					PlayCount = item.PlayCount,
 					DateLastPlayed = localLastPlayed,
-					SkipCount = item.SkipCount,
-					CompletionCount = item.CompletionCount,
-					MonthlyStats = item.MonthlyStats,
-					PlayTimestampsUtcTicks = item.PlayTimestampsUtcTicks
+					MonthlyStats = item.MonthlyStats
 				});
 			}
 
 			var dbMissing = await db.RestorePlayHistoryAsync(resolvedHistory, conflictMode).ConfigureAwait(false);
+			var missingSet = dbMissing.ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var matchedHistory = resolvedHistory.Where(h => !missingSet.Contains(h.ResolvedPath)).ToList();
+			detailedStatsStartDateUpdateFailed = !TryRestoreDetailedStatsStartDate(payload, matchedHistory, conflictMode);
 			missingPlayHistory.AddRange(dbMissing);
 			playHistoryMatched = Math.Max(0, resolvedHistory.Count - dbMissing.Count);
 		}
@@ -434,8 +440,89 @@ public static class BackupRestoreService
 			PlayHistoryMatched = playHistoryMatched,
 			PlaylistsApplied = playlistsApplied,
 			MissingPlayHistoryPaths = missingPlayHistory,
-			MissingPlaylistSongs = missingPlaylistSongs
+			MissingPlaylistSongs = missingPlaylistSongs,
+			DetailedStatsStartDateUpdateFailed = detailedStatsStartDateUpdateFailed
 		};
+	}
+
+	private static string? TryGetDetailedStatsStartDate()
+	{
+		try
+		{
+			var raw = ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.DetailedStatsStartDate)]?.ToString();
+			return NormalizeDetailedStatsStartDate(raw);
+		}
+		catch (Exception)
+		{
+			return null;
+		}
+	}
+
+	private static string? NormalizeDetailedStatsStartDate(string? raw)
+	{
+		if (string.IsNullOrWhiteSpace(raw))
+			return null;
+
+		string trimmed = raw.Trim();
+		// Normalize month-only values ("yyyy-MM") to the first day of that month for consistent "yyyy-MM-dd" storage.
+		return trimmed.Length == 7 && trimmed[4] == '-' ? trimmed + "-01" : trimmed;
+	}
+
+	private static bool TryRestoreDetailedStatsStartDate(
+		BackupPayload payload,
+		IReadOnlyCollection<ResolvedSongHistoryRestoreItem> matchedHistory,
+		RestoreConflictMode conflictMode)
+	{
+		try
+		{
+			// In Merge mode, leave the target device's start date untouched if no history rows were actually merged.
+			if (conflictMode == RestoreConflictMode.Merge && matchedHistory.Count == 0)
+				return true;
+
+			string? candidate = NormalizeDetailedStatsStartDate(payload.DetailedStatsStartDate);
+			if (candidate is null)
+			{
+				candidate = NormalizeDetailedStatsStartDate(
+					matchedHistory
+						.SelectMany(h => h.MonthlyStats ?? [])
+						.Select(m => m.YearMonth)
+						.Where(ym => !string.IsNullOrWhiteSpace(ym) && ym != DatabaseHelper.LegacyMonthBucket)
+						.OrderBy(ym => ym, StringComparer.Ordinal)
+						.FirstOrDefault());
+			}
+
+			var values = ApplicationData.Current.LocalSettings.Values;
+			if (candidate is null)
+			{
+				if (conflictMode == RestoreConflictMode.Replace)
+					values[nameof(LocalSave.DetailedStatsStartDate)] = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+				return true;
+			}
+
+			string? existing = values.TryGetValue(nameof(LocalSave.DetailedStatsStartDate), out var existingObj)
+				? NormalizeDetailedStatsStartDate(existingObj?.ToString())
+				: null;
+
+			if (conflictMode == RestoreConflictMode.Replace || existing is null)
+			{
+				values[nameof(LocalSave.DetailedStatsStartDate)] = candidate;
+				return true;
+			}
+
+			if (string.CompareOrdinal(candidate, existing) < 0)
+				values[nameof(LocalSave.DetailedStatsStartDate)] = candidate;
+			else if (!string.Equals(existingObj?.ToString(), existing, StringComparison.Ordinal))
+				values[nameof(LocalSave.DetailedStatsStartDate)] = existing;
+
+			return true;
+		}
+		catch (Exception)
+		{
+			// ApplicationData.Current may be unavailable in unpackaged CLI/test contexts;
+			// callers can inspect RestoreReport.DetailedStatsStartDateUpdateFailed.
+			return false;
+		}
 	}
 
 	/// <summary>

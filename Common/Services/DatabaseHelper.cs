@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using SQLite;
 using Tunetastic.Common.Services.SettingsBackup;
@@ -26,6 +27,11 @@ public partial class DatabaseHelper
 
 	[GeneratedRegex(@"^\d{4}$")]
 	private static partial Regex FourDigitYearRegex();
+	/// <summary>
+	/// Legacy <c>YearMonth</c> bucket used in <c>SongActivity</c> to hold pre-update play counts (Option B).
+	/// </summary>
+	public const string LegacyMonthBucket = "0000-00";
+
 	private static DatabaseHelper _instance = null!;
 	private SQLiteAsyncConnection _database = null!;
 	private readonly ConcurrentDictionary<string, SemaphoreSlim> _pendingTagWritePathLocks = new(StringComparer.OrdinalIgnoreCase);
@@ -205,8 +211,6 @@ public partial class DatabaseHelper
 	/// <returns>A <see cref="Task"/> that completes once schema creation, migration, and seeding have finished.</returns>
 	public async Task InitializeDatabase()
 	{
-		// Testing hook: point the CLI (or any caller) at an isolated database file.
-		// When unset, the app's packaged LocalState database is used as before.
 		string? overridePath = Environment.GetEnvironmentVariable("TUNETASTIC_DB_PATH");
 		var dbPath = !string.IsNullOrWhiteSpace(overridePath)
 			? overridePath!
@@ -296,7 +300,8 @@ public partial class DatabaseHelper
 									   Id INTEGER PRIMARY KEY AUTOINCREMENT,
 									   Path TEXT NOT NULL,
 									   Position INTEGER,
-									   IsExternal INTEGER NOT NULL DEFAULT 0)");
+									   IsExternal INTEGER NOT NULL DEFAULT 0,
+									   IsManualPick INTEGER NOT NULL DEFAULT 1)");
 
 		var queueTableSql = await _database.ExecuteScalarAsync<string>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'QueuedPlayingList'");
 		if (!string.IsNullOrEmpty(queueTableSql) && queueTableSql.Contains("FOREIGN KEY", StringComparison.OrdinalIgnoreCase))
@@ -311,9 +316,10 @@ public partial class DatabaseHelper
 								   Id INTEGER PRIMARY KEY AUTOINCREMENT,
 								   Path TEXT NOT NULL,
 								   Position INTEGER,
-								   IsExternal INTEGER NOT NULL DEFAULT 0)");
-					conn.Execute(@"INSERT INTO QueuedPlayingList_new (Id, Path, Position, IsExternal)
-								   SELECT Id, Path, Position, 0 FROM QueuedPlayingList");
+								   IsExternal INTEGER NOT NULL DEFAULT 0,
+								   IsManualPick INTEGER NOT NULL DEFAULT 1)");
+					conn.Execute(@"INSERT INTO QueuedPlayingList_new (Id, Path, Position, IsExternal, IsManualPick)
+								   SELECT Id, Path, Position, 0, 1 FROM QueuedPlayingList");
 					conn.Execute("DROP TABLE QueuedPlayingList");
 					conn.Execute("ALTER TABLE QueuedPlayingList_new RENAME TO QueuedPlayingList");
 				});
@@ -326,6 +332,7 @@ public partial class DatabaseHelper
 		else
 		{
 			await AddColumnIfMissing("QueuedPlayingList", "IsExternal", "INTEGER NOT NULL DEFAULT 0");
+			await AddColumnIfMissing("QueuedPlayingList", "IsManualPick", "INTEGER NOT NULL DEFAULT 1");
 		}
 
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_QueuedPlayingList_Path_Position ON QueuedPlayingList(Path, Position)");
@@ -461,12 +468,62 @@ public partial class DatabaseHelper
 									   LastScannedUtc INTEGER NOT NULL,
 									   FOREIGN KEY (Path) REFERENCES Songs(Path) ON DELETE CASCADE);");
 
+		bool songActivityCreated = false;
+		await _database.RunInTransactionAsync(conn =>
+		{
+			bool songActivityExists = conn.ExecuteScalar<int>(
+				"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'SongActivity'") > 0;
+
+			conn.Execute(@"CREATE TABLE IF NOT EXISTS SongActivity (
+						   SongPath TEXT NOT NULL,
+						   YearMonth TEXT NOT NULL,
+						   PlayCount INTEGER NOT NULL DEFAULT 0,
+						   SkipCount INTEGER NOT NULL DEFAULT 0,
+						   DirectPickCount INTEGER NOT NULL DEFAULT 0,
+						   ReplayCount INTEGER NOT NULL DEFAULT 0,
+						   ListenSeconds REAL NOT NULL DEFAULT 0,
+						   PRIMARY KEY (SongPath, YearMonth),
+						   FOREIGN KEY (SongPath) REFERENCES Songs(Path) ON DELETE CASCADE)");
+
+			conn.Execute(@"CREATE INDEX IF NOT EXISTS idx_SongActivity_YearMonth ON SongActivity(YearMonth)");
+
+			if (!songActivityExists)
+			{
+				conn.Execute(@"INSERT OR IGNORE INTO SongActivity (SongPath, YearMonth, PlayCount)
+							   SELECT Path, ?, PlayCount
+							   FROM Songs
+							   WHERE PlayCount > 0", LegacyMonthBucket);
+				songActivityCreated = true;
+			}
+		});
+
+		if (songActivityCreated)
+			TryInitializeDetailedStatsStartDate();
+
 		await PopulateMusicFormatTable();
 
 		await EnsureDefaultArtistRules();
 		await ReloadArtistSplitRules();
 
 		await EnsureArtistLinksPopulated();
+	}
+
+	/// <summary>
+	/// Records the initial local <c>yyyy-MM-dd</c> date when detailed <c>SongActivity</c> tracking began,
+	/// if not already configured. Safe no-op in unpackaged CLI/test contexts.
+	/// </summary>
+	private static void TryInitializeDetailedStatsStartDate()
+	{
+		try
+		{
+			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+			if (!localSettings.Values.ContainsKey(nameof(LocalSave.DetailedStatsStartDate)))
+				localSettings.Values[nameof(LocalSave.DetailedStatsStartDate)] = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+		}
+		catch (Exception)
+		{
+			// ApplicationData.Current may be unavailable in unpackaged CLI/test contexts.
+		}
 	}
 
 	/// <summary>
@@ -1168,10 +1225,12 @@ public partial class DatabaseHelper
 							.ToDictionary(s => s.Path, s => s, StringComparer.Ordinal)
 						: new Dictionary<string, Song>(StringComparer.Ordinal);
 
-					// Read PlaylistSongs inside the same transaction immediately before DELETE FROM Songs
-					// so concurrent playlist edits/restores cannot be overwritten by a stale snapshot.
+					// Read PlaylistSongs and SongActivity inside the same transaction immediately before DELETE FROM Songs
+					// so concurrent edits/restores cannot be overwritten and ON DELETE CASCADE does not lose history.
 					var existingPlaylistLinks = conn.Query<PlaylistSongSnapshotRow>(
 						"SELECT PlaylistId, SongPath, Position FROM PlaylistSongs");
+					var existingSongActivity = conn.Query<SongActivity>(
+						"SELECT SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds FROM SongActivity");
 
 					conn.Execute("DELETE FROM Songs");
 
@@ -1213,6 +1272,18 @@ public partial class DatabaseHelper
 						// Position is restored too, so playlist order survives a re-scan.
 						if (restoredPaths.Contains(link.SongPath))
 							conn.Execute("INSERT OR IGNORE INTO PlaylistSongs (PlaylistId, SongPath, Position) VALUES (?, ?, ?)", link.PlaylistId, link.SongPath, link.Position);
+					}
+
+					foreach (var activity in existingSongActivity)
+					{
+						if (restoredPaths.Contains(activity.SongPath))
+						{
+							conn.Execute(
+								@"INSERT OR REPLACE INTO SongActivity (SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds)
+								  VALUES (?, ?, ?, ?, ?, ?, ?)",
+								activity.SongPath, activity.YearMonth, activity.PlayCount, activity.SkipCount,
+								activity.DirectPickCount, activity.ReplayCount, activity.ListenSeconds);
+						}
 					}
 				});
 			});
@@ -1676,9 +1747,49 @@ public partial class DatabaseHelper
 	public static event Action? OnPlayCountUpdated;
 
 	/// <summary>
-	/// Increments the play count of a song in the database.
-	/// This method updates the `PlayCount` field of the song record
-	/// corresponding to the specified file path by adding one to its current value.
+	/// Returns the current local calendar month key in <c>yyyy-MM</c> format for <c>SongActivity</c>.
+	/// </summary>
+	public static string GetCurrentYearMonth()
+		=> DateTime.Now.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+	/// <summary>
+	/// Resolves the canonical <c>Songs.Path</c> value case-insensitively so <c>SongActivity</c> foreign keys
+	/// match <c>Songs(Path)</c> character-for-character and external non-library tracks safely no-op.
+	/// </summary>
+	private static string? ResolveCanonicalSongPathInTransaction(SQLiteConnection conn, string? songPath)
+	{
+		if (string.IsNullOrWhiteSpace(songPath))
+			return null;
+
+		return conn.ExecuteScalar<string?>(
+			"SELECT Path FROM Songs WHERE Path = ? COLLATE NOCASE LIMIT 1",
+			songPath);
+	}
+
+	private static void UpsertSongActivityDeltaInTransaction(
+		SQLiteConnection conn,
+		string canonicalSongPath,
+		string yearMonth,
+		int playCountDelta = 0,
+		int skipCountDelta = 0,
+		int directPickCountDelta = 0,
+		int replayCountDelta = 0,
+		double listenSecondsDelta = 0)
+	{
+		conn.Execute(@"INSERT INTO SongActivity (SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds)
+					   VALUES (?, ?, ?, ?, ?, ?, ?)
+					   ON CONFLICT(SongPath, YearMonth) DO UPDATE SET
+					   PlayCount = PlayCount + excluded.PlayCount,
+					   SkipCount = SkipCount + excluded.SkipCount,
+					   DirectPickCount = DirectPickCount + excluded.DirectPickCount,
+					   ReplayCount = ReplayCount + excluded.ReplayCount,
+					   ListenSeconds = ListenSeconds + excluded.ListenSeconds",
+			canonicalSongPath, yearMonth, playCountDelta, skipCountDelta, directPickCountDelta, replayCountDelta, listenSecondsDelta);
+	}
+
+	/// <summary>
+	/// Increments the play count of a song atomically in both <c>Songs</c> and the current month's
+	/// <c>SongActivity</c> bucket. Safely no-ops for external non-library tracks.
 	/// </summary>
 	/// <param name="songPath">
 	/// The file path of the song whose play count should be incremented.
@@ -1688,18 +1799,120 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task IncrementPlayCount(string songPath)
 	{
-		await _database.ExecuteAsync("UPDATE Songs SET PlayCount = PlayCount + 1 WHERE Path = ?", songPath);
-		OnPlayCountUpdated?.Invoke();
+		bool updated = false;
+		string yearMonth = GetCurrentYearMonth();
+		await _database.RunInTransactionAsync(conn =>
+		{
+			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
+			if (canonicalPath is null)
+				return;
+
+			conn.Execute("UPDATE Songs SET PlayCount = COALESCE(PlayCount, 0) + 1 WHERE Path = ?", canonicalPath);
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, playCountDelta: 1);
+			updated = true;
+		});
+
+		if (updated)
+			OnPlayCountUpdated?.Invoke();
 	}
 
 	/// <summary>
-	/// Resets the play count of a specific song to zero in the database.
+	/// Increments <c>SkipCount</c> for the current month in <c>SongActivity</c>.
+	/// Safely no-ops for external non-library tracks.
+	/// </summary>
+	public async Task RecordSkipAsync(string songPath)
+	{
+		string yearMonth = GetCurrentYearMonth();
+		await _database.RunInTransactionAsync(conn =>
+		{
+			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
+			if (canonicalPath is null)
+				return;
+
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, skipCountDelta: 1);
+		});
+	}
+
+	/// <summary>
+	/// Increments <c>DirectPickCount</c> for the current month in <c>SongActivity</c>.
+	/// Safely no-ops for external non-library tracks.
+	/// </summary>
+	public async Task RecordDirectPickAsync(string songPath)
+	{
+		string yearMonth = GetCurrentYearMonth();
+		await _database.RunInTransactionAsync(conn =>
+		{
+			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
+			if (canonicalPath is null)
+				return;
+
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, directPickCountDelta: 1);
+		});
+	}
+
+	/// <summary>
+	/// Increments <c>ReplayCount</c> for the current month in <c>SongActivity</c>.
+	/// Safely no-ops for external non-library tracks.
+	/// </summary>
+	public async Task RecordReplayAsync(string songPath)
+	{
+		string yearMonth = GetCurrentYearMonth();
+		await _database.RunInTransactionAsync(conn =>
+		{
+			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
+			if (canonicalPath is null)
+				return;
+
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, replayCountDelta: 1);
+		});
+	}
+
+	/// <summary>
+	/// Adds active listening time in seconds to the current month's <c>SongActivity</c> bucket.
+	/// Ignores non-positive or non-finite values and safely no-ops for external non-library tracks.
+	/// </summary>
+	public async Task AddListenSecondsAsync(string songPath, double seconds)
+	{
+		if (seconds <= 0 || double.IsNaN(seconds) || double.IsInfinity(seconds))
+			return;
+
+		string yearMonth = GetCurrentYearMonth();
+		await _database.RunInTransactionAsync(conn =>
+		{
+			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
+			if (canonicalPath is null)
+				return;
+
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, listenSecondsDelta: seconds);
+		});
+	}
+
+	private long _playbackResetEpoch;
+
+	/// <summary>
+	/// Gets the monotonic counter incremented whenever <see cref="ResetAllPlaybackHistory"/> commits,
+	/// allowing in-memory trackers to discard unflushed pre-reset activity even across threads.
+	/// </summary>
+	public long PlaybackResetEpoch => Interlocked.Read(ref _playbackResetEpoch);
+
+	/// <summary>
+	/// Raised after playback history is reset for a single song (non-null path) or all songs (null path).
+	/// </summary>
+	public static event Action<string?>? OnPlaybackHistoryReset;
+
+	/// <summary>
+	/// Resets the play count of a specific song to zero and removes its <c>SongActivity</c> rows.
 	/// </summary>
 	/// <param name="songPath">The file path of the song whose play count is to be reset.</param>
 	/// <returns>A task representing the asynchronous operation.</returns>
 	public async Task ResetPlayCount(string songPath)
 	{
-		await _database.ExecuteAsync("UPDATE Songs SET PlayCount = 0 WHERE Path = ?", songPath);
+		await _database.RunInTransactionAsync(conn =>
+		{
+			conn.Execute("UPDATE Songs SET PlayCount = 0 WHERE Path = ?", songPath);
+			conn.Execute("DELETE FROM SongActivity WHERE SongPath = ? COLLATE NOCASE", songPath);
+		});
+		OnPlaybackHistoryReset?.Invoke(songPath);
 	}
 
 	/// <summary>
@@ -1735,12 +1948,18 @@ public partial class DatabaseHelper
 
 	/// <summary>
 	/// Resets the playback history for all songs in the database.
-	/// Sets <c>PlayCount</c> to 0 and <c>DateLastPlayed</c> to NULL for all songs.
+	/// Sets <c>PlayCount</c> to 0 and <c>DateLastPlayed</c> to NULL for all songs and clears <c>SongActivity</c>.
 	/// </summary>
 	/// <returns>A task representing the asynchronous operation.</returns>
 	public async Task ResetAllPlaybackHistory()
 	{
-		await _database.ExecuteAsync("UPDATE Songs SET PlayCount = 0, DateLastPlayed = NULL");
+		await _database.RunInTransactionAsync(conn =>
+		{
+			conn.Execute("UPDATE Songs SET PlayCount = 0, DateLastPlayed = NULL");
+			conn.Execute("DELETE FROM SongActivity");
+			Interlocked.Increment(ref _playbackResetEpoch);
+		});
+		OnPlaybackHistoryReset?.Invoke(null);
 		OnPlayCountUpdated?.Invoke();
 		OnDateLastPlayedUpdated?.Invoke();
 	}
@@ -2401,13 +2620,14 @@ public partial class DatabaseHelper
 	/// <returns>
 	/// A task that represents the asynchronous operation of adding the provided songs to the queue.
 	/// </returns>
-	public Task AddSongsToQueuedPlayingList(List<string> songPaths, bool isExternal = false)
-		=> AddSongsToQueuedPlayingList(songPaths.Select(p => (p, isExternal)));
+	public Task AddSongsToQueuedPlayingList(List<string> songPaths, bool isExternal = false, bool isManualPick = true)
+		=> AddSongsToQueuedPlayingList(songPaths.Select(p => (p, isExternal)), isManualPick);
 
 	/// <summary>
-	/// Adds songs to the end of the queued playing list while preserving selection order and per-track external state.
+	/// Adds songs to the end of the queued playing list while preserving selection order, per-track external state,
+	/// and whether the enqueue was a manual user pick.
 	/// </summary>
-	public async Task AddSongsToQueuedPlayingList(IEnumerable<(string Path, bool IsExternal)> songs)
+	public async Task AddSongsToQueuedPlayingList(IEnumerable<(string Path, bool IsExternal)> songs, bool isManualPick = true)
 	{
 		var items = songs.ToList();
 		if (items.Count == 0)
@@ -2426,10 +2646,28 @@ public partial class DatabaseHelper
 					if (exists > 0) continue;
 				}
 
-				conn.Execute(@"INSERT INTO QueuedPlayingList (Path, Position, IsExternal) VALUES (?, ?, ?)", songPath, position++, isExternal ? 1 : 0);
+				conn.Execute(@"INSERT INTO QueuedPlayingList (Path, Position, IsExternal, IsManualPick) VALUES (?, ?, ?, ?)",
+					songPath, position++, isExternal ? 1 : 0, isManualPick ? 1 : 0);
 			}
 		});
 		MusicControl._instance?.ViewModel.CurrentSongInfoForUpdateOverlay();
+	}
+
+	private sealed class QueuedPickRow
+	{
+		public string Path { get; set; } = string.Empty;
+		public int IsManualPick { get; set; }
+	}
+
+	/// <summary>
+	/// Peeks at the next item in <c>QueuedPlayingList</c> along with its <c>IsManualPick</c> flag,
+	/// or returns <c>null</c> when the queue is empty.
+	/// </summary>
+	public async Task<(string Path, bool IsManualPick)?> PeekNextQueuedItemAsync()
+	{
+		var row = (await _database.QueryAsync<QueuedPickRow>(
+			"SELECT Path, IsManualPick FROM QueuedPlayingList ORDER BY Position ASC LIMIT 1")).FirstOrDefault();
+		return row is null ? null : (row.Path, row.IsManualPick != 0);
 	}
 
 	/// <summary>
@@ -3497,6 +3735,17 @@ public partial class DatabaseHelper
 		conn.Execute("DELETE FROM QueuedPlayingList WHERE Path = ?", oldPath);
 		conn.Execute("UPDATE OR IGNORE PendingTagWrites SET Path = ? WHERE Path = ?", newPath, oldPath);
 		conn.Execute("DELETE FROM PendingTagWrites WHERE Path = ?", oldPath);
+		conn.Execute(@"INSERT INTO SongActivity (SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds)
+					   SELECT ?, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds
+					   FROM SongActivity
+					   WHERE SongPath = ?
+					   ON CONFLICT(SongPath, YearMonth) DO UPDATE SET
+					   PlayCount = PlayCount + excluded.PlayCount,
+					   SkipCount = SkipCount + excluded.SkipCount,
+					   DirectPickCount = DirectPickCount + excluded.DirectPickCount,
+					   ReplayCount = ReplayCount + excluded.ReplayCount,
+					   ListenSeconds = ListenSeconds + excluded.ListenSeconds", newPath, oldPath);
+		conn.Execute("DELETE FROM SongActivity WHERE SongPath = ?", oldPath);
 	}
 
 	/// <summary>
@@ -3516,11 +3765,24 @@ public partial class DatabaseHelper
 		{
 			conn.Execute("PRAGMA defer_foreign_keys = ON");
 
-			conn.Execute(@"UPDATE Songs SET
-							   PlayCount = COALESCE((SELECT PlayCount FROM Songs WHERE Path = ?), PlayCount),
-							   DateLastPlayed = COALESCE((SELECT DateLastPlayed FROM Songs WHERE Path = ?), DateLastPlayed),
-							   DateAdded = COALESCE((SELECT DateAdded FROM Songs WHERE Path = ?), DateAdded)
-						   WHERE Path = ?", oldPath, oldPath, oldPath, newPath);
+			var oldSong = conn.Query<Song>("SELECT PlayCount, DateLastPlayed, DateAdded FROM Songs WHERE Path = ? LIMIT 1", oldPath).FirstOrDefault();
+			var newSong = conn.Query<Song>("SELECT PlayCount, DateLastPlayed, DateAdded FROM Songs WHERE Path = ? LIMIT 1", newPath).FirstOrDefault();
+
+			if (oldSong is not null && newSong is not null)
+			{
+				int mergedPlayCount = newSong.PlayCount + oldSong.PlayCount;
+				DateTime? mergedLastPlayed = PickLaterLocalDateTime(newSong.DateLastPlayed, oldSong.DateLastPlayed);
+
+				conn.Execute(@"UPDATE Songs SET
+								   PlayCount = ?,
+								   DateLastPlayed = ?,
+								   DateAdded = ?
+							   WHERE Path = ?",
+					mergedPlayCount,
+					mergedLastPlayed,
+					oldSong.DateAdded,
+					newPath);
+			}
 
 			MoveSongLinks(conn, oldPath, newPath);
 
@@ -4211,10 +4473,57 @@ public partial class DatabaseHelper
 		return _database.QueryAsync<LibraryModel>("SELECT Name, Path, Scanned FROM Library ORDER BY rowid ASC");
 	}
 
+	/// <summary>
+	/// Reads <c>Songs</c> playback totals and <c>SongActivity</c> rows within a single transaction
+	/// so backups always capture a consistent snapshot even during live playback writes.
+	/// </summary>
+	public async Task<(List<Song> Stats, Dictionary<string, ExtendedSongStatsSnapshot> ExtendedStats)> GetPlayHistorySnapshotForBackupAsync()
+	{
+		List<Song> stats = [];
+		var extendedStats = new Dictionary<string, ExtendedSongStatsSnapshot>(StringComparer.OrdinalIgnoreCase);
+
+		await _database.RunInTransactionAsync(conn =>
+		{
+			stats = conn.Query<Song>(
+				@"SELECT Path, PlayCount, DateLastPlayed
+				  FROM Songs
+				  WHERE PlayCount > 0
+				     OR DateLastPlayed IS NOT NULL
+				     OR EXISTS (SELECT 1 FROM SongActivity WHERE SongPath = Songs.Path)");
+
+			var rows = conn.Query<SongActivity>(
+				@"SELECT SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds
+				  FROM SongActivity
+				  ORDER BY SongPath ASC, YearMonth ASC");
+
+			foreach (var group in rows.GroupBy(r => r.SongPath, StringComparer.OrdinalIgnoreCase))
+			{
+				extendedStats[group.Key] = new ExtendedSongStatsSnapshot
+				{
+					MonthlyStats = group.Select(r => new MonthlySongStatBackupEntry
+					{
+						YearMonth = r.YearMonth,
+						PlayCount = r.PlayCount,
+						SkipCount = r.SkipCount,
+						DirectPickCount = r.DirectPickCount,
+						ReplayCount = r.ReplayCount,
+						ListenSeconds = r.ListenSeconds
+					}).ToList()
+				};
+			}
+		});
+
+		return (stats, extendedStats);
+	}
+
 	public async Task<List<Song>> GetPlaybackStatsForBackupAsync()
 	{
 		return await _database.QueryAsync<Song>(
-			"SELECT Path, PlayCount, DateLastPlayed FROM Songs WHERE PlayCount > 0 OR DateLastPlayed IS NOT NULL");
+			@"SELECT Path, PlayCount, DateLastPlayed
+			  FROM Songs
+			  WHERE PlayCount > 0
+			     OR DateLastPlayed IS NOT NULL
+			     OR EXISTS (SELECT 1 FROM SongActivity WHERE SongPath = Songs.Path)");
 	}
 
 	private sealed class PlaylistSongBackupRow
@@ -4245,19 +4554,32 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Future-ready placeholder hook to read extended per-song playback stats
-	/// (<c>SkipCount</c>, <c>CompletionCount</c>, <c>SongMonthlyStats</c> buckets, and exact play timestamps)
-	/// for backup export.
+	/// Reads all <c>SongActivity</c> rows grouped by <c>SongPath</c> for backup export.
 	/// </summary>
-	/// <remarks>
-	/// Modify this method once <c>SkipCount</c>, <c>CompletionCount</c>, and the <c>SongMonthlyStats</c>
-	/// table (<c>SongPath, YearMonth, PlayCount, SkipCount, CompletionCount, ListenSeconds</c>) are added.
-	/// </remarks>
-	public Task<Dictionary<string, ExtendedSongStatsSnapshot>> GetExtendedPlaybackStatsForBackupAsync()
+	public async Task<Dictionary<string, ExtendedSongStatsSnapshot>> GetExtendedPlaybackStatsForBackupAsync()
 	{
-		// TODO: Query Songs.SkipCount, Songs.CompletionCount, and SongMonthlyStats grouped by SongPath
-		// once those columns/tables are introduced in InitializeDatabase().
-		return Task.FromResult(new Dictionary<string, ExtendedSongStatsSnapshot>(StringComparer.OrdinalIgnoreCase));
+		var rows = await _database.QueryAsync<SongActivity>(
+			@"SELECT SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds
+			  FROM SongActivity
+			  ORDER BY SongPath ASC, YearMonth ASC");
+
+		var result = new Dictionary<string, ExtendedSongStatsSnapshot>(StringComparer.OrdinalIgnoreCase);
+		foreach (var group in rows.GroupBy(r => r.SongPath, StringComparer.OrdinalIgnoreCase))
+		{
+			result[group.Key] = new ExtendedSongStatsSnapshot
+			{
+				MonthlyStats = group.Select(r => new MonthlySongStatBackupEntry
+				{
+					YearMonth = r.YearMonth,
+					PlayCount = r.PlayCount,
+					SkipCount = r.SkipCount,
+					DirectPickCount = r.DirectPickCount,
+					ReplayCount = r.ReplayCount,
+					ListenSeconds = r.ListenSeconds
+				}).ToList()
+			};
+		}
+		return result;
 	}
 
 	/// <summary>
@@ -4386,15 +4708,15 @@ public partial class DatabaseHelper
 		List<ResolvedSongHistoryRestoreItem> entries,
 		RestoreConflictMode mode)
 	{
-		var existingSongs = await _database.QueryAsync<Song>("SELECT Path, PlayCount, DateLastPlayed FROM Songs");
-		var songsByPath = new Dictionary<string, Song>(existingSongs.Count, StringComparer.OrdinalIgnoreCase);
-		foreach (var s in existingSongs)
-			songsByPath.TryAdd(s.Path, s);
-
 		var missingPaths = new List<string>();
 
 		await _database.RunInTransactionAsync(conn =>
 		{
+			var existingSongs = conn.Query<Song>("SELECT Path, PlayCount, DateLastPlayed FROM Songs");
+			var songsByPath = new Dictionary<string, Song>(existingSongs.Count, StringComparer.OrdinalIgnoreCase);
+			foreach (var s in existingSongs)
+				songsByPath.TryAdd(s.Path, s);
+
 			if (mode == RestoreConflictMode.Replace)
 			{
 				conn.Execute("UPDATE Songs SET PlayCount = 0, DateLastPlayed = NULL");
@@ -4431,6 +4753,9 @@ public partial class DatabaseHelper
 					targetPlayCount,
 					targetLastPlayed,
 					existing.Path);
+
+				existing.PlayCount = targetPlayCount;
+				existing.DateLastPlayed = targetLastPlayed;
 
 				RestoreExtendedPlaybackStatsInTransaction(conn, existing.Path, entry, mode);
 			}
@@ -4515,22 +4840,17 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Future-ready placeholder hook called inside <see cref="RestorePlayHistoryAsync"/> (Replace mode)
-	/// to reset extended playback stats (<c>SkipCount</c>, <c>CompletionCount</c>, <c>SongMonthlyStats</c>)
+	/// Clears <c>SongActivity</c> inside <see cref="RestorePlayHistoryAsync"/> (Replace mode)
 	/// before applying backup rows.
 	/// </summary>
 	private static void ClearExtendedPlaybackStatsInTransaction(SQLiteConnection conn)
 	{
-		// TODO: Once SkipCount / CompletionCount / SongMonthlyStats are added:
-		// conn.Execute("UPDATE Songs SET SkipCount = 0, CompletionCount = 0");
-		// conn.Execute("DELETE FROM SongMonthlyStats");
-		_ = conn;
+		conn.Execute("DELETE FROM SongActivity");
 	}
 
 	/// <summary>
-	/// Future-ready placeholder hook called inside <see cref="RestorePlayHistoryAsync"/> for each matched song
-	/// to restore <c>SkipCount</c>, <c>CompletionCount</c>, <c>SongMonthlyStats</c> (<c>YearMonth</c> buckets),
-	/// and exact play timestamps.
+	/// Restores per-song <c>SongActivity</c> rows for each matched song inside <see cref="RestorePlayHistoryAsync"/>.
+	/// Falls back to the <c>"0000-00"</c> legacy bucket when restoring an older backup without <c>MonthlyStats</c>.
 	/// </summary>
 	private static void RestoreExtendedPlaybackStatsInTransaction(
 		SQLiteConnection conn,
@@ -4538,36 +4858,48 @@ public partial class DatabaseHelper
 		ResolvedSongHistoryRestoreItem entry,
 		RestoreConflictMode mode)
 	{
-		// TODO: Once SkipCount, CompletionCount, and SongMonthlyStats are added:
-		// 1. Update Songs.SkipCount & Songs.CompletionCount (Replace: overwrite; Merge: existing + entry).
-		// 2. Upsert entry.MonthlyStats into SongMonthlyStats (SongPath, YearMonth, PlayCount, SkipCount, CompletionCount, ListenSeconds):
-		//    - Replace: INSERT OR REPLACE
-		//    - Merge:   ON CONFLICT(SongPath, YearMonth) DO UPDATE SET PlayCount = PlayCount + excluded.PlayCount, ...
-		// 3. Optionally restore entry.PlayTimestampsUtcTicks if an event-log table is added.
-		_ = conn;
-		_ = exactSongPath;
-		_ = entry;
-		_ = mode;
-	}
+		if (entry.MonthlyStats is { Count: > 0 } monthlyStats)
+		{
+			foreach (var stat in monthlyStats)
+			{
+				if (string.IsNullOrWhiteSpace(stat.YearMonth))
+					continue;
 
-	/// <summary>
-	/// Future-ready placeholder documenting the <c>SongMonthlyStats</c> table schema to be created in
-	/// <see cref="InitializeDatabase"/> when monthly bucket tracking is implemented.
-	/// </summary>
-	private static Task EnsureMonthlyStatsSchemaPlaceholder()
-	{
-		// TODO: Execute inside InitializeDatabase() when implementing SkipCount / CompletionCount / Monthly Buckets:
-		// CREATE TABLE IF NOT EXISTS SongMonthlyStats (
-		//     SongPath TEXT NOT NULL,
-		//     YearMonth TEXT NOT NULL,
-		//     PlayCount INTEGER NOT NULL DEFAULT 0,
-		//     SkipCount INTEGER NOT NULL DEFAULT 0,
-		//     CompletionCount INTEGER NOT NULL DEFAULT 0,
-		//     ListenSeconds REAL NOT NULL DEFAULT 0,
-		//     PRIMARY KEY (SongPath, YearMonth),
-		//     FOREIGN KEY (SongPath) REFERENCES Songs(Path) ON DELETE CASCADE
-		// );
-		return Task.CompletedTask;
+				if (mode == RestoreConflictMode.Replace)
+				{
+					conn.Execute(
+						@"INSERT OR REPLACE INTO SongActivity (SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds)
+						  VALUES (?, ?, ?, ?, ?, ?, ?)",
+						exactSongPath, stat.YearMonth, stat.PlayCount, stat.SkipCount,
+						stat.DirectPickCount, stat.ReplayCount, stat.ListenSeconds);
+				}
+				else
+				{
+					UpsertSongActivityDeltaInTransaction(
+						conn, exactSongPath, stat.YearMonth,
+						playCountDelta: stat.PlayCount,
+						skipCountDelta: stat.SkipCount,
+						directPickCountDelta: stat.DirectPickCount,
+						replayCountDelta: stat.ReplayCount,
+						listenSecondsDelta: stat.ListenSeconds);
+				}
+			}
+		}
+		else if (entry.PlayCount > 0)
+		{
+			// Legacy .ttbak fallback: keep Option B invariant SUM(SongActivity.PlayCount) == Songs.PlayCount.
+			if (mode == RestoreConflictMode.Replace)
+			{
+				conn.Execute(
+					@"INSERT OR REPLACE INTO SongActivity (SongPath, YearMonth, PlayCount, SkipCount, DirectPickCount, ReplayCount, ListenSeconds)
+					  VALUES (?, ?, ?, 0, 0, 0, 0)",
+					exactSongPath, LegacyMonthBucket, entry.PlayCount);
+			}
+			else
+			{
+				UpsertSongActivityDeltaInTransaction(conn, exactSongPath, LegacyMonthBucket, playCountDelta: entry.PlayCount);
+			}
+		}
 	}
 
 	private static DateTime? PickLaterLocalDateTime(DateTime? existing, DateTime? incoming)

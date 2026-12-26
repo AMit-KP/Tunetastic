@@ -315,7 +315,8 @@ public enum LocalSave
 	AutoBackupProtectedPin,
 	AutoBackupFrequency,
 	AutoBackupMaxCount,
-	NotificationMonitor
+	NotificationMonitor,
+	DetailedStatsStartDate
 }
 
 public enum SystemTrayIconStyle
@@ -351,5 +352,16 @@ public enum AutoBackupFrequency
 	Every1Hour,
 	Every2Hours,
 	BeforeClosing
+}
+
+/// <summary>
+/// Identifies how a track playback session was initiated so activity counters
+/// can distinguish intentional picks and replays from automatic queue/shuffle advances.
+/// </summary>
+public enum PlayOrigin
+{
+	AutoAdvance,
+	DirectPick,
+	Replay
 }
 

@@ -27,8 +27,28 @@ public partial class MusicControlViewModel : ObservableRecipient
 	private bool isUpdatingProgressBar = false;
 	private bool _isRainbowActive = false;
 
+	private static readonly TimeSpan SkipMinPlayTime = TimeSpan.FromSeconds(4);
+
+	private readonly record struct OutgoingTrackSnapshot(
+		string SongPath,
+		TimeSpan TotalPlayTime,
+		bool AlreadyCounted,
+		PlayOrigin Origin = PlayOrigin.AutoAdvance,
+		bool HasRecordedOriginCount = false,
+		double FlushedListenSeconds = 0,
+		long SessionId = 0);
+
 	private readonly MusicPlayer _musicPlayer = MusicPlayer.Instance;
 	private PlaybackTracker _playbackTracker = new();
+	private OutgoingTrackSnapshot? _pendingOutgoingSnapshot;
+	private string _activeTrackedSongPath = string.Empty;
+	private long _playbackSessionId = 0;
+	private long _lastHandledLeaveSessionId = -1;
+	private int _activeLoadGeneration = -1;
+	private int _lastOriginRecordedLoadGeneration = -1;
+	private long _sessionResetEpoch = 0;
+	private readonly Lock _failedListenLock = new();
+	private readonly Dictionary<string, double> _pendingFailedListenSeconds = new(StringComparer.OrdinalIgnoreCase);
 	private DispatcherTimer? _midpointTimer;
 	private double _startupPosition = 0;
 	private ThumbnailToolBarButton Play_Pause_Button = null!;
@@ -156,6 +176,10 @@ public partial class MusicControlViewModel : ObservableRecipient
 		_musicPlayer.PlaybackStateChanged += OnPlaybackStateChanged;
 		_musicPlayer.OpenCompleted += (s, e) => PlaybackSession_MediaOpenedAsync();
 		_musicPlayer.PositionChanged += OnPositionChanged;
+		_musicPlayer.TrackLeaving += OnTrackLeaving;
+		_musicPlayer.TrackReplayed += OnTrackReplayed;
+		_musicPlayer.TrackTransitionCanceled += OnTrackTransitionCanceled;
+		DatabaseHelper.OnPlaybackHistoryReset += OnPlaybackHistoryReset;
 
 		_musicPlayer.ShuffleStatusChanged += _musicPlayer_ShuffleStatusChanged;
 
@@ -249,6 +273,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 					ToolTipTextPlayPause = "Pause";
 
 					_playbackTracker.StartPlayback();
+					_ = RecordOriginCountIfNeededAsync();
 					_vinylEffect?.Resume();
 					ProgressBar?.NotifyPlaying();
 
@@ -444,10 +469,19 @@ public partial class MusicControlViewModel : ObservableRecipient
 	[RelayCommand(AllowConcurrentExecutions = true)]
 	private async Task NextSong()
 	{
+		if (LibraryScanner.IsScanning)
+			return;
+
+		var (outgoingPath, delta) = CaptureSnapshotAndConsumeListenSeconds();
 		ProgressBarValue = 0;
 		_midpointTimer?.Stop();
 		_midpointTimer?.Tick -= MidpointTimer_Tick;
 		_playbackTracker.Reset();
+
+		_ = RetryFailedListenSecondsAsync();
+		if (delta > 0 && !string.IsNullOrWhiteSpace(outgoingPath))
+			_ = PersistListenSecondsWithRetryAsync(outgoingPath, delta, _sessionResetEpoch);
+
 		try
 		{
 			await _musicPlayer.Next();
@@ -464,10 +498,19 @@ public partial class MusicControlViewModel : ObservableRecipient
 	[RelayCommand(AllowConcurrentExecutions = true)]
 	private async Task PreviousSong()
 	{
+		if (LibraryScanner.IsScanning)
+			return;
+
+		var (outgoingPath, delta) = CaptureSnapshotAndConsumeListenSeconds();
 		ProgressBarValue = 0;
 		_midpointTimer?.Stop();
 		_midpointTimer?.Tick -= MidpointTimer_Tick;
 		_playbackTracker.Reset();
+
+		_ = RetryFailedListenSecondsAsync();
+		if (delta > 0 && !string.IsNullOrWhiteSpace(outgoingPath))
+			_ = PersistListenSecondsWithRetryAsync(outgoingPath, delta, _sessionResetEpoch);
+
 		try
 		{
 			await _musicPlayer.Previous();
@@ -596,6 +639,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 		{
 			var songPath = _musicPlayer.CurrentSong;
 			if (string.IsNullOrEmpty(songPath)) return;
+			int loadGeneration = _musicPlayer.CurrentLoadGeneration;
 			var track = await DatabaseHelper.Instance.GetSongByPath(songPath!);
 			if (track != null)
 			{
@@ -613,17 +657,56 @@ public partial class MusicControlViewModel : ObservableRecipient
 				if (_startupPosition > 0)
 					_startupPosition = 0;
 
-				_playbackTracker.Reset();
 				_thresoldDuration = TimeSpan.FromSeconds(DurationOfSong * 0.6);
-				_midpointTimer?.Stop();
 
-				if (_musicPlayer.IsPlaying)
-					_playbackTracker.StartPlayback();
+				bool staleLoad = loadGeneration != _musicPlayer.CurrentLoadGeneration;
+				bool alreadyInitializedByReplay = _activeLoadGeneration == loadGeneration
+					&& string.Equals(_activeTrackedSongPath, songPath, StringComparison.OrdinalIgnoreCase);
 
-				_midpointTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-				_midpointTimer.Tick -= MidpointTimer_Tick;
-				_midpointTimer.Tick += MidpointTimer_Tick;
-				_midpointTimer.Start();
+				if (!staleLoad && !alreadyInitializedByReplay)
+				{
+					// Snapshot and flush the outgoing song before resetting, in case OpenCompleted ran before TrackLeaving.
+					// Skip creating a snapshot if OnTrackLeaving already handled this outgoing session.
+					if (!string.IsNullOrEmpty(_activeTrackedSongPath))
+					{
+						bool isSameTrack = string.Equals(_activeTrackedSongPath, songPath, StringComparison.OrdinalIgnoreCase);
+						bool leaveAlreadyHandled = _lastHandledLeaveSessionId == _playbackSessionId;
+						if (!isSameTrack && !leaveAlreadyHandled && _pendingOutgoingSnapshot is null)
+						{
+							var totalPlayed = _playbackTracker.GetTotalPlayTime();
+							var alreadyCounted = _playbackTracker.AlreadyCounted;
+							double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
+							_pendingOutgoingSnapshot = new OutgoingTrackSnapshot(
+								_activeTrackedSongPath,
+								totalPlayed,
+								alreadyCounted,
+								_playbackTracker.Origin,
+								_playbackTracker.HasRecordedOriginCount,
+								totalPlayed.TotalSeconds,
+								_playbackSessionId);
+							if (delta > 0)
+								_ = PersistListenSecondsWithRetryAsync(_activeTrackedSongPath, delta, _sessionResetEpoch);
+						}
+						else if (isSameTrack)
+						{
+							double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
+							if (delta > 0)
+								_ = PersistListenSecondsWithRetryAsync(_activeTrackedSongPath, delta, _sessionResetEpoch);
+						}
+					}
+
+					_playbackSessionId++;
+					_activeLoadGeneration = loadGeneration;
+					_activeTrackedSongPath = songPath;
+					_playbackTracker.Reset(_musicPlayer.PendingOrigin);
+					RestartMidpointTimer();
+
+					if (_musicPlayer.IsPlaying)
+					{
+						_playbackTracker.StartPlayback();
+						_ = RecordOriginCountIfNeededAsync();
+					}
+				}
 
 				Title = track.Title;
 				Artist = track.Artists;
@@ -661,6 +744,333 @@ public partial class MusicControlViewModel : ObservableRecipient
 			await DatabaseHelper.Instance.IncrementPlayCount(_musicPlayer.CurrentSong);
 			await DatabaseHelper.Instance.UpdateDateLastPlayed(_musicPlayer.CurrentSong);
 		}
+	}
+
+	private void RestartMidpointTimer()
+	{
+		_midpointTimer?.Stop();
+		if (_midpointTimer is not null)
+			_midpointTimer.Tick -= MidpointTimer_Tick;
+
+		_midpointTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+		_midpointTimer.Tick += MidpointTimer_Tick;
+		_midpointTimer.Start();
+	}
+
+	private void ClearFailedListenSeconds(string? songPath)
+	{
+		lock (_failedListenLock)
+		{
+			if (songPath is null)
+				_pendingFailedListenSeconds.Clear();
+			else
+				_pendingFailedListenSeconds.Remove(songPath);
+		}
+	}
+
+	private async Task PersistListenSecondsWithRetryAsync(string songPath, double delta, long resetEpoch)
+	{
+		if (delta <= 0 || double.IsNaN(delta) || double.IsInfinity(delta) || string.IsNullOrWhiteSpace(songPath))
+			return;
+
+		if (resetEpoch != DatabaseHelper.Instance.PlaybackResetEpoch)
+			return;
+
+		try
+		{
+			await DatabaseHelper.Instance.AddListenSecondsAsync(songPath, delta);
+		}
+		catch (Exception)
+		{
+			// Retain the failed span for retry on a later transition/exit unless history was reset in the meantime.
+			if (resetEpoch != DatabaseHelper.Instance.PlaybackResetEpoch)
+				return;
+
+			lock (_failedListenLock)
+			{
+				_pendingFailedListenSeconds.TryGetValue(songPath, out double existing);
+				_pendingFailedListenSeconds[songPath] = existing + delta;
+			}
+		}
+	}
+
+	private async Task RetryFailedListenSecondsAsync()
+	{
+		List<(string Path, double Seconds)> toRetry;
+		lock (_failedListenLock)
+		{
+			if (_pendingFailedListenSeconds.Count == 0)
+				return;
+
+			toRetry = _pendingFailedListenSeconds.Select(kv => (kv.Key, kv.Value)).ToList();
+			_pendingFailedListenSeconds.Clear();
+		}
+
+		long epoch = DatabaseHelper.Instance.PlaybackResetEpoch;
+		foreach (var (path, seconds) in toRetry)
+			await PersistListenSecondsWithRetryAsync(path, seconds, epoch);
+	}
+
+	private bool DiscardIfResetEpochChanged()
+	{
+		long currentEpoch = DatabaseHelper.Instance.PlaybackResetEpoch;
+		if (currentEpoch == _sessionResetEpoch)
+			return false;
+
+		_sessionResetEpoch = currentEpoch;
+		ClearFailedListenSeconds(null);
+		_pendingOutgoingSnapshot = null;
+		_playbackSessionId++;
+		var origin = _playbackTracker.Origin;
+		_playbackTracker.Reset(origin);
+		_playbackTracker.MarkOriginCountRecorded();
+		RestartMidpointTimer();
+		if (_musicPlayer.IsPlaying)
+			_playbackTracker.StartPlayback();
+		return true;
+	}
+
+	private void OnPlaybackHistoryReset(string? songPath)
+	{
+		void Handle()
+		{
+			bool resetAll = songPath is null;
+			if (resetAll)
+				_sessionResetEpoch = DatabaseHelper.Instance.PlaybackResetEpoch;
+
+			ClearFailedListenSeconds(songPath);
+
+			if (resetAll ||
+				(_pendingOutgoingSnapshot is { } pending &&
+					string.Equals(pending.SongPath, songPath, StringComparison.OrdinalIgnoreCase)))
+			{
+				_pendingOutgoingSnapshot = null;
+			}
+
+			bool affectsActiveTrack = resetAll
+				|| string.Equals(_activeTrackedSongPath, songPath, StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(_musicPlayer.CurrentSong, songPath, StringComparison.OrdinalIgnoreCase);
+
+			if (!affectsActiveTrack)
+				return;
+
+			_playbackSessionId++;
+			var origin = _playbackTracker.Origin;
+			_playbackTracker.Reset(origin);
+			_playbackTracker.MarkOriginCountRecorded();
+			RestartMidpointTimer();
+
+			if (_musicPlayer.IsPlaying)
+				_playbackTracker.StartPlayback();
+		}
+
+		if (_dispatcherQueue.HasThreadAccess) Handle();
+		else _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, Handle);
+	}
+
+	private (string? OutgoingPath, double DeltaSeconds) CaptureSnapshotAndConsumeListenSeconds()
+	{
+		if (DiscardIfResetEpochChanged())
+			return (null, 0);
+
+		var outgoingPath = !string.IsNullOrEmpty(_activeTrackedSongPath)
+			? _activeTrackedSongPath
+			: _musicPlayer.CurrentSong;
+
+		if (string.IsNullOrWhiteSpace(outgoingPath))
+			return (null, 0);
+
+		var totalPlayed = _playbackTracker.GetTotalPlayTime();
+		var alreadyCounted = _playbackTracker.AlreadyCounted;
+		var origin = _playbackTracker.Origin;
+		var hasRecordedOriginCount = _playbackTracker.HasRecordedOriginCount;
+		double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
+		double flushedListenSeconds = totalPlayed.TotalSeconds;
+
+		// Guard against rapid double-presses overwriting a valid snapshot with a post-reset 0s snapshot.
+		bool shouldUpdateSnapshot = _pendingOutgoingSnapshot is not { } existing
+			|| existing.SessionId != _playbackSessionId
+			|| !string.Equals(existing.SongPath, outgoingPath, StringComparison.OrdinalIgnoreCase)
+			|| totalPlayed >= existing.TotalPlayTime;
+
+		if (shouldUpdateSnapshot)
+		{
+			_pendingOutgoingSnapshot = new OutgoingTrackSnapshot(
+				outgoingPath,
+				totalPlayed,
+				alreadyCounted,
+				origin,
+				hasRecordedOriginCount,
+				flushedListenSeconds,
+				_playbackSessionId);
+		}
+
+		return (outgoingPath, delta);
+	}
+
+	/// <summary>
+	/// Flushes any accumulated listening seconds for the active track without recording a skip.
+	/// Called on app exit so partial sessions are preserved.
+	/// </summary>
+	public async Task FlushListenSecondsAsync()
+	{
+		if (DiscardIfResetEpochChanged())
+			return;
+
+		await RetryFailedListenSecondsAsync();
+
+		var songPath = !string.IsNullOrEmpty(_activeTrackedSongPath)
+			? _activeTrackedSongPath
+			: _musicPlayer.CurrentSong;
+
+		if (string.IsNullOrWhiteSpace(songPath))
+			return;
+
+		double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
+		if (delta > 0)
+			await PersistListenSecondsWithRetryAsync(songPath, delta, _sessionResetEpoch);
+	}
+
+	private async Task RecordOriginCountIfNeededAsync()
+	{
+		int loadGeneration = _musicPlayer.CurrentLoadGeneration;
+		if (_activeLoadGeneration != loadGeneration
+			|| _playbackTracker.HasRecordedOriginCount
+			|| _lastOriginRecordedLoadGeneration == loadGeneration
+			|| !_musicPlayer.IsPlaying)
+			return;
+
+		var songPath = !string.IsNullOrEmpty(_activeTrackedSongPath)
+			? _activeTrackedSongPath
+			: _musicPlayer.CurrentSong;
+
+		if (string.IsNullOrWhiteSpace(songPath))
+			return;
+
+		var origin = _playbackTracker.Origin;
+		_lastOriginRecordedLoadGeneration = loadGeneration;
+		_playbackTracker.MarkOriginCountRecorded();
+
+		if (origin == PlayOrigin.DirectPick)
+			await DatabaseHelper.Instance.RecordDirectPickAsync(songPath);
+		else if (origin == PlayOrigin.Replay)
+			await DatabaseHelper.Instance.RecordReplayAsync(songPath);
+	}
+
+	private void OnTrackLeaving(object? sender, TrackLeavingEventArgs e)
+	{
+		void Handle()
+		{
+			if (DiscardIfResetEpochChanged())
+				return;
+
+			OutgoingTrackSnapshot? snapshot = null;
+			if (_pendingOutgoingSnapshot is { } pending &&
+				string.Equals(pending.SongPath, e.OutgoingSongPath, StringComparison.OrdinalIgnoreCase))
+			{
+				snapshot = pending;
+				_pendingOutgoingSnapshot = null;
+				_lastHandledLeaveSessionId = pending.SessionId;
+			}
+			else if (string.Equals(_activeTrackedSongPath, e.OutgoingSongPath, StringComparison.OrdinalIgnoreCase))
+			{
+				var totalPlayed = _playbackTracker.GetTotalPlayTime();
+				var alreadyCounted = _playbackTracker.AlreadyCounted;
+				double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
+				snapshot = new OutgoingTrackSnapshot(
+					e.OutgoingSongPath,
+					totalPlayed,
+					alreadyCounted,
+					SessionId: _playbackSessionId);
+				_lastHandledLeaveSessionId = _playbackSessionId;
+				if (delta > 0)
+					_ = PersistListenSecondsWithRetryAsync(e.OutgoingSongPath, delta, _sessionResetEpoch);
+			}
+
+			_ = RetryFailedListenSecondsAsync();
+
+			if (snapshot is { } s &&
+				e.IsManualChange &&
+				!e.IsUnplayableFailure &&
+				!s.AlreadyCounted &&
+				s.TotalPlayTime >= SkipMinPlayTime)
+			{
+				_ = DatabaseHelper.Instance.RecordSkipAsync(s.SongPath);
+			}
+		}
+
+		if (_dispatcherQueue.HasThreadAccess) Handle();
+		else _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, Handle);
+	}
+
+	private void OnTrackReplayed(object? sender, string songPath)
+	{
+		void Handle()
+		{
+			_pendingOutgoingSnapshot = null;
+			int loadGeneration = _musicPlayer.CurrentLoadGeneration;
+
+			if (_activeLoadGeneration == loadGeneration
+				&& _playbackTracker.Origin == PlayOrigin.Replay
+				&& _playbackTracker.HasRecordedOriginCount)
+				return;
+
+			if (string.Equals(_activeTrackedSongPath, songPath, StringComparison.OrdinalIgnoreCase))
+			{
+				double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
+				if (delta > 0)
+					_ = PersistListenSecondsWithRetryAsync(songPath, delta, _sessionResetEpoch);
+			}
+
+			_ = RetryFailedListenSecondsAsync();
+
+			_playbackSessionId++;
+			_activeLoadGeneration = loadGeneration;
+			_activeTrackedSongPath = songPath;
+			_playbackTracker.Reset(PlayOrigin.Replay);
+			RestartMidpointTimer();
+
+			if (_musicPlayer.IsPlaying)
+			{
+				_playbackTracker.StartPlayback();
+				_ = RecordOriginCountIfNeededAsync();
+			}
+		}
+
+		if (_dispatcherQueue.HasThreadAccess) Handle();
+		else _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, Handle);
+	}
+
+	private void OnTrackTransitionCanceled(object? sender, EventArgs e)
+	{
+		void Handle()
+		{
+			if (_pendingOutgoingSnapshot is not { } snapshot)
+				return;
+
+			_pendingOutgoingSnapshot = null;
+
+			if (!string.Equals(snapshot.SongPath, _musicPlayer.CurrentSong, StringComparison.OrdinalIgnoreCase))
+				return;
+
+			// Restore the pre-reset tracker state so listening time and play-count tracking continue seamlessly.
+			_activeTrackedSongPath = snapshot.SongPath;
+			_playbackTracker.Restore(
+				snapshot.TotalPlayTime,
+				snapshot.AlreadyCounted,
+				snapshot.Origin,
+				snapshot.HasRecordedOriginCount,
+				snapshot.FlushedListenSeconds);
+
+			if (!snapshot.AlreadyCounted)
+				RestartMidpointTimer();
+
+			if (_musicPlayer.IsPlaying)
+				_playbackTracker.StartPlayback();
+		}
+
+		if (_dispatcherQueue.HasThreadAccess) Handle();
+		else _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, Handle);
 	}
 
 	// ─────────────────────────────────────────────────────────
@@ -706,6 +1116,11 @@ public partial class MusicControlViewModel : ObservableRecipient
 			ProgressBar?.SetInitialPosition(0);
 
 			_midpointTimer?.Stop();
+			await FlushListenSecondsAsync();
+			_pendingOutgoingSnapshot = null;
+			_playbackSessionId++;
+			_activeLoadGeneration = -1;
+			_activeTrackedSongPath = string.Empty;
 			_playbackTracker.Reset();
 
 			FontIconPlayPause = "\uE768";
