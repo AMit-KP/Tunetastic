@@ -1573,6 +1573,7 @@ public partial class DatabaseHelper
 	/// preserving any external tracks still waiting in <c>QueuedPlayingList</c> until played once.
 	/// </summary>
 	private volatile string? _activeExternalPlaybackPath;
+	private string? _pendingExternalPlaybackPath;
 
 	/// <summary>
 	/// Records the track currently loading or playing so <see cref="ClearExternalSongsAsync"/>
@@ -1583,6 +1584,23 @@ public partial class DatabaseHelper
 		_activeExternalPlaybackPath = path;
 	}
 
+	/// <summary>
+	/// Records a queued track being dequeued and loaded so <see cref="ClearExternalSongsAsync"/>
+	/// retains its <c>ExternalSongs</c> metadata row alongside the active track until loading completes.
+	/// </summary>
+	public void SetPendingExternalPlaybackPath(string? path)
+	{
+		Volatile.Write(ref _pendingExternalPlaybackPath, path);
+	}
+
+	/// <summary>
+	/// Clears the pending external playback path if it still matches <paramref name="path"/>.
+	/// </summary>
+	public void ClearPendingExternalPlaybackPath(string path)
+	{
+		Interlocked.CompareExchange(ref _pendingExternalPlaybackPath, null, path);
+	}
+
 	public async Task ClearExternalSongsAsync(bool includePlaySession = true)
 	{
 		try
@@ -1591,11 +1609,19 @@ public partial class DatabaseHelper
 				await _database.ExecuteAsync("UPDATE ExternalSongs SET InPlaySession = 0");
 
 			string? activePath = _activeExternalPlaybackPath;
-			if (!string.IsNullOrEmpty(activePath))
+			string? pendingPath = Volatile.Read(ref _pendingExternalPlaybackPath);
+			if (!string.IsNullOrEmpty(activePath) && !string.IsNullOrEmpty(pendingPath))
 			{
 				await _database.ExecuteAsync(
+					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)",
+					activePath, pendingPath);
+			}
+			else if (!string.IsNullOrEmpty(activePath) || !string.IsNullOrEmpty(pendingPath))
+			{
+				string keepPath = !string.IsNullOrEmpty(activePath) ? activePath : pendingPath!;
+				await _database.ExecuteAsync(
 					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)",
-					activePath);
+					keepPath);
 			}
 			else
 			{

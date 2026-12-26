@@ -997,20 +997,28 @@ public class MusicPlayer
 				var nextQueued = await DatabaseHelper.Instance.PeekNextQueuedItemAsync();
 				var queuedPath = queuedList[0].Path;
 				bool isManualPick = !isRecovery && (nextQueued?.IsManualPick ?? true);
-				// Protect the queued track's ExternalSongs row while it is dequeued, loaded, and playing.
-				DatabaseHelper.Instance.SetActiveExternalPlaybackPath(queuedPath);
-				// Take the song off the queue before trying it, so a song that fails isn't picked again.
-				await DatabaseHelper.Instance.ClearFromQueue(queuedPath);
-				bool loaded = await TryLoadSong(
-					queuedPath,
-					play,
-					fadeType,
-					pauseGeneration: capturedPauseGeneration,
-					origin: isManualPick ? PlayOrigin.DirectPick : PlayOrigin.AutoAdvance,
-					isManualChange: isManualLeave);
+				bool loaded = false;
+				// Protect the queued track alongside the currently active track while dequeueing and loading,
+				// so a failed load never deletes the current track's ExternalSongs metadata row.
+				DatabaseHelper.Instance.SetPendingExternalPlaybackPath(queuedPath);
+				try
+				{
+					// Take the song off the queue before trying it, so a song that fails isn't picked again.
+					await DatabaseHelper.Instance.ClearFromQueue(queuedPath);
+					loaded = await TryLoadSong(
+						queuedPath,
+						play,
+						fadeType,
+						pauseGeneration: capturedPauseGeneration,
+						origin: isManualPick ? PlayOrigin.DirectPick : PlayOrigin.AutoAdvance,
+						isManualChange: isManualLeave);
+				}
+				finally
+				{
+					DatabaseHelper.Instance.ClearPendingExternalPlaybackPath(queuedPath);
+				}
 				if (!loaded)
 				{
-					DatabaseHelper.Instance.SetActiveExternalPlaybackPath(CurrentSong);
 					await DatabaseHelper.Instance.ClearExternalSongsAsync(includePlaySession: false);
 				}
 				if (!SongQueue) GlobalNotification.Success("Queue started.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
