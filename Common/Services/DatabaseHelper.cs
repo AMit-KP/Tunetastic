@@ -3348,7 +3348,7 @@ public partial class DatabaseHelper
 						 WHERE A.Name IN ({placeholders}) COLLATE NOCASE
 						 ORDER BY S.{orderBy} {(ascending ? "ASC" : "DESC")}";
 
-			var args = names.Select(n => (object)n.ToLowerInvariant()).ToArray();
+			var args = names.Cast<object>().ToArray();
 			return await _database.QueryAsync<Song>(sql, args);
 		}
 		else
@@ -3362,7 +3362,7 @@ public partial class DatabaseHelper
 						 HAVING COUNT(DISTINCT A.Id) = ?
 						 ORDER BY S.{orderBy} {(ascending ? "ASC" : "DESC")}";
 
-			var argsList = names.Select(n => (object)n.ToLowerInvariant()).ToList();
+			var argsList = names.Cast<object>().ToList();
 			argsList.Add(names.Count);
 			return await _database.QueryAsync<Song>(sql, argsList.ToArray());
 		}
