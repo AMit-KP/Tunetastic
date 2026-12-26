@@ -1147,14 +1147,16 @@ public partial class DatabaseHelper
 		public int Position { get; set; }
 	}
 
-	public async Task UpdateSongsDatabase(
+	public async Task<int> UpdateSongsDatabase(
 		List<Song> songs,
 		CoverArtHelper.ThumbnailBackupSession? thumbnailSession = null,
 		IReadOnlyDictionary<string, long>? expectedTagVersions = null,
-		IDictionary<string, FileScanMeta>? scanMetas = null)
+		IDictionary<string, FileScanMeta>? scanMetas = null,
+		bool ignoreDuplicates = false)
 	{
 		var lockPaths = await _database.QueryAsync<PendingTagWriteRow>("SELECT Path FROM PendingTagWrites");
 		var coversToEnsure = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		int survivingCount = 0;
 
 		var trackedVersions = expectedTagVersions != null
 			? new Dictionary<string, long>(expectedTagVersions, StringComparer.OrdinalIgnoreCase)
@@ -1245,24 +1247,47 @@ public partial class DatabaseHelper
 
 					conn.Execute("DELETE FROM Songs");
 
+					// Apply pending tag overlays before duplicate detection so deferred edits participate in
+					// identity comparison, and prioritize songs with pending edits deterministically.
+					var orderedSongs = ignoreDuplicates
+						? songs
+							.OrderBy(s => pendingByPath.ContainsKey(s.Path) ? 0 : 1)
+							.ThenBy(s => s.Path, StringComparer.OrdinalIgnoreCase)
+						: (IEnumerable<Song>)songs;
+					var uniqueMetadata = ignoreDuplicates
+						? new HashSet<(string Title, string Artist, string Album)>()
+						: null;
+
 					var restoredPaths = new HashSet<string>(StringComparer.Ordinal);
-					foreach (var song in songs)
+					foreach (var song in orderedSongs)
 					{
+						PendingTagWriteRow? libPending = null;
+						Song? pendingSong = null;
+						bool hasPendingOverlay = pendingSongsByPath.TryGetValue(song.Path, out pendingSong) &&
+							pendingByPath.TryGetValue(song.Path, out libPending);
+						if (hasPendingOverlay)
+							ApplyPendingTagFields(song, pendingSong!, libPending!);
+
+						if (uniqueMetadata != null && !uniqueMetadata.Add((song.Title, song.Artists, song.Album)))
+							continue;
+
 						restoredPaths.Add(song.Path);
 						existingHistory.TryGetValue(song.Path, out var history);
 						song.PlayCount = history?.PlayCount ?? 0;
 						song.DateLastPlayed = history?.DateLastPlayed;
 
-						if (pendingSongsByPath.TryGetValue(song.Path, out var pendingSong) &&
-							pendingByPath.TryGetValue(song.Path, out var libPending))
-						{
-							ApplyPendingTagFields(song, pendingSong, libPending);
-							if (libPending.Cover > 0 && !string.IsNullOrEmpty(pendingSong.Cover))
-								coversToEnsure.Add(pendingSong.Cover);
-						}
+						if (hasPendingOverlay && libPending!.Cover > 0 && !string.IsNullOrEmpty(pendingSong!.Cover))
+							coversToEnsure.Add(pendingSong.Cover);
 
 						UpsertSongCore(conn, song);
 						SyncSongArtistsForSong(conn, song);
+					}
+
+					survivingCount = restoredPaths.Count;
+					if (scanMetas != null)
+					{
+						foreach (var path in scanMetas.Keys.Where(p => !restoredPaths.Contains(p)).ToList())
+							scanMetas.Remove(path);
 					}
 
 					foreach (var pending in pendingByPath.Values)
@@ -1313,6 +1338,7 @@ public partial class DatabaseHelper
 
 		await PruneUnusedArtists();
 		await RebuildFts();
+		return survivingCount;
 	}
 
 	/// <summary>

@@ -244,9 +244,6 @@ public class LibraryScanner
 			var expectedTagVersions = new ConcurrentDictionary<string, long>(StringComparer.OrdinalIgnoreCase);
 			var scanMetaByPath = new ConcurrentDictionary<string, FileScanMeta>(StringComparer.OrdinalIgnoreCase);
 
-			// ConcurrentDictionary used as a concurrent HashSet for duplicate detection
-			var uniqueMetadata = new ConcurrentDictionary<(string Title, string Artist, string Album), byte>();
-
 			int processedFiles = 0;
 			int totalFiles = audioFiles.Count;
 			SetScanState(1, totalFiles > 0 ? $"Scanning tracks (0/{totalFiles})..." : "Finalizing scan...");
@@ -277,7 +274,7 @@ public class LibraryScanner
 						failedFiles.Add(filePath);
 					}
 
-					if (song.Duration > ignoreTrackDuration && (!ignoreDuplicates || uniqueMetadata.TryAdd((song.Title, song.Artists, song.Album), 0)))
+					if (song.Duration > ignoreTrackDuration)
 					{
 						songsContainer.Add(song);
 						expectedTagVersions[filePath] = versionBefore;
@@ -308,16 +305,18 @@ public class LibraryScanner
 				}
 			);
 
+			int songsCount = 0;
 			try
 			{
 				SetScanState(99, "Updating library database...");
-				await AutoBackupService.RunWithBackupLockAsync(async () =>
+				songsCount = await AutoBackupService.RunWithBackupLockAsync(async () =>
 				{
-					await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath);
+					int savedCount = await DatabaseHelper.Instance.UpdateSongsDatabase(
+						songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath, ignoreDuplicates);
 					await DatabaseHelper.Instance.ClearExternalSongsAsync();
 					await DatabaseHelper.Instance.WipeFileScanMeta();
 					await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaByPath.Values.ToList());
-					return true;
+					return savedCount;
 				});
 				thumbnailSession.Commit();
 				CoverImageConverter.ClearCache();
@@ -337,7 +336,6 @@ public class LibraryScanner
 			var scannedLibraries = libraries
 				.Where(lib => availableLibraries.Contains(lib) && uniqueFolders.Any(root => IsSameOrNestedPath(lib, root)))
 				.ToList();
-			var songsCount = songsContainer.Count;
 			var foldersCount = foldersWithMusic.Count;
 			extensions = null!;
 			uniqueFolders = null!;
