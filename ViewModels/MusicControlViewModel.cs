@@ -47,6 +47,8 @@ public partial class MusicControlViewModel : ObservableRecipient
 	private int _activeLoadGeneration = -1;
 	private int _lastOriginRecordedLoadGeneration = -1;
 	private long _sessionResetEpoch = 0;
+	private readonly Lock _failedListenLock = new();
+	private readonly Dictionary<string, double> _pendingFailedListenSeconds = new(StringComparer.OrdinalIgnoreCase);
 	private DispatcherTimer? _midpointTimer;
 	private double _startupPosition = 0;
 	private ThumbnailToolBarButton Play_Pause_Button = null!;
@@ -476,8 +478,9 @@ public partial class MusicControlViewModel : ObservableRecipient
 		_midpointTimer?.Tick -= MidpointTimer_Tick;
 		_playbackTracker.Reset();
 
+		_ = RetryFailedListenSecondsAsync();
 		if (delta > 0 && !string.IsNullOrWhiteSpace(outgoingPath))
-			_ = DatabaseHelper.Instance.AddListenSecondsAsync(outgoingPath, delta);
+			_ = PersistListenSecondsWithRetryAsync(outgoingPath, delta, _sessionResetEpoch);
 
 		try
 		{
@@ -504,8 +507,9 @@ public partial class MusicControlViewModel : ObservableRecipient
 		_midpointTimer?.Tick -= MidpointTimer_Tick;
 		_playbackTracker.Reset();
 
+		_ = RetryFailedListenSecondsAsync();
 		if (delta > 0 && !string.IsNullOrWhiteSpace(outgoingPath))
-			_ = DatabaseHelper.Instance.AddListenSecondsAsync(outgoingPath, delta);
+			_ = PersistListenSecondsWithRetryAsync(outgoingPath, delta, _sessionResetEpoch);
 
 		try
 		{
@@ -681,13 +685,13 @@ public partial class MusicControlViewModel : ObservableRecipient
 								totalPlayed.TotalSeconds,
 								_playbackSessionId);
 							if (delta > 0)
-								_ = DatabaseHelper.Instance.AddListenSecondsAsync(_activeTrackedSongPath, delta);
+								_ = PersistListenSecondsWithRetryAsync(_activeTrackedSongPath, delta, _sessionResetEpoch);
 						}
 						else if (isSameTrack)
 						{
 							double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
 							if (delta > 0)
-								_ = DatabaseHelper.Instance.AddListenSecondsAsync(_activeTrackedSongPath, delta);
+								_ = PersistListenSecondsWithRetryAsync(_activeTrackedSongPath, delta, _sessionResetEpoch);
 						}
 					}
 
@@ -753,6 +757,60 @@ public partial class MusicControlViewModel : ObservableRecipient
 		_midpointTimer.Start();
 	}
 
+	private void ClearFailedListenSeconds(string? songPath)
+	{
+		lock (_failedListenLock)
+		{
+			if (songPath is null)
+				_pendingFailedListenSeconds.Clear();
+			else
+				_pendingFailedListenSeconds.Remove(songPath);
+		}
+	}
+
+	private async Task PersistListenSecondsWithRetryAsync(string songPath, double delta, long resetEpoch)
+	{
+		if (delta <= 0 || double.IsNaN(delta) || double.IsInfinity(delta) || string.IsNullOrWhiteSpace(songPath))
+			return;
+
+		if (resetEpoch != DatabaseHelper.Instance.PlaybackResetEpoch)
+			return;
+
+		try
+		{
+			await DatabaseHelper.Instance.AddListenSecondsAsync(songPath, delta);
+		}
+		catch (Exception)
+		{
+			// Retain the failed span for retry on a later transition/exit unless history was reset in the meantime.
+			if (resetEpoch != DatabaseHelper.Instance.PlaybackResetEpoch)
+				return;
+
+			lock (_failedListenLock)
+			{
+				_pendingFailedListenSeconds.TryGetValue(songPath, out double existing);
+				_pendingFailedListenSeconds[songPath] = existing + delta;
+			}
+		}
+	}
+
+	private async Task RetryFailedListenSecondsAsync()
+	{
+		List<(string Path, double Seconds)> toRetry;
+		lock (_failedListenLock)
+		{
+			if (_pendingFailedListenSeconds.Count == 0)
+				return;
+
+			toRetry = _pendingFailedListenSeconds.Select(kv => (kv.Key, kv.Value)).ToList();
+			_pendingFailedListenSeconds.Clear();
+		}
+
+		long epoch = DatabaseHelper.Instance.PlaybackResetEpoch;
+		foreach (var (path, seconds) in toRetry)
+			await PersistListenSecondsWithRetryAsync(path, seconds, epoch);
+	}
+
 	private bool DiscardIfResetEpochChanged()
 	{
 		long currentEpoch = DatabaseHelper.Instance.PlaybackResetEpoch;
@@ -760,6 +818,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 			return false;
 
 		_sessionResetEpoch = currentEpoch;
+		ClearFailedListenSeconds(null);
 		_pendingOutgoingSnapshot = null;
 		_playbackSessionId++;
 		var origin = _playbackTracker.Origin;
@@ -778,6 +837,8 @@ public partial class MusicControlViewModel : ObservableRecipient
 			bool resetAll = songPath is null;
 			if (resetAll)
 				_sessionResetEpoch = DatabaseHelper.Instance.PlaybackResetEpoch;
+
+			ClearFailedListenSeconds(songPath);
 
 			if (resetAll ||
 				(_pendingOutgoingSnapshot is { } pending &&
@@ -856,6 +917,8 @@ public partial class MusicControlViewModel : ObservableRecipient
 		if (DiscardIfResetEpochChanged())
 			return;
 
+		await RetryFailedListenSecondsAsync();
+
 		var songPath = !string.IsNullOrEmpty(_activeTrackedSongPath)
 			? _activeTrackedSongPath
 			: _musicPlayer.CurrentSong;
@@ -865,7 +928,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 
 		double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
 		if (delta > 0)
-			await DatabaseHelper.Instance.AddListenSecondsAsync(songPath, delta);
+			await PersistListenSecondsWithRetryAsync(songPath, delta, _sessionResetEpoch);
 	}
 
 	private async Task RecordOriginCountIfNeededAsync()
@@ -921,8 +984,10 @@ public partial class MusicControlViewModel : ObservableRecipient
 					SessionId: _playbackSessionId);
 				_lastHandledLeaveSessionId = _playbackSessionId;
 				if (delta > 0)
-					_ = DatabaseHelper.Instance.AddListenSecondsAsync(e.OutgoingSongPath, delta);
+					_ = PersistListenSecondsWithRetryAsync(e.OutgoingSongPath, delta, _sessionResetEpoch);
 			}
+
+			_ = RetryFailedListenSecondsAsync();
 
 			if (snapshot is { } s &&
 				e.IsManualChange &&
@@ -954,8 +1019,10 @@ public partial class MusicControlViewModel : ObservableRecipient
 			{
 				double delta = _playbackTracker.ConsumeUnflushedListenSeconds();
 				if (delta > 0)
-					_ = DatabaseHelper.Instance.AddListenSecondsAsync(songPath, delta);
+					_ = PersistListenSecondsWithRetryAsync(songPath, delta, _sessionResetEpoch);
 			}
+
+			_ = RetryFailedListenSecondsAsync();
 
 			_playbackSessionId++;
 			_activeLoadGeneration = loadGeneration;
