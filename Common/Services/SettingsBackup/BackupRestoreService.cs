@@ -652,8 +652,12 @@ public static class BackupRestoreService
 		if (string.IsNullOrWhiteSpace(root))
 			return null;
 
+		if (Path.IsPathRooted(path))
+			return null;
+
 		string normalizedRoot = NormalizeRootForCombine(root);
-		return Path.GetFullPath(Path.Combine(normalizedRoot, path));
+		string combined = Path.GetFullPath(Path.Combine(normalizedRoot, path));
+		return LibraryScanner.IsSameOrNestedPath(combined, normalizedRoot) ? combined : null;
 	}
 
 	private static string NormalizeRootForCombine(string root)
