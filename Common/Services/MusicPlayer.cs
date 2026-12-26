@@ -135,10 +135,10 @@ public class MusicPlayer
 	public PlayOrigin PendingOrigin { get; private set; } = PlayOrigin.AutoAdvance;
 
 	/// <summary>
-	/// Gets the monotonic load-generation token for the most recently initiated track load,
+	/// Gets the monotonic load-generation token for the active open/restart session (unchanged across same-track no-op resumes),
 	/// allowing listeners to deduplicate callbacks that belong to the same load/replay attempt.
 	/// </summary>
-	public int CurrentLoadGeneration => _loadGeneration;
+	public int CurrentLoadGeneration => Volatile.Read(ref _sessionLoadGeneration);
 
 	/// <summary>
 	/// Gets or sets the path of the currently playing song.
@@ -701,8 +701,10 @@ public class MusicPlayer
 
 			var previousSong = CurrentSong;
 			var previousOrigin = PendingOrigin;
+			int previousSessionGeneration = Volatile.Read(ref _sessionLoadGeneration);
 			CurrentSong = capturedSong;
 			PendingOrigin = origin;
+			Volatile.Write(ref _sessionLoadGeneration, Interlocked.Increment(ref _sessionLoadGenerationCounter));
 
 			bool opened = await _activeBackend.OpenAsync(capturedSong);
 			// A newer load started while this one was opening. It owns playback now, so this one
@@ -712,6 +714,7 @@ public class MusicPlayer
 			{
 				CurrentSong = previousSong;
 				PendingOrigin = previousOrigin;
+				Volatile.Write(ref _sessionLoadGeneration, previousSessionGeneration);
 				return false;
 			}
 
@@ -1109,6 +1112,8 @@ public class MusicPlayer
 	private readonly Lock _skipLock = new();
 	private CancellationTokenSource? _skipCts;
 	private volatile int _loadGeneration;
+	private int _sessionLoadGeneration;
+	private int _sessionLoadGenerationCounter;
 	private int _sleepTimerPauseGeneration;
 
 	/// <summary>
