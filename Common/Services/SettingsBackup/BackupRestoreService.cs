@@ -397,7 +397,7 @@ public static class BackupRestoreService
 
 			var dbMissing = await db.RestorePlayHistoryAsync(resolvedHistory, conflictMode).ConfigureAwait(false);
 			var missingSet = dbMissing.ToHashSet(StringComparer.OrdinalIgnoreCase);
-			var matchedHistory = resolvedHistory.Where(h => !missingSet.Contains(h.ResolvedPath));
+			var matchedHistory = resolvedHistory.Where(h => !missingSet.Contains(h.ResolvedPath)).ToList();
 			detailedStatsStartDateUpdateFailed = !TryRestoreDetailedStatsStartDate(payload, matchedHistory, conflictMode);
 			missingPlayHistory.AddRange(dbMissing);
 			playHistoryMatched = Math.Max(0, resolvedHistory.Count - dbMissing.Count);
@@ -470,11 +470,15 @@ public static class BackupRestoreService
 
 	private static bool TryRestoreDetailedStatsStartDate(
 		BackupPayload payload,
-		IEnumerable<ResolvedSongHistoryRestoreItem> matchedHistory,
+		IReadOnlyCollection<ResolvedSongHistoryRestoreItem> matchedHistory,
 		RestoreConflictMode conflictMode)
 	{
 		try
 		{
+			// In Merge mode, leave the target device's start date untouched if no history rows were actually merged.
+			if (conflictMode == RestoreConflictMode.Merge && matchedHistory.Count == 0)
+				return true;
+
 			string? candidate = NormalizeDetailedStatsStartDate(payload.DetailedStatsStartDate);
 			if (candidate is null)
 			{
