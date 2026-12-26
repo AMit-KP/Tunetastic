@@ -222,7 +222,8 @@ public class LibraryScanner
 
 		if (libraries?.Count > 0)
 		{
-			var uniqueFolders = ComputeEffectiveRoots(libraries);
+			var availableLibraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var uniqueFolders = ComputeEffectiveRoots(libraries, availableLibraries);
 
 			var options = new EnumerationOptions { RecurseSubdirectories = true };
 
@@ -334,7 +335,7 @@ public class LibraryScanner
 
 			var librariesCount = libraries.Count;
 			var scannedLibraries = libraries
-				.Where(lib => uniqueFolders.Any(root => IsSameOrNestedPath(lib, root)))
+				.Where(lib => availableLibraries.Contains(lib) && uniqueFolders.Any(root => IsSameOrNestedPath(lib, root)))
 				.ToList();
 			var songsCount = songsContainer.Count;
 			var foldersCount = foldersWithMusic.Count;
@@ -510,8 +511,9 @@ public class LibraryScanner
 	/// folders that no longer exist are reported through <see cref="GlobalNotification"/> and left out.
 	/// </remarks>
 	/// <param name="libraries">The library root paths as persisted in the database.</param>
+	/// <param name="availableLibraries">Optional set populated with every library path that existed during discovery (including available nested libraries).</param>
 	/// <returns>The distinct effective roots to enumerate, ordered by path length ascending.</returns>
-	internal static List<string> ComputeEffectiveRoots(List<string> libraries)
+	internal static List<string> ComputeEffectiveRoots(List<string> libraries, HashSet<string>? availableLibraries = null)
 	{
 		libraries = libraries.OrderBy(f => f.Length).ToList();
 
@@ -535,6 +537,7 @@ public class LibraryScanner
 			}
 			else
 			{
+				availableLibraries?.Add(folder);
 				if (!uniqueFolders.Any(parent => IsSameOrNestedPath(folder, parent)))
 					uniqueFolders.Add(folder);
 			}
