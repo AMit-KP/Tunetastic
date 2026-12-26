@@ -208,12 +208,16 @@ public partial class App : Application
 
 		_ = Task.Run(async () =>
 		{
+			const int maxConsecutiveFailures = 5;
+			int consecutiveFailures = 0;
+
 			while (true)
 			{
 				try
 				{
 					using var server = new NamedPipeServerStream("Tunetastic.InstancePing", PipeDirection.In);
 					await server.WaitForConnectionAsync().ConfigureAwait(false);
+					consecutiveFailures = 0;
 
 					using var reader = new StreamReader(server);
 					var message = await reader.ReadLineAsync().ConfigureAwait(false);
@@ -271,7 +275,12 @@ public partial class App : Application
 				}
 				catch
 				{
-					//Ignore
+					consecutiveFailures++;
+					if (consecutiveFailures >= maxConsecutiveFailures)
+						break;
+
+					int delayMs = Math.Min(250 * (1 << (consecutiveFailures - 1)), 4000);
+					await Task.Delay(delayMs).ConfigureAwait(false);
 				}
 			}
 		});
