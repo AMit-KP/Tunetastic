@@ -38,6 +38,11 @@ public static partial class LrcParser
 	[GeneratedRegex(@"^\[\d{1,2}:\d{2}([.:]\d{1,3})?\]", RegexOptions.Multiline)]
 	private static partial Regex SyncedLinePattern();
 
+	private const int MaxTimestampsPerLine = 20;
+	private const int MaxLineLength = 500;
+	private const int MaxLines = 2000;
+	private const int MaxTotalChars = 200_000;
+
 	/// <summary>
 	/// Parses LRC-formatted lyrics text into a sorted list of <see cref="LrcLine"/>.
 	/// </summary>
@@ -52,10 +57,14 @@ public static partial class LrcParser
 
 		// First pass: extract offset from metadata
 		var offsetMs = GetOffset(lrcContent);
+		int totalChars = 0;
 
 		// Second pass: parse lyric lines
 		foreach (var rawLine in lrcContent.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
 		{
+			if (lines.Count >= MaxLines || totalChars >= MaxTotalChars)
+				break;
+
 			var line = rawLine.Trim();
 			if (string.IsNullOrEmpty(line))
 				continue;
@@ -77,9 +86,15 @@ public static partial class LrcParser
 			// Then populate the button content with a WrapPanel of individual TextBlock
 			// runs, each with its own timer-driven opacity/scale animation.
 			text = KaraokeTagRegex().Replace(text, "").Trim();
+			if (text.Length > MaxLineLength)
+				text = text[..MaxLineLength];
 
+			int expandedForLine = 0;
 			foreach (Match match in matches)
 			{
+				if (expandedForLine >= MaxTimestampsPerLine || lines.Count >= MaxLines || totalChars + text.Length > MaxTotalChars)
+					break;
+
 				int minutes = int.Parse(match.Groups[1].Value);
 				int seconds = int.Parse(match.Groups[2].Value);
 				int frac = int.Parse(match.Groups[3].Value);
@@ -88,6 +103,8 @@ public static partial class LrcParser
 
 				var time = TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(seconds) + TimeSpan.FromMilliseconds(milliseconds);
 				lines.Add(new LrcLine(time, text));
+				totalChars += text.Length;
+				expandedForLine++;
 			}
 		}
 
