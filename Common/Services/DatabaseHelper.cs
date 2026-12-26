@@ -468,7 +468,6 @@ public partial class DatabaseHelper
 									   LastScannedUtc INTEGER NOT NULL,
 									   FOREIGN KEY (Path) REFERENCES Songs(Path) ON DELETE CASCADE);");
 
-		bool songActivityCreated = false;
 		await _database.RunInTransactionAsync(conn =>
 		{
 			bool songActivityExists = conn.ExecuteScalar<int>(
@@ -493,12 +492,10 @@ public partial class DatabaseHelper
 							   SELECT Path, ?, PlayCount
 							   FROM Songs
 							   WHERE PlayCount > 0", LegacyMonthBucket);
-				songActivityCreated = true;
 			}
 		});
 
-		if (songActivityCreated)
-			TryInitializeDetailedStatsStartDate();
+		await TryInitializeDetailedStatsStartDateAsync();
 
 		await PopulateMusicFormatTable();
 
@@ -509,16 +506,30 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Records the initial local <c>yyyy-MM-dd</c> date when detailed <c>SongActivity</c> tracking began,
-	/// if not already configured. Safe no-op in unpackaged CLI/test contexts.
+	/// Records the initial local <c>yyyy-MM-dd</c> date when detailed <c>SongActivity</c> tracking began
+	/// if not already configured (using the earliest non-legacy <c>SongActivity</c> month when rows exist).
+	/// Safe no-op in unpackaged CLI/test contexts and never overwrites an existing or restored date.
 	/// </summary>
-	private static void TryInitializeDetailedStatsStartDate()
+	private async Task TryInitializeDetailedStatsStartDateAsync()
 	{
 		try
 		{
 			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-			if (!localSettings.Values.ContainsKey(nameof(LocalSave.DetailedStatsStartDate)))
-				localSettings.Values[nameof(LocalSave.DetailedStatsStartDate)] = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+			if (localSettings.Values.TryGetValue(nameof(LocalSave.DetailedStatsStartDate), out var existing)
+				&& !string.IsNullOrWhiteSpace(existing?.ToString()))
+			{
+				return;
+			}
+
+			string? earliestMonth = await _database.ExecuteScalarAsync<string?>(
+				"SELECT MIN(YearMonth) FROM SongActivity WHERE YearMonth != ?",
+				LegacyMonthBucket);
+
+			string startDate = !string.IsNullOrWhiteSpace(earliestMonth) && earliestMonth.Length == 7 && earliestMonth[4] == '-'
+				? earliestMonth + "-01"
+				: DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+			localSettings.Values[nameof(LocalSave.DetailedStatsStartDate)] = startDate;
 		}
 		catch (Exception)
 		{
