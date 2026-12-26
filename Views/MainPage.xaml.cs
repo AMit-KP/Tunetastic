@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.Storage.Pickers;
 using TagLib;
+using Tunetastic.Common.Services.SettingsBackup;
 using Tunetastic.Views.Common;
 using Tunetastic.Views.LibraryViews;
 using Tunetastic.Views.PlaylistViews;
@@ -745,6 +746,24 @@ public sealed partial class MainPage : Page
 				? $"Folder \"{unscannedLibraries[0].Name}\" added. Run a Full Scan to include its tracks."
 				: $"Folders ({string.Join(", ", unscannedLibraries.Select(l => l.Name))}) added. Run a Full Scan to include their tracks.";
 			ShowNewLibraryScanNotification(msg);
+		}
+
+		var exitBackupFailure = AutoBackupService.ConsumePendingExitFailure();
+		if (!string.IsNullOrEmpty(exitBackupFailure))
+		{
+			GlobalNotification.Error(
+				$"{exitBackupFailure}\nCheck your backup folder/PIN settings or run a manual backup.",
+				subTitle: "Auto-Backup",
+				duration: TimeSpan.FromSeconds(30),
+				key: "auto-backup",
+				actions:
+				[
+					new NotificationAction("Open Settings", () =>
+					{
+						MainWindow._instance?.RestoreFromTrayOrTaskbar();
+						App.Current.NavService.NavigateTo(typeof(SettingsPage));
+					})
+				]);
 		}
 
 		_externalActivationsReady = true;
