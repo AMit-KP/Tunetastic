@@ -1868,22 +1868,22 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Adds active listening time in seconds to the current month's <c>SongActivity</c> bucket.
+	/// Adds active listening time in seconds to the specified (or current) month's <c>SongActivity</c> bucket.
 	/// Ignores non-positive or non-finite values and safely no-ops for external non-library tracks.
 	/// </summary>
-	public async Task AddListenSecondsAsync(string songPath, double seconds)
+	public async Task AddListenSecondsAsync(string songPath, double seconds, string? yearMonth = null)
 	{
 		if (seconds <= 0 || double.IsNaN(seconds) || double.IsInfinity(seconds))
 			return;
 
-		string yearMonth = GetCurrentYearMonth();
+		string targetMonth = string.IsNullOrWhiteSpace(yearMonth) ? GetCurrentYearMonth() : yearMonth;
 		await _database.RunInTransactionAsync(conn =>
 		{
 			var canonicalPath = ResolveCanonicalSongPathInTransaction(conn, songPath);
 			if (canonicalPath is null)
 				return;
 
-			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, yearMonth, listenSecondsDelta: seconds);
+			UpsertSongActivityDeltaInTransaction(conn, canonicalPath, targetMonth, listenSecondsDelta: seconds);
 		});
 	}
 

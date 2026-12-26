@@ -47,8 +47,22 @@ public partial class MusicControlViewModel : ObservableRecipient
 	private int _activeLoadGeneration = -1;
 	private int _lastOriginRecordedLoadGeneration = -1;
 	private long _sessionResetEpoch = 0;
+	private sealed class FailedListenKeyComparer : IEqualityComparer<(string Path, string YearMonth)>
+	{
+		public static readonly FailedListenKeyComparer Instance = new();
+
+		public bool Equals((string Path, string YearMonth) x, (string Path, string YearMonth) y)
+			=> string.Equals(x.Path, y.Path, StringComparison.OrdinalIgnoreCase)
+				&& string.Equals(x.YearMonth, y.YearMonth, StringComparison.Ordinal);
+
+		public int GetHashCode((string Path, string YearMonth) obj)
+			=> HashCode.Combine(
+				StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Path),
+				StringComparer.Ordinal.GetHashCode(obj.YearMonth));
+	}
+
 	private readonly Lock _failedListenLock = new();
-	private readonly Dictionary<string, double> _pendingFailedListenSeconds = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<(string Path, string YearMonth), double> _pendingFailedListenSeconds = new(FailedListenKeyComparer.Instance);
 	private DispatcherTimer? _midpointTimer;
 	private double _startupPosition = 0;
 	private ThumbnailToolBarButton Play_Pause_Button = null!;
@@ -762,13 +776,20 @@ public partial class MusicControlViewModel : ObservableRecipient
 		lock (_failedListenLock)
 		{
 			if (songPath is null)
+			{
 				_pendingFailedListenSeconds.Clear();
-			else
-				_pendingFailedListenSeconds.Remove(songPath);
+				return;
+			}
+
+			var keysToRemove = _pendingFailedListenSeconds.Keys
+				.Where(k => string.Equals(k.Path, songPath, StringComparison.OrdinalIgnoreCase))
+				.ToList();
+			foreach (var key in keysToRemove)
+				_pendingFailedListenSeconds.Remove(key);
 		}
 	}
 
-	private async Task PersistListenSecondsWithRetryAsync(string songPath, double delta, long resetEpoch)
+	private async Task PersistListenSecondsWithRetryAsync(string songPath, double delta, long resetEpoch, string? yearMonth = null)
 	{
 		if (delta <= 0 || double.IsNaN(delta) || double.IsInfinity(delta) || string.IsNullOrWhiteSpace(songPath))
 			return;
@@ -776,39 +797,44 @@ public partial class MusicControlViewModel : ObservableRecipient
 		if (resetEpoch != DatabaseHelper.Instance.PlaybackResetEpoch)
 			return;
 
+		string targetMonth = string.IsNullOrWhiteSpace(yearMonth)
+			? DatabaseHelper.GetCurrentYearMonth()
+			: yearMonth;
+
 		try
 		{
-			await DatabaseHelper.Instance.AddListenSecondsAsync(songPath, delta);
+			await DatabaseHelper.Instance.AddListenSecondsAsync(songPath, delta, targetMonth);
 		}
 		catch (Exception)
 		{
-			// Retain the failed span for retry on a later transition/exit unless history was reset in the meantime.
+			// Retain the failed span with its original month for retry unless history was reset in the meantime.
 			if (resetEpoch != DatabaseHelper.Instance.PlaybackResetEpoch)
 				return;
 
+			var key = (songPath, targetMonth);
 			lock (_failedListenLock)
 			{
-				_pendingFailedListenSeconds.TryGetValue(songPath, out double existing);
-				_pendingFailedListenSeconds[songPath] = existing + delta;
+				_pendingFailedListenSeconds.TryGetValue(key, out double existing);
+				_pendingFailedListenSeconds[key] = existing + delta;
 			}
 		}
 	}
 
 	private async Task RetryFailedListenSecondsAsync()
 	{
-		List<(string Path, double Seconds)> toRetry;
+		List<(string Path, string YearMonth, double Seconds)> toRetry;
 		lock (_failedListenLock)
 		{
 			if (_pendingFailedListenSeconds.Count == 0)
 				return;
 
-			toRetry = _pendingFailedListenSeconds.Select(kv => (kv.Key, kv.Value)).ToList();
+			toRetry = _pendingFailedListenSeconds.Select(kv => (kv.Key.Path, kv.Key.YearMonth, kv.Value)).ToList();
 			_pendingFailedListenSeconds.Clear();
 		}
 
 		long epoch = DatabaseHelper.Instance.PlaybackResetEpoch;
-		foreach (var (path, seconds) in toRetry)
-			await PersistListenSecondsWithRetryAsync(path, seconds, epoch);
+		foreach (var (path, yearMonth, seconds) in toRetry)
+			await PersistListenSecondsWithRetryAsync(path, seconds, epoch, yearMonth);
 	}
 
 	private bool DiscardIfResetEpochChanged()
