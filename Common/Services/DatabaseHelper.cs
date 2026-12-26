@@ -1152,7 +1152,8 @@ public partial class DatabaseHelper
 		CoverArtHelper.ThumbnailBackupSession? thumbnailSession = null,
 		IReadOnlyDictionary<string, long>? expectedTagVersions = null,
 		IDictionary<string, FileScanMeta>? scanMetas = null,
-		bool ignoreDuplicates = false)
+		bool ignoreDuplicates = false,
+		double ignoreTrackDuration = 0)
 	{
 		var lockPaths = await _database.QueryAsync<PendingTagWriteRow>("SELECT Path FROM PendingTagWrites");
 		var coversToEnsure = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1261,6 +1262,9 @@ public partial class DatabaseHelper
 					var restoredPaths = new HashSet<string>(StringComparer.Ordinal);
 					foreach (var song in orderedSongs)
 					{
+						if (song.Duration <= ignoreTrackDuration)
+							continue;
+
 						PendingTagWriteRow? libPending = null;
 						Song? pendingSong = null;
 						bool hasPendingOverlay = pendingSongsByPath.TryGetValue(song.Path, out pendingSong) &&

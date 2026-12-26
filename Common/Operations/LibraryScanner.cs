@@ -312,7 +312,7 @@ public class LibraryScanner
 				songsCount = await AutoBackupService.RunWithBackupLockAsync(async () =>
 				{
 					int savedCount = await DatabaseHelper.Instance.UpdateSongsDatabase(
-						songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath, ignoreDuplicates);
+						songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath, ignoreDuplicates, ignoreTrackDuration);
 					await DatabaseHelper.Instance.ClearExternalSongsAsync();
 					await DatabaseHelper.Instance.WipeFileScanMeta();
 					await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaByPath.Values.ToList());
