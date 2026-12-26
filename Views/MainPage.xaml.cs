@@ -2683,7 +2683,7 @@ ShowEditSongInfo:
 				}
 				await EnsureExternalSongsSavedAsync(files, forPlaySession: true);
 				Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = "ExternalSelection";
-				MusicPlayer.Instance.LoadPlaylist(files, files[0], play: true);
+				MusicPlayer.Instance.LoadPlaylist(files, files[0], play: true, origin: files.Count == 1 ? PlayOrigin.DirectPick : PlayOrigin.AutoAdvance);
 				break;
 			}
 			case "QUEUE":

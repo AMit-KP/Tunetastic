@@ -398,7 +398,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 	{
 		var track = e.ClickedItem as Song;
 		List<string> songPaths = PlayListSongs.Select(s => s.Path).ToList();
-		MusicPlayer.Instance.LoadPlaylist(songPaths, track?.Path);
+		MusicPlayer.Instance.LoadPlaylist(songPaths, track?.Path, origin: PlayOrigin.DirectPick);
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = "CustomPlaylist__" + PlaylistHeader.Text;
 	}
 
@@ -550,7 +550,7 @@ public sealed partial class PlayListTemplate : SongListPageBase
 	{
 		var songData = (sender as MenuFlyoutItem)?.DataContext as Song;
 		List<string> songPaths = PlayListSongs.Select(s => s.Path).ToList();
-		MusicPlayer.Instance.LoadPlaylist(songPaths, songData?.Path);
+		MusicPlayer.Instance.LoadPlaylist(songPaths, songData?.Path, origin: PlayOrigin.DirectPick);
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = "CustomPlaylist__" + PlaylistHeader.Text;
 	}
 

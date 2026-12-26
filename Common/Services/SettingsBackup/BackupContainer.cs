@@ -54,7 +54,7 @@ public sealed class BackupFileHeader
 public static class BackupContainer
 {
 	internal static readonly byte[] MagicBytes = "TTBK"u8.ToArray();
-	internal const ushort CurrentFormatVersion = 1;
+	internal const ushort CurrentFormatVersion = 2;
 	internal const byte FlagCompressedZstd = 1 << 0;
 	internal const byte FlagEncryptedAesGcm = 1 << 1;
 	internal const byte PayloadCodecMessagePack = 1;
@@ -94,10 +94,15 @@ public static class BackupContainer
 		BackupSections sections,
 		string appVersion,
 		string? pinOrPassword = null,
-		CancellationToken cancellationToken = default)
+		CancellationToken cancellationToken = default,
+		ushort? formatVersion = null)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 		ArgumentNullException.ThrowIfNull(payload);
+
+		ushort effectiveFormatVersion = formatVersion ?? CurrentFormatVersion;
+		if (effectiveFormatVersion == 0 || effectiveFormatVersion > CurrentFormatVersion)
+			throw new ArgumentOutOfRangeException(nameof(formatVersion), $"Format version must be between 1 and {CurrentFormatVersion}.");
 
 		cancellationToken.ThrowIfCancellationRequested();
 		byte[] msgpackBytes = MessagePackSerializer.Serialize(payload);
@@ -128,7 +133,7 @@ public static class BackupContainer
 		using (var writer = new BinaryWriter(headerStream, Encoding.UTF8, leaveOpen: true))
 		{
 			writer.Write(MagicBytes);
-			writer.Write(CurrentFormatVersion);
+			writer.Write(effectiveFormatVersion);
 			writer.Write(flags);
 			writer.Write(PayloadCodecMessagePack);
 			writer.Write(createdUtcTicks);
@@ -287,7 +292,13 @@ public static class BackupContainer
 		{
 			cancellationToken.ThrowIfCancellationRequested();
 			var payload = MessagePackSerializer.Deserialize<BackupPayload>(msgpackBytes);
+			if (payload.PayloadSchemaVersion == 0 || payload.PayloadSchemaVersion > CurrentFormatVersion)
+				throw new BackupFormatException($"Unsupported backup payload schema version: {payload.PayloadSchemaVersion}. Please update Tunetastic.");
 			return (header, payload);
+		}
+		catch (BackupFormatException)
+		{
+			throw;
 		}
 		catch (Exception ex) when (ex is not OperationCanceledException)
 		{

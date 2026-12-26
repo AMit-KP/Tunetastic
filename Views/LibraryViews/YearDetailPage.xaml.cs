@@ -353,7 +353,7 @@ public sealed partial class YearDetailPage : SongListPageBase
 	{
 		var track = e.ClickedItem as Song;
 		List<string> songPaths = YearGroupSongs.Select(s => s.Path).ToList();
-		MusicPlayer.Instance.LoadPlaylist(songPaths, track?.Path);
+		MusicPlayer.Instance.LoadPlaylist(songPaths, track?.Path, origin: PlayOrigin.DirectPick);
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = $"YearGroup>{ActualYearGroup.Text}";
 	}
 
@@ -587,7 +587,7 @@ public sealed partial class YearDetailPage : SongListPageBase
 	{
 		var songData = (sender as MenuFlyoutItem)?.DataContext as Song;
 		List<string> songPaths = YearGroupSongs.Select(s => s.Path).ToList();
-		MusicPlayer.Instance.LoadPlaylist(songPaths, songData?.Path);
+		MusicPlayer.Instance.LoadPlaylist(songPaths, songData?.Path, origin: PlayOrigin.DirectPick);
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = $"YearGroup>{ActualYearGroup.Text}";
 	}
 

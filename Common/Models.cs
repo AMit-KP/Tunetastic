@@ -395,3 +395,19 @@ public class PragmaTableInfo
 	public string? Name { get; set; }
 	public string? Type { get; set; }
 }
+
+/// <summary>
+/// Represents monthly playback activity statistics for a song stored in the <c>SongActivity</c> table,
+/// including the one-time <c>"0000-00"</c> legacy bucket for pre-tracking play counts.
+/// </summary>
+[Table("SongActivity")]
+public class SongActivity
+{
+	public string SongPath { get; set; } = string.Empty;
+	public string YearMonth { get; set; } = string.Empty;
+	public int PlayCount { get; set; }
+	public int SkipCount { get; set; }
+	public int DirectPickCount { get; set; }
+	public int ReplayCount { get; set; }
+	public double ListenSeconds { get; set; }
+}

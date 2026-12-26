@@ -266,7 +266,7 @@ public sealed partial class MostPlayed : SongListPageBase
 	{
 		var track = e.ClickedItem as Song;
 		List<string> songPaths = MostPlayedSongs.Select(s => s.Path).ToList();
-		MusicPlayer.Instance.LoadPlaylist(songPaths, track?.Path);
+		MusicPlayer.Instance.LoadPlaylist(songPaths, track?.Path, origin: PlayOrigin.DirectPick);
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = "MostPlayed";
 	}
 
@@ -437,7 +437,7 @@ public sealed partial class MostPlayed : SongListPageBase
 	{
 		var songData = (sender as MenuFlyoutItem)?.DataContext as Song;
 		List<string> songPaths = MostPlayedSongs.Select(s => s.Path).ToList();
-		MusicPlayer.Instance.LoadPlaylist(songPaths, songData?.Path);
+		MusicPlayer.Instance.LoadPlaylist(songPaths, songData?.Path, origin: PlayOrigin.DirectPick);
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = "MostPlayed";
 	}
 
