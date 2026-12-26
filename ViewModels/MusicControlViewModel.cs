@@ -765,11 +765,9 @@ public partial class MusicControlViewModel : ObservableRecipient
 		var origin = _playbackTracker.Origin;
 		_playbackTracker.Reset(origin);
 		_playbackTracker.MarkOriginCountRecorded();
+		RestartMidpointTimer();
 		if (_musicPlayer.IsPlaying)
-		{
 			_playbackTracker.StartPlayback();
-			RestartMidpointTimer();
-		}
 		return true;
 	}
 
@@ -799,12 +797,10 @@ public partial class MusicControlViewModel : ObservableRecipient
 			var origin = _playbackTracker.Origin;
 			_playbackTracker.Reset(origin);
 			_playbackTracker.MarkOriginCountRecorded();
+			RestartMidpointTimer();
 
 			if (_musicPlayer.IsPlaying)
-			{
 				_playbackTracker.StartPlayback();
-				RestartMidpointTimer();
-			}
 		}
 
 		if (_dispatcherQueue.HasThreadAccess) Handle();
