@@ -972,7 +972,7 @@ public class MusicPlayer
 	/// </summary>
 	/// <param name="Loaded">Whether the song was loaded.</param>
 	/// <param name="Path">The song that was tried, or null if the failure happened before a song was picked.</param>
-	private readonly record struct AdvanceResult(bool Loaded, string? Path);
+	private readonly record struct AdvanceResult(bool Loaded, string? Path, bool FromQueue = false);
 
 	/// <summary>
 	/// Moves to the next song (queue first, then playlist) and tries to load it once.
@@ -1023,7 +1023,7 @@ public class MusicPlayer
 				}
 				if (!SongQueue) GlobalNotification.Success("Queue started.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
 				SongQueue = true;
-				return new AdvanceResult(loaded, queuedPath);
+				return new AdvanceResult(loaded, queuedPath, FromQueue: true);
 			}
 			else
 			{
@@ -1259,7 +1259,7 @@ public class MusicPlayer
 				if (result.Value.Loaded) break;
 
 				failedPath = result.Value.Path;
-				if (!string.IsNullOrEmpty(failedPath) && !seen.Add(failedPath))
+				if (!result.Value.FromQueue && !string.IsNullOrEmpty(failedPath) && !seen.Add(failedPath))
 				{
 					// Wrapped back to a track that already failed; stop instead of retrying the same missing file.
 					Pause();
