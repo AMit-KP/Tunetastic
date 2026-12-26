@@ -150,7 +150,7 @@ public static class BackupSettingsCatalog
 
 			foreach (var kvp in payload.AppSettings)
 			{
-				if (IsExcludedKey(kvp.Key))
+				if (IsExcludedKey(kvp.Key) || IsPageSettingKey(kvp.Key))
 					continue;
 
 				if (conflictMode == RestoreConflictMode.Merge && values.ContainsKey(kvp.Key))
@@ -181,7 +181,7 @@ public static class BackupSettingsCatalog
 
 			foreach (var kvp in payload.PageSettings)
 			{
-				if (IsExcludedKey(kvp.Key))
+				if (IsExcludedKey(kvp.Key) || !IsPageSettingKey(kvp.Key))
 					continue;
 
 				if (conflictMode == RestoreConflictMode.Merge && values.ContainsKey(kvp.Key))
