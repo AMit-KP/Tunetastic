@@ -613,28 +613,43 @@ public class MusicPlayer
 			var playerType = await DatabaseHelper.Instance.GetPlayerTypeByPath(songPath);
 			var requiredBackend = playerType == "Windows" ? BackendType.Windows : BackendType.Flyleaf;
 
+			bool isConfirmedCurrent = !string.IsNullOrEmpty(_lastConfirmedSong) &&
+				string.Equals(songPath, _lastConfirmedSong, StringComparison.OrdinalIgnoreCase);
+			bool isActiveTarget = string.Equals(songPath, CurrentSong, StringComparison.OrdinalIgnoreCase);
 			bool isSameTrackRestart = false;
-			if (!string.IsNullOrEmpty(_lastConfirmedSong) &&
-				string.Equals(songPath, _lastConfirmedSong, StringComparison.OrdinalIgnoreCase))
+			if (isConfirmedCurrent)
 			{
 				if (dontReloadCurrent)
 				{
-					if (!IsPlaying && play && capturedPauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration)) Play(playBackPosition: position);
-					TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
-					return true;
-				}
-				bool restartOnSelection = bool.Parse(localSettings.Values[nameof(LocalSave.RestartTrackOnSelectionStatus)]?.ToString() ?? "false");
-				if (forceReload || restartOnSelection)
-				{
-					isSameTrackRestart = true;
-					if (origin == PlayOrigin.DirectPick && restartOnSelection)
-						origin = PlayOrigin.Replay;
+					if (isActiveTarget)
+					{
+						if (!IsPlaying && play && capturedPauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration)) Play(playBackPosition: position);
+						TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
+						return true;
+					}
+					// Another song is pending in the backend; reopen the confirmed song instead of reusing its source.
+					origin = PlayOrigin.AutoAdvance;
 				}
 				else
 				{
-					if (!IsPlaying && play && capturedPauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration)) Play();
-					TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
-					return true;
+					bool restartOnSelection = bool.Parse(localSettings.Values[nameof(LocalSave.RestartTrackOnSelectionStatus)]?.ToString() ?? "false");
+					if (forceReload || restartOnSelection)
+					{
+						isSameTrackRestart = true;
+						if (origin == PlayOrigin.DirectPick && restartOnSelection)
+							origin = PlayOrigin.Replay;
+					}
+					else if (isActiveTarget)
+					{
+						if (!IsPlaying && play && capturedPauseGeneration == Volatile.Read(ref _sleepTimerPauseGeneration)) Play();
+						TrackTransitionCanceled?.Invoke(this, EventArgs.Empty);
+						return true;
+					}
+					else
+					{
+						// Another song is pending in the backend; reopen the confirmed song instead of calling Play() on the pending track.
+						origin = PlayOrigin.AutoAdvance;
+					}
 				}
 			}
 
