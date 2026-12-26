@@ -1,4 +1,5 @@
 ﻿using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.Processing;
 using TagLib;
@@ -12,6 +13,33 @@ namespace Tunetastic.Common.Helpers;
 /// </summary>
 public static class CoverArtHelper
 {
+	private const int MaxArtworkDimension = 8192;
+	private const long MaxArtworkPixels = 32_000_000;
+	private static readonly DecoderOptions BoundedDecoderOptions = new() { MaxFrames = 1 };
+
+	private static void ValidateImageInfo(ImageInfo info)
+	{
+		if (info.Width <= 0 || info.Height <= 0)
+			throw new InvalidImageContentException("Artwork has invalid dimensions.");
+
+		if (info.Width > MaxArtworkDimension || info.Height > MaxArtworkDimension || (long)info.Width * info.Height > MaxArtworkPixels)
+			throw new InvalidImageContentException($"Artwork dimensions ({info.Width}x{info.Height}) exceed safety limits.");
+	}
+
+	private static Image LoadBoundedImage(byte[] data)
+	{
+		var info = Image.Identify(BoundedDecoderOptions, data);
+		ValidateImageInfo(info);
+		return Image.Load(BoundedDecoderOptions, data);
+	}
+
+	private static Image LoadBoundedImage(string filePath)
+	{
+		var info = Image.Identify(BoundedDecoderOptions, filePath);
+		ValidateImageInfo(info);
+		return Image.Load(BoundedDecoderOptions, filePath);
+	}
+
 	private static readonly Lock _defaultCoverLock = new();
 
 	/// <summary>
@@ -152,7 +180,7 @@ public static class CoverArtHelper
 					var dir = Path.GetDirectoryName(allSongsLivePath);
 					if (dir != null) Directory.CreateDirectory(dir);
 
-					using var image = Image.Load(stagedPath);
+					using var image = LoadBoundedImage(stagedPath);
 					image.Mutate(x => x.Resize(new ResizeOptions
 					{
 						Size = new Size(300, 300),
@@ -188,7 +216,7 @@ public static class CoverArtHelper
 
 		try
 		{
-			using var image = Image.Load(pictures[0].Data.Data);
+			using var image = LoadBoundedImage(pictures[0].Data.Data);
 			image.Mutate(x => x.Resize(new ResizeOptions
 			{
 				Size = new Size(width, height),
@@ -223,7 +251,7 @@ public static class CoverArtHelper
 
 		try
 		{
-			using var image = Image.Load(pictures[0].Data.Data);
+			using var image = LoadBoundedImage(pictures[0].Data.Data);
 			image.Save(thumbnailFilePath, new PngEncoder());
 			return thumbnailFilePath;
 		}
