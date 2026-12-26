@@ -2986,7 +2986,7 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task<List<YearModel>> GetSongsGroupedByYear(bool ascending = true)
 	{
-		var result = await _database.QueryAsync<YearModel>(@$"SELECT CASE WHEN TRIM(Year) = 'Unknown Year' THEN 'Unknown' ELSE Year END AS Year, COUNT(*) AS Count, SUM(Duration) AS TotalDuration
+		var result = await _database.QueryAsync<YearModel>(@$"SELECT CASE WHEN TRIM(Year) = 'Unknown Year' THEN 'Unknown' ELSE Year END AS Year, Year AS YearKey, COUNT(*) AS Count, SUM(Duration) AS TotalDuration
 															  FROM Songs
 															  WHERE Year IS NOT NULL AND TRIM(Year) != ''
 															  GROUP BY Year
@@ -3009,7 +3009,7 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task<List<GenreModel>> GetSongsGroupedByGenre(bool ascending = true)
 	{
-		var result = await _database.QueryAsync<GenreModel>(@$"SELECT CASE WHEN TRIM(Genre) = 'Unknown Genre' THEN 'Unknown' ELSE Genre END AS Genre, COUNT(*) AS Count, SUM(Duration) AS TotalDuration
+		var result = await _database.QueryAsync<GenreModel>(@$"SELECT CASE WHEN TRIM(Genre) = 'Unknown Genre' THEN 'Unknown' ELSE Genre END AS Genre, Genre AS GenreKey, COUNT(*) AS Count, SUM(Duration) AS TotalDuration
 															   FROM Songs
 															   WHERE Genre IS NOT NULL AND TRIM(Genre) != ''
 															   GROUP BY Genre
@@ -3028,7 +3028,7 @@ public partial class DatabaseHelper
 	/// <see cref="AlbumModel"/> objects.</returns>
 	public async Task<List<AlbumModel>> GetSongsGroupedByAlbum(bool ascending = true)
 	{
-		var result = await _database.QueryAsync<AlbumModel>(@$"SELECT CASE WHEN TRIM(Album) = 'Unknown Album' THEN 'Unknown' ELSE Album END AS Album, COUNT(*) AS Count, SUM(Duration) AS TotalDuration,
+		var result = await _database.QueryAsync<AlbumModel>(@$"SELECT CASE WHEN TRIM(Album) = 'Unknown Album' THEN 'Unknown' ELSE Album END AS Album, Album AS AlbumKey, COUNT(*) AS Count, SUM(Duration) AS TotalDuration,
 															   COALESCE(NULLIF(MAX(CASE WHEN Cover NOT LIKE '%{Constants.DefaultCoverFileName}' THEN Cover END), ''), MAX(Cover), '') AS Cover
 															   FROM Songs
 															   WHERE Album IS NOT NULL AND TRIM(Album) != ''
@@ -3287,7 +3287,7 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task<List<ArtistModel>> GetSongsGroupedByArtist(bool ascending = true)
 	{
-		var result = await _database.QueryAsync<ArtistModel>($@"SELECT CASE WHEN TRIM(A.Name) = 'Unknown Artist' THEN 'Unknown' ELSE A.Name END AS Artist, COUNT(*) AS Count, SUM(S.Duration) AS TotalDuration
+		var result = await _database.QueryAsync<ArtistModel>($@"SELECT A.Id AS ArtistId, CASE WHEN TRIM(A.Name) = 'Unknown Artist' THEN 'Unknown' ELSE A.Name END AS Artist, A.Name AS ArtistKey, COUNT(*) AS Count, SUM(S.Duration) AS TotalDuration
 																FROM Artists A
 																JOIN SongArtists SA ON SA.ArtistId = A.Id
 																JOIN Songs S ON S.Path = SA.SongPath
@@ -4403,6 +4403,7 @@ public partial class DatabaseHelper
 					var hydrateSql = $@"WITH ranks(Name, Ord) AS (VALUES {values})
 										SELECT
 										CASE WHEN TRIM(S.Album) = 'Unknown Album' THEN 'Unknown' ELSE S.Album END AS Album,
+										S.Album AS AlbumKey,
 										COUNT(*) AS Count,
 										SUM(S.Duration) AS TotalDuration,
 										COALESCE(NULLIF(MAX(CASE WHEN S.Cover NOT LIKE '%{Constants.DefaultCoverFileName}' THEN S.Cover END), ''), MAX(S.Cover), '') AS Cover

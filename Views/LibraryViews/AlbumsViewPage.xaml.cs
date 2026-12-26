@@ -322,7 +322,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 		{
 			var songList = await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Album,
-				albumModel.Album == "Unknown" ? "Unknown Album" : albumModel.Album,
+				albumModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songList.Select(s => s.Path).ToList());
@@ -337,7 +337,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 		var albumModels = AlbumTileView.SelectedItems;
 		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
 			SongProperty.Album,
-			albumModels.OfType<AlbumModel>().Select(y => y.Album == "Unknown" ? "Unknown Album" : y.Album),
+			albumModels.OfType<AlbumModel>().Select(y => y.EffectiveKey),
 			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
 			ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 
@@ -367,7 +367,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 			? []
 			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Album,
-				albumModel.Album == "Unknown" ? "Unknown Album" : albumModel.Album,
+				albumModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -396,7 +396,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 			? []
 			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Album,
-				albumModel.Album == "Unknown" ? "Unknown Album" : albumModel.Album,
+				albumModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -428,7 +428,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 			? []
 			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Album,
-				albumModel.Album == "Unknown" ? "Unknown Album" : albumModel.Album,
+				albumModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -540,7 +540,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 		var albumModels = AlbumTileView.SelectedItems;
 		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
 			SongProperty.Album,
-			albumModels.OfType<AlbumModel>().Select(y => y.Album == "Unknown" ? "Unknown Album" : y.Album),
+			albumModels.OfType<AlbumModel>().Select(y => y.EffectiveKey),
 			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
 			ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -567,7 +567,7 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 		var albumModels = AlbumTileView.SelectedItems;
 		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
 			SongProperty.Album,
-			albumModels.OfType<AlbumModel>().Select(y => y.Album == "Unknown" ? "Unknown Album" : y.Album),
+			albumModels.OfType<AlbumModel>().Select(y => y.EffectiveKey),
 			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
 			ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();

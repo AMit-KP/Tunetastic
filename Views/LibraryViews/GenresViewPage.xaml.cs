@@ -344,7 +344,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 		{
 			var songList = await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Genre,
-				genreModel.Genre == "Unknown" ? "Unknown Genre" : genreModel.Genre,
+				genreModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songList.Select(s => s.Path).ToList());
@@ -358,7 +358,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 		var genreModels = GenreTileView.SelectedItems;
 		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
 			SongProperty.Genre,
-			genreModels.OfType<GenreModel>().Select(y => y.Genre == "Unknown" ? "Unknown Genre" : y.Genre),
+			genreModels.OfType<GenreModel>().Select(y => y.EffectiveKey),
 			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
 			ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 
@@ -388,7 +388,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 			? []
 			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Genre,
-				genreModel.Genre == "Unknown" ? "Unknown Genre" : genreModel.Genre,
+				genreModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -415,7 +415,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 			? []
 			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Genre,
-				genreModel.Genre == "Unknown" ? "Unknown Genre" : genreModel.Genre,
+				genreModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -447,7 +447,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 			? []
 			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Genre,
-				genreModel.Genre == "Unknown" ? "Unknown Genre" : genreModel.Genre,
+				genreModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -559,7 +559,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 		var genreModels = GenreTileView.SelectedItems;
 		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
 			SongProperty.Genre,
-			genreModels.OfType<GenreModel>().Select(y => y.Genre == "Unknown" ? "Unknown Genre" : y.Genre),
+			genreModels.OfType<GenreModel>().Select(y => y.EffectiveKey),
 			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
 			ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -586,7 +586,7 @@ public sealed partial class GenresViewPage : TileListPageBase
 		var genreModels = GenreTileView.SelectedItems;
 		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
 			SongProperty.Genre,
-			genreModels.OfType<GenreModel>().Select(y => y.Genre == "Unknown" ? "Unknown Genre" : y.Genre),
+			genreModels.OfType<GenreModel>().Select(y => y.EffectiveKey),
 			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
 			ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();

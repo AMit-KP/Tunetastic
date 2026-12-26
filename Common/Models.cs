@@ -204,8 +204,10 @@ public class Artist
 public class YearModel
 {
 	public string Year { get; set; } = string.Empty;
+	public string YearKey { get; set; } = string.Empty;
 	public int Count { get; set; }
 	public double TotalDuration { get; set; }
+	public string EffectiveKey => !string.IsNullOrEmpty(YearKey) ? YearKey : (Year == "Unknown" ? "Unknown Year" : Year);
 }
 
 /// <summary>
@@ -217,9 +219,11 @@ public class YearModel
 public class AlbumModel
 {
 	public string Album { get; set; } = string.Empty;
+	public string AlbumKey { get; set; } = string.Empty;
 	public int Count { get; set; }
 	public double TotalDuration { get; set; }
 	public string Cover { get; set; } = string.Empty;
+	public string EffectiveKey => !string.IsNullOrEmpty(AlbumKey) ? AlbumKey : (Album == "Unknown" ? "Unknown Album" : Album);
 }
 
 /// <summary>
@@ -230,8 +234,10 @@ public class AlbumModel
 public class GenreModel
 {
 	public string Genre { get; set; } = string.Empty;
+	public string GenreKey { get; set; } = string.Empty;
 	public int Count { get; set; }
 	public double TotalDuration { get; set; }
+	public string EffectiveKey => !string.IsNullOrEmpty(GenreKey) ? GenreKey : (Genre == "Unknown" ? "Unknown Genre" : Genre);
 }
 
 /// <summary>
@@ -241,9 +247,12 @@ public class GenreModel
 /// </summary>
 public class ArtistModel
 {
+	public int ArtistId { get; set; }
 	public string Artist { get; set; } = string.Empty;
+	public string ArtistKey { get; set; } = string.Empty;
 	public int Count { get; set; }
 	public double TotalDuration { get; set; }
+	public string EffectiveKey => !string.IsNullOrEmpty(ArtistKey) ? ArtistKey : (Artist == "Unknown" ? "Unknown Artist" : Artist);
 }
 
 /// <summary>

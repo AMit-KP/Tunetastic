@@ -331,7 +331,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 		{
 			var songList = await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Year,
-				yearModel.Year == "Unknown" ? "Unknown Year" : yearModel.Year,
+				yearModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.YearDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 
@@ -346,7 +346,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 		var yearModels = YearTileView.SelectedItems;
 		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
 			SongProperty.Year,
-			yearModels.OfType<YearModel>().Select(y => y.Year == "Unknown" ? "Unknown Year" : y.Year),
+			yearModels.OfType<YearModel>().Select(y => y.EffectiveKey),
 			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.YearDetailViewSortBy)]?.ToString() ?? "Title"),
 			ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 
@@ -376,7 +376,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 			? []
 			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Year,
-				yearModel.Year == "Unknown" ? "Unknown Year" : yearModel.Year,
+				yearModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.YearDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -405,7 +405,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 			? []
 			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Year,
-				yearModel.Year == "Unknown" ? "Unknown Year" : yearModel.Year,
+				yearModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.YearDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -437,7 +437,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 			? []
 			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
 				SongProperty.Year,
-				yearModel.Year == "Unknown" ? "Unknown Year" : yearModel.Year,
+				yearModel.EffectiveKey,
 				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.YearDetailViewSortBy)]?.ToString() ?? "Title"),
 				ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -545,7 +545,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 		var yearModels = YearTileView.SelectedItems;
 		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
 			SongProperty.Year,
-			yearModels.OfType<YearModel>().Select(y => y.Year == "Unknown" ? "Unknown Year" : y.Year),
+			yearModels.OfType<YearModel>().Select(y => y.EffectiveKey),
 			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.YearDetailViewSortBy)]?.ToString() ?? "Title"),
 			ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -572,7 +572,7 @@ public sealed partial class YearsViewPage : TileListPageBase
 		var yearModels = YearTileView.SelectedItems;
 		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
 			SongProperty.Year,
-			yearModels.OfType<YearModel>().Select(y => y.Year == "Unknown" ? "Unknown Year" : y.Year),
+			yearModels.OfType<YearModel>().Select(y => y.EffectiveKey),
 			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.YearDetailViewSortBy)]?.ToString() ?? "Title"),
 			ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
