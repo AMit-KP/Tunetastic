@@ -543,12 +543,19 @@ public sealed class InlineSuggestBox : Control
 		foreach (var rule in SplitRules.Where(r => r.Active && r.Type == "Splitter"))
 		{
 			string pattern = rule.IsRegex ? rule.Pattern : Regex.Escape(rule.Pattern);
-			var matches = Regex.Matches(fullText, pattern, RegexOptions.IgnoreCase);
-			foreach (System.Text.RegularExpressions.Match m in matches)
+			try
 			{
-				int end = m.Index + m.Length;
-				if (end > lastSplitEnd)
-					lastSplitEnd = end;
+				var matches = Regex.Matches(fullText, pattern, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+				foreach (System.Text.RegularExpressions.Match m in matches)
+				{
+					int end = m.Index + m.Length;
+					if (end > lastSplitEnd)
+						lastSplitEnd = end;
+				}
+			}
+			catch (Exception ex) when (ex is RegexMatchTimeoutException or ArgumentException)
+			{
+				// Skip invalid or slow rules so artist editing stays responsive.
 			}
 		}
 
