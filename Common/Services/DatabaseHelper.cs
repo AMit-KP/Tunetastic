@@ -3111,17 +3111,81 @@ public partial class DatabaseHelper
 	/// <returns>
 	/// A task that represents the asynchronous operation of reloading the artist split rules and exception patterns.
 	/// </returns>
-	private async Task ReloadArtistSplitRules()
-	{
-		var splitters = await _database.QueryAsync<ArtistSplitRule>("SELECT Pattern, IsRegex FROM ArtistSplitRules WHERE Active = 1 AND Type = 'Splitter'");
+	private const string DefaultArtistSplitPattern = @"\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\bx\b)\s*";
 
+	private static Regex CompileArtistSplitRegex(IEnumerable<ArtistSplitRule> splitters)
+	{
 		var parts = new List<string>();
 		foreach (var r in splitters)
-			parts.Add(r.IsRegex ? r.Pattern : Regex.Escape(r.Pattern));
+		{
+			if (string.IsNullOrWhiteSpace(r.Pattern))
+				continue;
 
-		string pattern = parts.Count > 0 ? @"\s*(?:" + string.Join("|", parts) + @")\s*" : @"\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\bx\b)\s*";
+			if (r.IsRegex)
+			{
+				// Validate each rule on its own so unbalanced groups across rules cannot sneak through.
+				_ = new Regex(r.Pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+				parts.Add(r.Pattern);
+			}
+			else
+			{
+				parts.Add(Regex.Escape(r.Pattern));
+			}
+		}
 
-		_artistSplitRegex = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+		string pattern = parts.Count > 0 ? @"\s*(?:" + string.Join("|", parts) + @")\s*" : DefaultArtistSplitPattern;
+		return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+	}
+
+	private async Task ReloadArtistSplitRules()
+	{
+		var splitters = await _database.QueryAsync<ArtistSplitRule>("SELECT Id, Pattern, IsRegex FROM ArtistSplitRules WHERE Active = 1 AND Type = 'Splitter'");
+
+		try
+		{
+			_artistSplitRegex = CompileArtistSplitRegex(splitters);
+		}
+		catch (ArgumentException)
+		{
+			var validSplitters = new List<ArtistSplitRule>();
+			var invalidIds = new List<int>();
+			foreach (var r in splitters)
+			{
+				if (!r.IsRegex)
+				{
+					validSplitters.Add(r);
+					continue;
+				}
+
+				try
+				{
+					_ = new Regex(r.Pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+					validSplitters.Add(r);
+				}
+				catch (ArgumentException)
+				{
+					invalidIds.Add(r.Id);
+				}
+			}
+
+			if (invalidIds.Count > 0)
+			{
+				await _database.RunInTransactionAsync(conn =>
+				{
+					foreach (int id in invalidIds)
+						conn.Execute("UPDATE ArtistSplitRules SET Active = 0 WHERE Id = ?", id);
+				});
+			}
+
+			try
+			{
+				_artistSplitRegex = CompileArtistSplitRegex(validSplitters);
+			}
+			catch (ArgumentException)
+			{
+				_artistSplitRegex = new Regex(DefaultArtistSplitPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+			}
+		}
 
 		var exceptions = await _database.QueryAsync<ArtistSplitRule>("SELECT Pattern FROM ArtistSplitRules WHERE Active = 1 AND Type = 'Exception'");
 
@@ -4744,6 +4808,50 @@ public partial class DatabaseHelper
 	/// </summary>
 	public async Task RestoreArtistSplitRulesAsync(List<ArtistRuleBackupEntry> rules, RestoreConflictMode mode)
 	{
+		// Validate the resulting active splitter set before committing so an invalid regex never
+		// leaves the database in a broken state on subsequent startups.
+		var existingSplitters = mode == RestoreConflictMode.Replace
+			? await _database.QueryAsync<ArtistSplitRule>("SELECT Type, Pattern, IsRegex, Active, IsBuiltIn FROM ArtistSplitRules WHERE Type = 'Splitter' AND IsBuiltIn = 1")
+			: await _database.QueryAsync<ArtistSplitRule>("SELECT Type, Pattern, IsRegex, Active, IsBuiltIn FROM ArtistSplitRules WHERE Type = 'Splitter'");
+
+		var candidateSplitters = new Dictionary<(string Pattern, bool IsRegex), ArtistSplitRule>();
+		foreach (var existing in existingSplitters)
+			candidateSplitters[(existing.Pattern, existing.IsRegex)] = existing;
+
+		foreach (var rule in rules)
+		{
+			if (string.IsNullOrWhiteSpace(rule.Pattern) || !string.Equals(rule.Type, "Splitter", StringComparison.Ordinal))
+				continue;
+
+			var key = (rule.Pattern, rule.IsRegex);
+			if (candidateSplitters.TryGetValue(key, out var existing))
+			{
+				existing.Active = mode == RestoreConflictMode.Merge
+					? (existing.Active || rule.Active)
+					: rule.Active;
+			}
+			else
+			{
+				candidateSplitters[key] = new ArtistSplitRule
+				{
+					Type = rule.Type,
+					Pattern = rule.Pattern,
+					IsRegex = rule.IsRegex,
+					Active = rule.Active,
+					IsBuiltIn = rule.IsBuiltIn
+				};
+			}
+		}
+
+		try
+		{
+			_ = CompileArtistSplitRegex(candidateSplitters.Values.Where(r => r.Active));
+		}
+		catch (ArgumentException ex)
+		{
+			throw new ArgumentException($"Backup contains an invalid artist split regex rule: {ex.Message}", ex);
+		}
+
 		await _database.RunInTransactionAsync(conn =>
 		{
 			if (mode == RestoreConflictMode.Replace)
