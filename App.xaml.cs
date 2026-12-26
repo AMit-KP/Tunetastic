@@ -231,11 +231,16 @@ public partial class App : Application
 							{
 								Views.MainPage._instance?.AddPlayLists();
 								if (PlaylistPickerPopup.TryDecodeRefreshPlaylistsPayload(payload, out var refresh) &&
-									refresh is { HasExternal: true, AddedCount: > 0 })
+									refresh is { AddedCount: > 0 })
 								{
-									Views.MainPage.ShowExternalPlaylistAddedWarning(
-										$"Added {refresh.AddedCount} external track(s) to \"{refresh.PlaylistName}\" and library views. They live outside your configured libraries and will be removed on the next full scan unless their folder is added.",
-										refresh.ExternalFolders ?? []);
+									Views.MainPage._instance?.RefreshVisiblePageAfterPlaylistImport(refresh.PlaylistName, refresh.HasExternal);
+
+									if (refresh.HasExternal)
+									{
+										Views.MainPage.ShowExternalPlaylistAddedWarning(
+											$"Added {refresh.AddedCount} external track(s) to \"{refresh.PlaylistName}\" and library views. They live outside your configured libraries and will be removed on the next full scan unless their folder is added.",
+											refresh.ExternalFolders ?? []);
+									}
 								}
 							});
 							continue;

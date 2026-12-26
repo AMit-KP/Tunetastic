@@ -1820,6 +1820,24 @@ ShowEditSongInfo:
 		});
 	}
 
+	/// <summary>
+	/// Refreshes the currently visible page after an external playlist picker import.
+	/// Reloads a <see cref="PlayListTemplate"/> only when it matches <paramref name="playlistName"/>,
+	/// and reloads other library views when external tracks were added to the library.
+	/// </summary>
+	public void RefreshVisiblePageAfterPlaylistImport(string playlistName, bool hasExternal)
+	{
+		if (NavFrame.Content is PlayListTemplate playlistPage)
+		{
+			if (string.Equals(playlistPage.PlaylistName, playlistName, StringComparison.Ordinal))
+				RefreshVisibleLibraryPage();
+		}
+		else if (hasExternal && NavFrame.Content is TunetasticPageBase)
+		{
+			RefreshVisibleLibraryPage();
+		}
+	}
+
 	private async void ClearButton_Click(object sender, RoutedEventArgs e)
 	{
 		await DatabaseHelper.Instance.ResetPlayCount(SongPath.Text);
