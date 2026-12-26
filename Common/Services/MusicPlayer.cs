@@ -458,26 +458,32 @@ public class MusicPlayer
 				break;
 
 			case var album when album?.StartsWith("AlbumGroup>") == true:
-				list = (await DatabaseHelper.Instance.LoadSongsFromDB(
+				var albumValue = album.Substring("AlbumGroup>".Length);
+				list = (await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+					SongProperty.Album,
+					albumValue == "Unknown" ? "Unknown Album" : albumValue,
 					orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
-					ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-					whereCondition: $"{SongProperty.Album.ToString()} = '{(album?.Substring("AlbumGroup>".Length) == "Unknown" ? "Unknown Album" : album?.Substring("AlbumGroup>".Length))?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'"
+					ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending"
 				)).Select(s => s.Path).ToList();
 				break;
 
 			case var genre when genre?.StartsWith("GenreGroup>") == true:
-				list = (await DatabaseHelper.Instance.LoadSongsFromDB(
+				var genreValue = genre.Substring("GenreGroup>".Length);
+				list = (await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+					SongProperty.Genre,
+					genreValue == "Unknown" ? "Unknown Genre" : genreValue,
 					orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
-					ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-					whereCondition: $"{SongProperty.Genre.ToString()} = '{(genre?.Substring("GenreGroup>".Length) == "Unknown" ? "Unknown Genre" : genre?.Substring("GenreGroup>".Length))?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'"
+					ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending"
 				)).Select(s => s.Path).ToList();
 				break;
 
 			case var year when year?.StartsWith("YearGroup>") == true:
-				list = (await DatabaseHelper.Instance.LoadSongsFromDB(
+				var yearValue = year.Substring("YearGroup>".Length);
+				list = (await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+					SongProperty.Year,
+					yearValue == "Unknown" ? "Unknown Year" : yearValue,
 					orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.YearDetailViewSortBy)]?.ToString() ?? "Title"),
-					ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-					whereCondition: $"{SongProperty.Year.ToString()} = '{(year?.Substring("YearGroup>".Length) == "Unknown" ? "Unknown Year" : year?.Substring("YearGroup>".Length))}'"
+					ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending"
 				)).Select(s => s.Path).ToList();
 				break;
 

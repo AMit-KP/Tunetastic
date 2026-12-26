@@ -342,9 +342,11 @@ public sealed partial class GenresViewPage : TileListPageBase
 
 		if (playlist != null && genreModel != null)
 		{
-			var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
-																		 ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																		 whereCondition: $"{SongProperty.Genre.ToString()} = '{(genreModel.Genre == "Unknown" ? "Unknown Genre" : genreModel.Genre).Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
+			var songList = await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+				SongProperty.Genre,
+				genreModel.Genre == "Unknown" ? "Unknown Genre" : genreModel.Genre,
+				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
+				ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songList.Select(s => s.Path).ToList());
 			GlobalNotification.Success($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Genre {genreModel.Genre} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
@@ -354,9 +356,11 @@ public sealed partial class GenresViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var genreModels = GenreTileView.SelectedItems;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Genre.ToString()} IN ({string.Join(",", genreModels.Select(y => $"'{((y as GenreModel)?.Genre == "Unknown" ? "Unknown Genre" : (y as GenreModel)?.Genre)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'"))})");
+		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
+			SongProperty.Genre,
+			genreModels.OfType<GenreModel>().Select(y => y.Genre == "Unknown" ? "Unknown Genre" : y.Genre),
+			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
+			ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 
 		if (playlist != null)
 		{
@@ -380,9 +384,13 @@ public sealed partial class GenresViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var genreModel = (sender as MenuFlyoutItem)?.DataContext as GenreModel;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Genre.ToString()} = '{(genreModel?.Genre == "Unknown" ? "Unknown Genre" : genreModel?.Genre)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
+		var songList = genreModel == null
+			? []
+			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+				SongProperty.Genre,
+				genreModel.Genre == "Unknown" ? "Unknown Genre" : genreModel.Genre,
+				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
+				ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
 		MusicPlayer.Instance.LoadPlaylist(songPaths, songPaths[0]);
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CurrentPlayinglist)] = $"GenreGroup>{genreModel?.Genre}";
@@ -403,9 +411,13 @@ public sealed partial class GenresViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var genreModel = (sender as MenuFlyoutItem)?.DataContext as GenreModel;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Genre.ToString()} = '{(genreModel?.Genre == "Unknown" ? "Unknown Genre" : genreModel?.Genre)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
+		var songList = genreModel == null
+			? []
+			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+				SongProperty.Genre,
+				genreModel.Genre == "Unknown" ? "Unknown Genre" : genreModel.Genre,
+				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
+				ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
@@ -431,9 +443,13 @@ public sealed partial class GenresViewPage : TileListPageBase
 		DeleteDialog.Visibility = Visibility.Visible;
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var genreModel = (sender as MenuFlyoutItem)?.DataContext as GenreModel;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Genre.ToString()} = '{(genreModel?.Genre == "Unknown" ? "Unknown Genre" : genreModel?.Genre)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
+		var songList = genreModel == null
+			? []
+			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+				SongProperty.Genre,
+				genreModel.Genre == "Unknown" ? "Unknown Genre" : genreModel.Genre,
+				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
+				ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
 
 		if (songPaths?.Count > 0)
@@ -541,9 +557,11 @@ public sealed partial class GenresViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var genreModels = GenreTileView.SelectedItems;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Genre.ToString()} IN ({string.Join(",", genreModels.Select(y => $"'{((y as GenreModel)?.Genre == "Unknown" ? "Unknown Genre" : (y as GenreModel)?.Genre)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'"))})");
+		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
+			SongProperty.Genre,
+			genreModels.OfType<GenreModel>().Select(y => y.Genre == "Unknown" ? "Unknown Genre" : y.Genre),
+			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
+			ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
@@ -566,9 +584,11 @@ public sealed partial class GenresViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var genreModels = GenreTileView.SelectedItems;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Genre.ToString()} IN ({string.Join(",", genreModels.Select(y => $"'{((y as GenreModel)?.Genre == "Unknown" ? "Unknown Genre" : (y as GenreModel)?.Genre)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'"))})");
+		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
+			SongProperty.Genre,
+			genreModels.OfType<GenreModel>().Select(y => y.Genre == "Unknown" ? "Unknown Genre" : y.Genre),
+			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
+			ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
 
 		DeleteDialog.Visibility = Visibility.Visible;

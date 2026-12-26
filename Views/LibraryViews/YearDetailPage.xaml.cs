@@ -292,7 +292,7 @@ public sealed partial class YearDetailPage : SongListPageBase
 		IOrderedEnumerable<string>? availableLetters = null;
 		bool hasSpecialCharacters = false;
 
-		var newList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(sortBy), ascending: AscOrder, whereCondition: $"{SongProperty.Year.ToString()} = '{ActualYearGroup.Text}'");
+		var newList = await DatabaseHelper.Instance.LoadSongsByColumnAsync(SongProperty.Year, ActualYearGroup.Text, orderBy: Enum.Parse<SongProperty>(sortBy), ascending: AscOrder);
 		YearGroupSongs.Clear();
 		YearGroupSongs.AddRange(newList);
 		newList = null;

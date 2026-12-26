@@ -1387,16 +1387,37 @@ public partial class DatabaseHelper
 	/// returns every song.</param>
 	/// <returns>A task that represents the asynchronous operation. The task result contains a list of songs ordered by the specified property, order and limit.
 	/// If an exception occurs, an empty list is returned.</returns>
-	public async Task<List<Song>> LoadSongsFromDB(SongProperty orderBy = SongProperty.Title, bool ascending = true, int limit = 0, string? whereCondition = null)
+	public async Task<List<Song>> LoadSongsFromDB(SongProperty orderBy = SongProperty.Title, bool ascending = true, int limit = 0, string? whereCondition = null, object[]? whereArgs = null)
 	{
 		try
 		{
-			return await _database.QueryAsync<Song>($"SELECT * FROM Songs {(whereCondition == null ? "" : $" WHERE {whereCondition}")} ORDER BY {orderBy.ToString()} {(ascending ? "ASC" : "DESC")}{(limit > 0 ? $" LIMIT {limit}" : "")}");
+			return await _database.QueryAsync<Song>(
+				$"SELECT * FROM Songs {(whereCondition == null ? "" : $" WHERE {whereCondition}")} ORDER BY {orderBy.ToString()} {(ascending ? "ASC" : "DESC")}{(limit > 0 ? $" LIMIT {limit}" : "")}",
+				whereArgs ?? []);
 		}
 		catch (Exception)
 		{
 			return [];
 		}
+	}
+
+	/// <summary>
+	/// Loads songs whose <paramref name="column"/> exactly matches <paramref name="value"/> using a parameterized SQL query.
+	/// </summary>
+	public Task<List<Song>> LoadSongsByColumnAsync(SongProperty column, string value, SongProperty orderBy = SongProperty.Title, bool ascending = true)
+		=> LoadSongsFromDB(orderBy, ascending, whereCondition: $"{column} = ?", whereArgs: [value]);
+
+	/// <summary>
+	/// Loads songs whose <paramref name="column"/> exactly matches any value in <paramref name="values"/> using a parameterized SQL query.
+	/// </summary>
+	public Task<List<Song>> LoadSongsByColumnValuesAsync(SongProperty column, IEnumerable<string> values, SongProperty orderBy = SongProperty.Title, bool ascending = true)
+	{
+		var valueArray = values.Cast<object>().ToArray();
+		if (valueArray.Length == 0)
+			return Task.FromResult<List<Song>>([]);
+
+		string placeholders = string.Join(",", Enumerable.Repeat("?", valueArray.Length));
+		return LoadSongsFromDB(orderBy, ascending, whereCondition: $"{column} IN ({placeholders})", whereArgs: valueArray);
 	}
 
 	/// <summary>
