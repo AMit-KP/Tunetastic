@@ -871,7 +871,8 @@ public partial class MusicControlViewModel : ObservableRecipient
 	private async Task RecordOriginCountIfNeededAsync()
 	{
 		int loadGeneration = _musicPlayer.CurrentLoadGeneration;
-		if (_playbackTracker.HasRecordedOriginCount
+		if (_activeLoadGeneration != loadGeneration
+			|| _playbackTracker.HasRecordedOriginCount
 			|| _lastOriginRecordedLoadGeneration == loadGeneration
 			|| !_musicPlayer.IsPlaying)
 			return;
