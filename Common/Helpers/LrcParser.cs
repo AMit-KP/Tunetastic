@@ -193,6 +193,75 @@ public static partial class LrcParser
 	}
 
 	/// <summary>
+	/// Tries to load an external <c>.lrc</c> file from the same directory as the audio file.
+	/// Returns the file content only if it exists and contains valid synced lyrics.
+	/// </summary>
+	public static string? TryLoadExternalLrc(string? songPath)
+	{
+		if (string.IsNullOrEmpty(songPath))
+			return null;
+
+		try
+		{
+			var lrcPath = Path.ChangeExtension(songPath, ".lrc");
+			if (!string.IsNullOrEmpty(lrcPath) && File.Exists(lrcPath))
+			{
+				var content = File.ReadAllText(lrcPath);
+				if (IsSyncedLyrics(content))
+					return content;
+			}
+		}
+		catch
+		{
+			// File read error — silently ignore
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Computes the embedded lyrics bits (<see cref="LyricsFlags.Synced"/>, <see cref="LyricsFlags.Unsynced"/>,
+	/// or <see cref="LyricsFlags.None"/>) for the given embedded lyrics text.
+	/// </summary>
+	public static LyricsFlags ComputeEmbeddedLyricsFlags(string? lyrics)
+	{
+		if (string.IsNullOrWhiteSpace(lyrics))
+			return LyricsFlags.None;
+
+		return IsSyncedLyrics(lyrics) ? LyricsFlags.Synced : LyricsFlags.Unsynced;
+	}
+
+	/// <summary>
+	/// Computes the combined <see cref="LyricsFlags"/> bitmask from embedded lyrics text and any
+	/// valid synced sidecar <c>.lrc</c> file next to <paramref name="songPath"/>.
+	/// </summary>
+	public static LyricsFlags ComputeLyricsFlags(string? lyrics, string? songPath)
+	{
+		var flags = ComputeEmbeddedLyricsFlags(lyrics);
+		if (TryLoadExternalLrc(songPath) != null)
+			flags |= LyricsFlags.ExternalLrc;
+
+		return flags;
+	}
+
+	/// <summary>
+	/// Resolves the single winning <see cref="PrimaryLyricsKind"/> matching playback precedence:
+	/// <see cref="PrimaryLyricsKind.Synced"/> → <see cref="PrimaryLyricsKind.ExternalLrc"/> →
+	/// <see cref="PrimaryLyricsKind.Unsynced"/> → <see cref="PrimaryLyricsKind.None"/>.
+	/// </summary>
+	public static PrimaryLyricsKind ResolvePrimaryLyricsKind(LyricsFlags flags)
+	{
+		if (flags.HasFlag(LyricsFlags.Synced))
+			return PrimaryLyricsKind.Synced;
+		if (flags.HasFlag(LyricsFlags.ExternalLrc))
+			return PrimaryLyricsKind.ExternalLrc;
+		if (flags.HasFlag(LyricsFlags.Unsynced))
+			return PrimaryLyricsKind.Unsynced;
+
+		return PrimaryLyricsKind.None;
+	}
+
+	/// <summary>
 	/// Shifts every timestamp in the given LRC content by the specified offset,
 	/// returning the modified LRC content as a string. Metadata lines (e.g. [ar:], [ti:])
 	/// are left untouched. Timestamps are clamped to a minimum of 00:00.00 so they never go negative.

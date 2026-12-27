@@ -317,7 +317,8 @@ public enum LocalSave
 	AutoBackupMaxCount,
 	AutoBackupLastExitFailure,
 	NotificationMonitor,
-	DetailedStatsStartDate
+	DetailedStatsStartDate,
+	ShowLyricsIndicators
 }
 
 public enum SystemTrayIconStyle
@@ -364,5 +365,29 @@ public enum PlayOrigin
 	AutoAdvance,
 	DirectPick,
 	Replay
+}
+
+/// <summary>
+/// Bitmask indicating which lyrics sources are available for a track.
+/// </summary>
+[Flags]
+public enum LyricsFlags
+{
+	None = 0,
+	Unsynced = 1,
+	Synced = 2,
+	ExternalLrc = 4
+}
+
+/// <summary>
+/// Winning lyrics source displayed for a track, matching playback precedence
+/// (<see cref="Synced"/> → <see cref="ExternalLrc"/> → <see cref="Unsynced"/> → <see cref="None"/>).
+/// </summary>
+public enum PrimaryLyricsKind
+{
+	None = 0,
+	Unsynced = 1,
+	ExternalLrc = 2,
+	Synced = 3
 }
 

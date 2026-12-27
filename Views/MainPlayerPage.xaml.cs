@@ -193,7 +193,7 @@ public sealed partial class MainPlayerPage : Page
 
 						if (!LrcParser.IsSyncedLyrics(lyricsText))
 						{
-							var externalContent = TryLoadExternalLrc(songPath);
+							var externalContent = LrcParser.TryLoadExternalLrc(songPath);
 							if (externalContent != null)
 							{
 								_externalLrcPath = Path.ChangeExtension(songPath, ".lrc");
@@ -666,31 +666,6 @@ public sealed partial class MainPlayerPage : Page
 	private void ShowLyricsButton_Click(object sender, RoutedEventArgs e) => TiltCoverArtAndShowLyrics();
 
 	private void CloseLyricsButton_Click(object sender, RoutedEventArgs e) => HideLyricsAndResetCoverArt();
-
-	/// <summary>
-	/// Tries to load an external .lrc file from the same directory as the audio file.
-	/// Returns the content only if it contains valid synced lyrics.
-	/// </summary>
-	private static string? TryLoadExternalLrc(string songPath)
-	{
-		if (string.IsNullOrEmpty(songPath)) return null;
-
-		var lrcPath = Path.ChangeExtension(songPath, ".lrc");
-		if (File.Exists(lrcPath))
-		{
-			try
-			{
-				var content = File.ReadAllText(lrcPath);
-				if (LrcParser.IsSyncedLyrics(content))
-					return content;
-			}
-			catch
-			{
-				// File read error — silently ignore
-			}
-		}
-		return null;
-	}
 
 	public void DisplayLyrics()
 	{
