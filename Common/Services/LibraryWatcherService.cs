@@ -384,14 +384,14 @@ public static class LibraryWatcherService
 	/// matched to anything.
 	/// </summary>
 	/// <returns><see langword="true"/> when at least one entry was removed from the database.</returns>
-	private static async Task<bool> ApplyExpiredDeletes()
+	private static async Task<bool> ApplyExpiredDeletes(bool forceAll = false)
 	{
 		var now = DateTime.UtcNow;
 		bool applied = false;
 
 		foreach (var entry in _deferredDeletes.ToList())
 		{
-			if (now - entry.Value < DeleteGraceWindow)
+			if (!forceAll && now - entry.Value < DeleteGraceWindow)
 				continue;
 
 			_deferredDeletes.TryRemove(entry.Key, out _);
@@ -476,6 +476,8 @@ public static class LibraryWatcherService
 
 			if (readyPaths.Count == 0)
 			{
+				if (forceAll)
+					deletionsApplied |= await ApplyExpiredDeletes(forceAll: true);
 				if (deletionsApplied)
 					await RefreshAfterBatch();
 				return;
@@ -595,6 +597,9 @@ public static class LibraryWatcherService
 					GlobalNotification.Error($"Couldn't refresh the library entry for:\n{path}\n{ex.Message}");
 				}
 			}
+
+			if (forceAll)
+				await ApplyExpiredDeletes(forceAll: true);
 
 			await RefreshAfterBatch();
 		}
