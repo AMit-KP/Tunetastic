@@ -195,7 +195,13 @@ public abstract partial class TunetasticPageBase : Page
 	/// or touching its chrome. Used after in-place data changes such as edited song metadata.
 	/// </summary>
 	/// <returns>A task representing the asynchronous refresh.</returns>
-	public Task RefreshListAsync() => OnLibraryReadyAsync();
+	public async Task RefreshListAsync()
+	{
+		if (await DatabaseHelper.Instance.GetSongsCount() > 0)
+			GoToSettingsPrompt.Visibility = Visibility.Collapsed;
+
+		await OnLibraryReadyAsync();
+	}
 
 	/// <summary>Collapses this page's content views and performs other pre-initialization setup.</summary>
 	protected abstract void OnInitializingContent();
