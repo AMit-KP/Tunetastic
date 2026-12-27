@@ -569,6 +569,12 @@ public sealed partial class FoldersViewPage : TileListPageBase
 		}
 	}
 
+	private void MenuFlyoutItemOpenFolder_OnClick(object sender, RoutedEventArgs e)
+	{
+		if ((sender as MenuFlyoutItem)?.DataContext is FolderModel folder && !string.IsNullOrWhiteSpace(folder.Path))
+			TrackFileHelper.OpenParentFolderSelectingFolder(folder.Path);
+	}
+
 	private async void MenuFlyoutItemDelete_OnClick(object sender, RoutedEventArgs e)
 	{
 		if ((sender as MenuFlyoutItem)?.DataContext is FolderModel folder)
