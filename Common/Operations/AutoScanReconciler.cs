@@ -48,7 +48,7 @@ public static class AutoScanReconciler
 			var effectiveRoots = LibraryScanner.ComputeEffectiveRoots(libraries);
 			var extensions = await LibraryScanner.GetEnabledExtensions();
 
-			var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 128 };
+			var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 128 };
 
 			foreach (var folder in effectiveRoots)
 			{
