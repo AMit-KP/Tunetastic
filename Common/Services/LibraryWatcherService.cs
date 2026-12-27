@@ -206,7 +206,7 @@ public static class LibraryWatcherService
 			{
 				// Don't downgrade Created -> Changed; a burst of writes right after
 				// creation is still "this file is new", not "this file was modified".
-				if (existing.ChangeType != WatcherChangeTypes.Created)
+				if (existing.ChangeType != WatcherChangeTypes.Created || changeType == WatcherChangeTypes.Deleted)
 					existing.ChangeType = changeType;
 
 				existing.LastEventUtc = DateTime.UtcNow;
