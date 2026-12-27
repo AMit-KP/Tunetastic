@@ -328,14 +328,12 @@ public sealed class InlineSuggestBox : Control
 			// ── Cycle down through matches ────────────────────────────────
 			case Windows.System.VirtualKey.Down when _matches.Count > 0:
 				e.Handled = true;
-				_matchIndex = (_matchIndex + 1) % _matches.Count;
-				ShowMatch(_matchIndex);
+				ShowMatch((_matchIndex + 1) % _matches.Count);
 				break;
 
 			case Windows.System.VirtualKey.Up when _matches.Count > 0:
 				e.Handled = true;
-				_matchIndex = (_matchIndex - 1 + _matches.Count) % _matches.Count;
-				ShowMatch(_matchIndex);
+				ShowMatch((_matchIndex - 1 + _matches.Count) % _matches.Count);
 				break;
 
 			// ── Dismiss ───────────────────────────────────────────────────
@@ -437,35 +435,41 @@ public sealed class InlineSuggestBox : Control
 			return;
 		}
 
-		_matchIndex = 0;
-		ShowMatch(_matchIndex);
+		ShowMatch(0);
 	}
 
 	/// <summary>
-	/// Shows a match at the specified index in the suggestion list.
+	/// Shows a match at the specified index in the suggestion list, committing the new selection
+	/// only after token parsing and the display update succeed.
 	/// </summary>
 	/// <param name="index">The index of the match to show.</param>
 	private void ShowMatch(int index)
 	{
 		if (index < 0 || index >= _matches.Count) return;
-		_currentFullMatch = _matches[index];
-		UpdateSuggestionSelection();
+		string candidate = _matches[index];
+		if (!UpdateSuggestionSelection(candidate)) return;
+
+		_matchIndex = index;
+		_currentFullMatch = candidate;
 	}
 
 	/// <summary>
 	/// Updates the suggestion selection by writing the suggested text into the text box.
 	/// </summary>
-	private void UpdateSuggestionSelection()
+	/// <param name="match">Optional candidate match to display; defaults to <see cref="_currentFullMatch"/>.</param>
+	/// <returns><see langword="true"/> if the display update succeeded; otherwise <see langword="false"/>.</returns>
+	private bool UpdateSuggestionSelection(string? match = null)
 	{
-		if (_textBox is null || string.IsNullOrEmpty(_currentFullMatch)) return;
+		string targetMatch = match ?? _currentFullMatch;
+		if (_textBox is null || string.IsNullOrEmpty(targetMatch)) return false;
 
 		string realTyped = Text;
-		if (!TryGetCurrentToken(realTyped, out var typed, out var tokenStart)) return;
+		if (!TryGetCurrentToken(realTyped, out var typed, out var tokenStart)) return false;
 
 		string prefix = realTyped.Substring(0, tokenStart);
 		string suffix = SuggestionSuffix ?? string.Empty;
 
-		string newBoxText = prefix + _currentFullMatch + suffix;
+		string newBoxText = prefix + targetMatch + suffix;
 		int selectionStart = tokenStart + typed.Length;
 		int selectionLength = newBoxText.Length - selectionStart;
 
@@ -475,6 +479,7 @@ public sealed class InlineSuggestBox : Control
 		_textBox.Text = newBoxText;
 		_textBox.SelectionStart = selectionStart;
 		_textBox.SelectionLength = selectionLength;
+		return true;
 	}
 
 	/// <summary>
