@@ -399,6 +399,7 @@ public class LibraryScanner
 					? CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.AllSongView, audioModel.Tag.Pictures, 300)
 					: CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300),
 				Lyrics = audioModel.Tag.Lyrics,
+				LyricsFlags = (int)LrcParser.ComputeLyricsFlags(audioModel.Tag.Lyrics, filePath),
 				DateAdded = fileInfo.LastWriteTime,
 				Extension = fileInfo.Extension,
 				AudioCodecDescription = audioModel.Properties.Description,
