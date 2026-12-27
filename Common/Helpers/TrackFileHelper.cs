@@ -67,5 +67,36 @@ public static class TrackFileHelper
 			GlobalNotification.Error("Could not open containing folder. The file may have been moved or deleted.", subTitle: "File Explorer", duration: TimeSpan.FromSeconds(12));
 		}
 	}
+
+	/// <summary>
+	/// Opens Windows File Explorer to the parent directory of <paramref name="folderPath"/> with the folder selected.
+	/// If the folder has no parent (e.g. a drive root), opens the folder itself.
+	/// </summary>
+	public static async void OpenParentFolderSelectingFolder(string folderPath)
+	{
+		try
+		{
+			var resolvedPath = folderPath.Trim();
+			if (resolvedPath.Length == 2 && char.IsAsciiLetter(resolvedPath[0]) && resolvedPath[1] == ':')
+				resolvedPath += Path.DirectorySeparatorChar;
+
+			var folder = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(resolvedPath);
+			var parent = await folder.GetParentAsync();
+			if (parent is not null)
+			{
+				var options = new Windows.System.FolderLauncherOptions();
+				options.ItemsToSelect.Add(folder);
+				await Windows.System.Launcher.LaunchFolderAsync(parent, options);
+			}
+			else
+			{
+				await Windows.System.Launcher.LaunchFolderAsync(folder);
+			}
+		}
+		catch (Exception)
+		{
+			GlobalNotification.Error("Could not open containing folder. The folder may have been moved or deleted.", subTitle: "File Explorer", duration: TimeSpan.FromSeconds(12));
+		}
+	}
 }
 

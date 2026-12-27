@@ -43,6 +43,16 @@
 
 			<MenuFlyoutSeparator />
 
+			<MenuFlyoutItem Click="MenuFlyoutItemOpenFolder_OnClick"
+			                Text="Show in File Explorer"
+			                ToolTipService.ToolTip="Open the containing folder in File Explorer with this folder selected">
+				<MenuFlyoutItem.Icon>
+					<FontIcon Glyph="&#xE8DA;" />
+				</MenuFlyoutItem.Icon>
+			</MenuFlyoutItem>
+
+			<MenuFlyoutSeparator />
+
 			<MenuFlyoutItem Click="MenuFlyoutItemDelete_OnClick"
 			                Text="Delete"
 			                ToolTipService.ToolTip="Delete songs in this folder">
