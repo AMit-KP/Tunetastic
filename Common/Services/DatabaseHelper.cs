@@ -271,10 +271,12 @@ public partial class DatabaseHelper
 									   AudioCodecDescription TEXT DEFAULT NULL,
 									   FileSize TEXT,
 									   Lyrics TEXT DEFAULT NULL,
+									   LyricsFlags INTEGER NOT NULL DEFAULT 0,
 									   PlayerType TEXT NOT NULL DEFAULT 'Flyleaf',
 									   Track INTEGER)");
 
 		await AddColumnIfMissing("Songs", "Track", "INTEGER");
+		await AddColumnIfMissing("Songs", "LyricsFlags", "INTEGER NOT NULL DEFAULT 0");
 
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_Songs_Path_nocase ON Songs(Path COLLATE NOCASE)");
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_Songs_Title_nocase ON Songs(Title COLLATE NOCASE)");
@@ -358,10 +360,13 @@ public partial class DatabaseHelper
 									   AudioCodecDescription TEXT DEFAULT NULL,
 									   FileSize TEXT,
 									   Lyrics TEXT DEFAULT NULL,
+									   LyricsFlags INTEGER NOT NULL DEFAULT 0,
 									   PlayerType TEXT NOT NULL DEFAULT 'Flyleaf',
 									   Track INTEGER,
 									   InPlaySession INTEGER NOT NULL DEFAULT 0,
 									   PlayOrder INTEGER NOT NULL DEFAULT 0)");
+
+		await AddColumnIfMissing("ExternalSongs", "LyricsFlags", "INTEGER NOT NULL DEFAULT 0");
 
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_ExternalSongs_Path_nocase ON ExternalSongs(Path COLLATE NOCASE)");
 
@@ -848,9 +853,9 @@ public partial class DatabaseHelper
 	private static void UpsertSongCore(SQLiteConnection conn, Song song)
 	{
 		conn.Execute(@"INSERT OR REPLACE INTO Songs
-					   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioCodecDescription, AudioSampleRate, Lyrics, FileSize, PlayerType, Track)
+					   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioCodecDescription, AudioSampleRate, Lyrics, LyricsFlags, FileSize, PlayerType, Track)
 					   VALUES
-					   (?,	  ?,	 ?,		  ?,	 ?,		?,	  ?,		 ?,		?,		  ?,		 ?,				 ?,			?,			  ?,			 ?,						?,				 ?,		 ?,		   ?,		   ?)
+					   (?,	  ?,	 ?,		  ?,	 ?,		?,	  ?,		 ?,		?,		  ?,		 ?,				 ?,			?,			  ?,			 ?,						?,				 ?,		 ?,			  ?,		 ?,		   ?)
 					   ON CONFLICT(Path) DO UPDATE SET
 					   Title = excluded.Title,
 					   Artists = excluded.Artists,
@@ -868,12 +873,13 @@ public partial class DatabaseHelper
 					   AudioCodecDescription = excluded.AudioCodecDescription,
 					   AudioSampleRate = excluded.AudioSampleRate,
 					   Lyrics = excluded.Lyrics,
+					   LyricsFlags = excluded.LyricsFlags,
 					   FileSize = excluded.FileSize,
 					   PlayerType = excluded.PlayerType,
 					   Track = excluded.Track;",
 					   song.Path, song.Title, song.Artists, song.Album, song.Genre, song.Year,
 					   song.PlayCount, song.Cover, song.Duration, song.DateAdded, song.DateLastPlayed,
-					   song.Extension, song.AudioBitrate, song.AudioChannels, song.AudioCodecDescription, song.AudioSampleRate, song.Lyrics, song.FileSize, song.PlayerType, song.Track);
+					   song.Extension, song.AudioBitrate, song.AudioChannels, song.AudioCodecDescription, song.AudioSampleRate, song.Lyrics, song.LyricsFlags, song.FileSize, song.PlayerType, song.Track);
 	}
 
 	public async Task InsertMultipleSongs(List<Song> songs)
@@ -1540,8 +1546,8 @@ public partial class DatabaseHelper
 					}
 
 					conn.Execute(@"INSERT INTO ExternalSongs
-								   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioSampleRate, AudioCodecDescription, FileSize, Lyrics, PlayerType, Track, InPlaySession, PlayOrder)
-								   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+								   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioSampleRate, AudioCodecDescription, FileSize, Lyrics, LyricsFlags, PlayerType, Track, InPlaySession, PlayOrder)
+								   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 								   ON CONFLICT(Path) DO UPDATE SET
 								   Title = excluded.Title,
 								   Artists = excluded.Artists,
@@ -1557,6 +1563,7 @@ public partial class DatabaseHelper
 								   AudioCodecDescription = excluded.AudioCodecDescription,
 								   FileSize = excluded.FileSize,
 								   Lyrics = excluded.Lyrics,
+								   LyricsFlags = excluded.LyricsFlags,
 								   PlayerType = excluded.PlayerType,
 								   Track = excluded.Track,
 								   InPlaySession = CASE WHEN excluded.InPlaySession = 1 THEN 1 ELSE ExternalSongs.InPlaySession END,
@@ -1564,7 +1571,7 @@ public partial class DatabaseHelper
 								   song.Path, song.Title, song.Artists, song.Album, song.Genre, song.Year,
 								   0, song.Cover, song.Duration, song.DateAdded, song.DateLastPlayed,
 								   song.Extension, song.AudioBitrate, song.AudioChannels, song.AudioSampleRate, song.AudioCodecDescription,
-								   song.FileSize, song.Lyrics, song.PlayerType, song.Track, inSession, playOrder);
+								   song.FileSize, song.Lyrics, song.LyricsFlags, song.PlayerType, song.Track, inSession, playOrder);
 				}
 			});
 		});
@@ -2144,6 +2151,7 @@ public partial class DatabaseHelper
 		target.AudioSampleRate = source.AudioSampleRate;
 		target.AudioCodecDescription = source.AudioCodecDescription;
 		target.Lyrics = source.Lyrics;
+		target.LyricsFlags = source.LyricsFlags;
 		target.FileSize = source.FileSize;
 		target.PlayerType = source.PlayerType;
 		target.Track = source.Track;
@@ -2168,7 +2176,12 @@ public partial class DatabaseHelper
 		if (pending.Genre > 0)  targetSong.Genre = sourceSong.Genre;
 		if (pending.Year > 0)   targetSong.Year = sourceSong.Year;
 		if (pending.Track > 0)  targetSong.Track = sourceSong.Track;
-		if (pending.Lyrics > 0) targetSong.Lyrics = sourceSong.Lyrics;
+		if (pending.Lyrics > 0)
+		{
+			targetSong.Lyrics = sourceSong.Lyrics;
+			int embeddedBits = (int)LrcParser.ComputeEmbeddedLyricsFlags(sourceSong.Lyrics);
+			targetSong.LyricsFlags = (targetSong.LyricsFlags & ~(int)(LyricsFlags.Unsynced | LyricsFlags.Synced)) | embeddedBits;
+		}
 	}
 
 	/// <summary>
@@ -2326,7 +2339,10 @@ public partial class DatabaseHelper
 	/// <returns><c>true</c> if a matching song row was updated; otherwise <c>false</c>.</returns>
 	public async Task<bool> UpdateSongLyrics(string path, string? lyrics)
 	{
-		int updated = await _database.ExecuteAsync("UPDATE Songs SET Lyrics = ? WHERE Path = ?", lyrics, path);
+		int embeddedBits = (int)LrcParser.ComputeEmbeddedLyricsFlags(lyrics);
+		int updated = await _database.ExecuteAsync(
+			"UPDATE Songs SET Lyrics = ?, LyricsFlags = (LyricsFlags & ~3) | ? WHERE Path = ?",
+			lyrics, embeddedBits, path);
 		if (updated > 0)
 			BumpPathTagVersion(path);
 		return updated > 0;
@@ -2338,10 +2354,11 @@ public partial class DatabaseHelper
 	/// </summary>
 	public async Task<bool> UpdateSongLyricsAndQueuePendingAsync(string path, string? lyrics)
 	{
+		int embeddedBits = (int)LrcParser.ComputeEmbeddedLyricsFlags(lyrics);
 		bool updated = false;
 		await _database.RunInTransactionAsync(conn =>
 		{
-			if (conn.Execute("UPDATE Songs SET Lyrics = ? WHERE Path = ?", lyrics, path) > 0)
+			if (conn.Execute("UPDATE Songs SET Lyrics = ?, LyricsFlags = (LyricsFlags & ~3) | ? WHERE Path = ?", lyrics, embeddedBits, path) > 0)
 			{
 				conn.Execute(BuildPendingTagWriteUpsertSql("PendingTagWrites"), path, 0, 0, 0, 0, 0, 0, 1, 0);
 				updated = true;
@@ -2352,6 +2369,42 @@ public partial class DatabaseHelper
 			BumpPathTagVersion(path);
 
 		return updated;
+	}
+
+	/// <summary>
+	/// Updates only the <see cref="LyricsFlags.ExternalLrc"/> bit on a song row without touching embedded flags.
+	/// </summary>
+	/// <returns><see langword="true"/> when the row's flag actually changed.</returns>
+	public async Task<bool> UpdateSongExternalLrcFlagAsync(string songPath, bool hasExternalLrc)
+	{
+		int bit = hasExternalLrc ? (int)LyricsFlags.ExternalLrc : 0;
+		int updated = await _database.ExecuteAsync(
+			"UPDATE Songs SET LyricsFlags = (LyricsFlags & ~4) | ? WHERE Path = ? COLLATE NOCASE AND (LyricsFlags & 4) != ?",
+			bit, songPath, bit);
+		return updated > 0;
+	}
+
+	/// <summary>
+	/// Batch-updates the <see cref="LyricsFlags.ExternalLrc"/> bit for multiple song paths in one transaction.
+	/// </summary>
+	/// <returns>The number of song rows whose flag actually changed.</returns>
+	public async Task<int> UpdateSongExternalLrcFlagsBatchAsync(IReadOnlyDictionary<string, bool> updates)
+	{
+		if (updates.Count == 0)
+			return 0;
+
+		int changed = 0;
+		await _database.RunInTransactionAsync(conn =>
+		{
+			foreach (var (songPath, hasExternalLrc) in updates)
+			{
+				int bit = hasExternalLrc ? (int)LyricsFlags.ExternalLrc : 0;
+				changed += conn.Execute(
+					"UPDATE Songs SET LyricsFlags = (LyricsFlags & ~4) | ? WHERE Path = ? COLLATE NOCASE AND (LyricsFlags & 4) != ?",
+					bit, songPath, bit);
+			}
+		});
+		return changed;
 	}
 
 	/// <summary>
@@ -2387,7 +2440,13 @@ public partial class DatabaseHelper
 		if (updateGenre)   { setClauses.Add("Genre = ?");     args.Add(genre); }
 		if (updateYear)    { setClauses.Add("Year = ?");      args.Add(year); }
 		if (updateTrack)   { setClauses.Add("Track = ?");     args.Add(track); }
-		if (updateLyrics)  { setClauses.Add("Lyrics = ?");    args.Add(lyrics); }
+		if (updateLyrics)
+		{
+			setClauses.Add("Lyrics = ?");
+			args.Add(lyrics);
+			setClauses.Add("LyricsFlags = (LyricsFlags & ~3) | ?");
+			args.Add((int)LrcParser.ComputeEmbeddedLyricsFlags(lyrics));
+		}
 		if (fileSize != null)   { setClauses.Add("FileSize = ?");  args.Add(fileSize); }
 		if (dateAdded.HasValue) { setClauses.Add("DateAdded = ?"); args.Add(dateAdded.Value); }
 
