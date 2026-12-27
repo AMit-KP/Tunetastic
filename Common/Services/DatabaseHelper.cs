@@ -4822,12 +4822,10 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
-	/// Restores <c>ArtistSplitRules</c> in <c>Replace</c> or <c>Merge</c> mode and reloads/rebuilds artist links if songs exist.
+	/// Validates the resulting active artist split regex set without modifying the database.
 	/// </summary>
-	public async Task RestoreArtistSplitRulesAsync(List<ArtistRuleBackupEntry> rules, RestoreConflictMode mode)
+	public async Task ValidateArtistSplitRulesAsync(List<ArtistRuleBackupEntry> rules, RestoreConflictMode mode)
 	{
-		// Validate the resulting active splitter set before committing so an invalid regex never
-		// leaves the database in a broken state on subsequent startups.
 		var existingSplitters = mode == RestoreConflictMode.Replace
 			? await _database.QueryAsync<ArtistSplitRule>("SELECT Type, Pattern, IsRegex, Active, IsBuiltIn FROM ArtistSplitRules WHERE Type = 'Splitter' AND IsBuiltIn = 1")
 			: await _database.QueryAsync<ArtistSplitRule>("SELECT Type, Pattern, IsRegex, Active, IsBuiltIn FROM ArtistSplitRules WHERE Type = 'Splitter'");
@@ -4869,6 +4867,14 @@ public partial class DatabaseHelper
 		{
 			throw new ArgumentException($"Backup contains an invalid artist split regex rule: {ex.Message}", ex);
 		}
+	}
+
+	/// <summary>
+	/// Restores <c>ArtistSplitRules</c> in <c>Replace</c> or <c>Merge</c> mode and reloads/rebuilds artist links if songs exist.
+	/// </summary>
+	public async Task RestoreArtistSplitRulesAsync(List<ArtistRuleBackupEntry> rules, RestoreConflictMode mode)
+	{
+		await ValidateArtistSplitRulesAsync(rules, mode);
 
 		await _database.RunInTransactionAsync(conn =>
 		{
