@@ -21,6 +21,7 @@ public static class LibraryWatcherService
 
 	private static readonly Dictionary<string, FileSystemWatcher> _watchers = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly ConcurrentDictionary<string, PendingChange> _pending = new(StringComparer.OrdinalIgnoreCase);
+	private static readonly ConcurrentDictionary<string, DateTime> _pendingLrc = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly ConcurrentDictionary<string, DateTime> _selfInitiatedPaths = new(StringComparer.OrdinalIgnoreCase);
 
 	// Deletions are held back for a short grace period, so a move that reaches us as a delete plus a
@@ -164,6 +165,7 @@ public static class LibraryWatcherService
 			await DrainPendingImmediately();
 
 		_pending.Clear();
+		_pendingLrc.Clear();
 	}
 
 	/// <summary>
@@ -258,6 +260,23 @@ public static class LibraryWatcherService
 		}
 	}
 
+	private static bool IsLrcFile(string path)
+	{
+		try
+		{
+			return Path.GetExtension(path).Equals(".lrc", StringComparison.OrdinalIgnoreCase);
+		}
+		catch (Exception)
+		{
+			return false;
+		}
+	}
+
+	private static void EnqueueLrcRefresh(string lrcPath)
+	{
+		_pendingLrc[lrcPath] = DateTime.UtcNow;
+	}
+
 	/// <summary>
 	/// Queues a newly created tracked file for the next batch.
 	/// </summary>
@@ -265,6 +284,11 @@ public static class LibraryWatcherService
 	/// <param name="e">The event data holding the full path of the created file.</param>
 	private static void OnCreated(object sender, FileSystemEventArgs e)
 	{
+		if (IsLrcFile(e.FullPath))
+		{
+			EnqueueLrcRefresh(e.FullPath);
+			return;
+		}
 		if (!IsTrackedExtension(e.FullPath)) return;
 		EnqueueChange(e.FullPath, WatcherChangeTypes.Created);
 	}
@@ -276,6 +300,11 @@ public static class LibraryWatcherService
 	/// <param name="e">The event data holding the full path of the modified file.</param>
 	private static void OnChanged(object sender, FileSystemEventArgs e)
 	{
+		if (IsLrcFile(e.FullPath))
+		{
+			EnqueueLrcRefresh(e.FullPath);
+			return;
+		}
 		if (!IsTrackedExtension(e.FullPath)) return;
 		EnqueueChange(e.FullPath, WatcherChangeTypes.Changed);
 	}
@@ -287,6 +316,11 @@ public static class LibraryWatcherService
 	/// <param name="e">The event data holding the full path of the deleted file.</param>
 	private static void OnDeleted(object sender, FileSystemEventArgs e)
 	{
+		if (IsLrcFile(e.FullPath))
+		{
+			EnqueueLrcRefresh(e.FullPath);
+			return;
+		}
 		if (!IsTrackedExtension(e.FullPath)) return;
 		EnqueueChange(e.FullPath, WatcherChangeTypes.Deleted);
 	}
@@ -319,6 +353,11 @@ public static class LibraryWatcherService
 
 		try
 		{
+			bool oldIsLrc = IsLrcFile(oldPath);
+			bool newIsLrc = IsLrcFile(newPath);
+			if (oldIsLrc) EnqueueLrcRefresh(oldPath);
+			if (newIsLrc) EnqueueLrcRefresh(newPath);
+
 			bool oldTracked = IsTrackedExtension(oldPath);
 			bool newTracked = IsTrackedExtension(newPath);
 
@@ -338,6 +377,7 @@ public static class LibraryWatcherService
 			}
 
 			await Tunetastic.Common.Operations.FileChangeProcessor.ProcessFileChange(oldPath, FileChangeType.Renamed, newPath);
+			await DatabaseHelper.Instance.UpdateSongExternalLrcFlagAsync(newPath, LrcParser.TryLoadExternalLrc(newPath) != null);
 
 			// The old entry was repointed, so nothing is left to delete for it.
 			_pending.TryRemove(oldPath, out _);
@@ -467,6 +507,7 @@ public static class LibraryWatcherService
 		try
 		{
 			bool deletionsApplied = await ApplyExpiredDeletes();
+			bool lrcUpdated = await FlushPendingLrcChanges(forceAll);
 
 			var now = DateTime.UtcNow;
 			var readyPaths = _pending
@@ -480,6 +521,8 @@ public static class LibraryWatcherService
 					deletionsApplied |= await ApplyExpiredDeletes(forceAll: true);
 				if (deletionsApplied)
 					await RefreshAfterBatch();
+				else if (lrcUpdated)
+					MainPage._instance?.RefreshVisibleLibraryPage();
 				return;
 			}
 
@@ -612,6 +655,51 @@ public static class LibraryWatcherService
 		{
 			Interlocked.Exchange(ref _flushInProgress, 0);
 		}
+	}
+
+	/// <summary>
+	/// Flushes queued <c>.lrc</c> changes by recomputing the <see cref="LyricsFlags.ExternalLrc"/> bit
+	/// on matching songs in the same directory without invoking the audio tag scanner.
+	/// </summary>
+	private static async Task<bool> FlushPendingLrcChanges(bool forceAll)
+	{
+		if (_pendingLrc.IsEmpty)
+			return false;
+
+		var now = DateTime.UtcNow;
+		var readyLrc = _pendingLrc
+			.Where(kv => forceAll || (now - kv.Value) >= QuietWindow)
+			.Select(kv => kv.Key)
+			.ToList();
+
+		if (readyLrc.Count == 0)
+			return false;
+
+		var affectedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var lrcPath in readyLrc)
+		{
+			_pendingLrc.TryRemove(lrcPath, out _);
+			var stemPath = Path.ChangeExtension(lrcPath, null);
+			if (!string.IsNullOrEmpty(stemPath))
+				affectedKeys.Add(stemPath);
+		}
+
+		if (affectedKeys.Count == 0)
+			return false;
+
+		var songs = await DatabaseHelper.Instance.GetSongPathsWithMetadataAsync();
+		var updates = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+		foreach (var song in songs)
+		{
+			var stemPath = Path.ChangeExtension(song.Path, null);
+			if (!string.IsNullOrEmpty(stemPath) && affectedKeys.Contains(stemPath))
+				updates[song.Path] = LrcParser.TryLoadExternalLrc(song.Path) != null;
+		}
+
+		if (updates.Count == 0)
+			return false;
+
+		return await DatabaseHelper.Instance.UpdateSongExternalLrcFlagsBatchAsync(updates) > 0;
 	}
 
 	/// <summary>
