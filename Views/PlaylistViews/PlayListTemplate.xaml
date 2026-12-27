@@ -80,6 +80,13 @@
 					<FontIcon Glyph="&#xE946;" />
 				</MenuFlyoutItem.Icon>
 			</MenuFlyoutItem>
+			<MenuFlyoutItem Click="MenuFlyoutItemOpenFolder_OnClick"
+			                Text="Show in File Explorer"
+			                ToolTipService.ToolTip="Open the containing folder in File Explorer with this file selected">
+				<MenuFlyoutItem.Icon>
+					<FontIcon Glyph="&#xE8DA;" />
+				</MenuFlyoutItem.Icon>
+			</MenuFlyoutItem>
 			<MenuFlyoutSeparator />
 			<MenuFlyoutItem Click="MenuFlyoutItemRemove_OnClick"
 			                Text="Remove"

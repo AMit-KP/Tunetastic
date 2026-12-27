@@ -463,6 +463,13 @@ public sealed partial class RecentlyAdded : SongListPageBase
 		if (songData is not null) MainPage._instance?.ShowSongInfo(await DatabaseHelper.Instance.GetSongByPath(songData.Path));
 	}
 
+	private void MenuFlyoutItemOpenFolder_OnClick(object sender, RoutedEventArgs e)
+	{
+		var songData = (sender as MenuFlyoutItem)?.DataContext as Song;
+		if (songData is not null && !string.IsNullOrWhiteSpace(songData.Path))
+			TrackFileHelper.OpenFolderSelectingFile(songData.Path);
+	}
+
 	/// <summary>
 	/// Handles the delete action when a menu flyout item is clicked, initiating a confirmation dialog and deleting the selected song.
 	/// </summary>
