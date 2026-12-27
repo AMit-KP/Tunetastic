@@ -208,7 +208,6 @@ public partial class App : Application
 
 		_ = Task.Run(async () =>
 		{
-			const int maxConsecutiveFailures = 5;
 			int consecutiveFailures = 0;
 
 			while (true)
@@ -275,10 +274,7 @@ public partial class App : Application
 				}
 				catch
 				{
-					consecutiveFailures++;
-					if (consecutiveFailures >= maxConsecutiveFailures)
-						break;
-
+					consecutiveFailures = Math.Min(consecutiveFailures + 1, 5);
 					int delayMs = Math.Min(250 * (1 << (consecutiveFailures - 1)), 4000);
 					await Task.Delay(delayMs).ConfigureAwait(false);
 				}
