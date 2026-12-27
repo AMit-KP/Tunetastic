@@ -1367,7 +1367,7 @@ public sealed partial class MainPage : Page
 					try
 					{
 						using var audioModel = TagLib.File.Create(songData.Path);
-						CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.MainPlayer, audioModel.Tag.Pictures, Path.GetFileName(songData.Cover));
+						thumbnailFilePath = CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.MainPlayer, audioModel.Tag.Pictures, Path.GetFileName(songData.Cover));
 					}
 					catch
 					{

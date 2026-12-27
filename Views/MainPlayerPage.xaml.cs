@@ -136,7 +136,7 @@ public sealed partial class MainPlayerPage : Page
 								try
 								{
 									using var audioModel = TagLib.File.Create(track.Path);
-									CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.MainPlayer, audioModel.Tag.Pictures, Path.GetFileName(track.Cover));
+									thumbnailFilePath = CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.MainPlayer, audioModel.Tag.Pictures, Path.GetFileName(track.Cover));
 								}
 								catch
 								{
