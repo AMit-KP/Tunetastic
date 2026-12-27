@@ -303,6 +303,11 @@ public static class BackupRestoreService
 
 		var db = DatabaseHelper.Instance;
 
+		// Validate artist split rules before mutating any settings or database tables so an
+		// invalid regex never leaves the restore partially applied.
+		if (sections.HasFlag(BackupSections.ArtistSplitRules))
+			await db.ValidateArtistSplitRulesAsync(payload.ArtistSplitRules, conflictMode).ConfigureAwait(false);
+
 		// 1. LocalSettings (AppSettings & PageSettings)
 		BackupSettingsCatalog.ApplyToLocalSettings(payload, sections, conflictMode);
 

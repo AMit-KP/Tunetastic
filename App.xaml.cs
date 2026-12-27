@@ -208,12 +208,15 @@ public partial class App : Application
 
 		_ = Task.Run(async () =>
 		{
+			int consecutiveFailures = 0;
+
 			while (true)
 			{
 				try
 				{
 					using var server = new NamedPipeServerStream("Tunetastic.InstancePing", PipeDirection.In);
 					await server.WaitForConnectionAsync().ConfigureAwait(false);
+					consecutiveFailures = 0;
 
 					using var reader = new StreamReader(server);
 					var message = await reader.ReadLineAsync().ConfigureAwait(false);
@@ -231,11 +234,16 @@ public partial class App : Application
 							{
 								Views.MainPage._instance?.AddPlayLists();
 								if (PlaylistPickerPopup.TryDecodeRefreshPlaylistsPayload(payload, out var refresh) &&
-									refresh is { HasExternal: true, AddedCount: > 0 })
+									refresh is { AddedCount: > 0 })
 								{
-									Views.MainPage.ShowExternalPlaylistAddedWarning(
-										$"Added {refresh.AddedCount} external track(s) to \"{refresh.PlaylistName}\" and library views. They live outside your configured libraries and will be removed on the next full scan unless their folder is added.",
-										refresh.ExternalFolders ?? []);
+									Views.MainPage._instance?.RefreshVisiblePageAfterPlaylistImport(refresh.PlaylistName, refresh.HasExternal);
+
+									if (refresh.HasExternal)
+									{
+										Views.MainPage.ShowExternalPlaylistAddedWarning(
+											$"Added {refresh.AddedCount} external track(s) to \"{refresh.PlaylistName}\" and library views. They live outside your configured libraries and will be removed on the next full scan unless their folder is added.",
+											refresh.ExternalFolders ?? []);
+									}
 								}
 							});
 							continue;
@@ -258,17 +266,17 @@ public partial class App : Application
 							window.Restore();
 							if (action != "PING" && action != "OPEN")
 							{
-								if (Views.MainPage._instance is not null)
-									_ = Views.MainPage._instance.HandleExternalActivationAsync(action, paths);
-								else
-									EnqueueExternalActivation(action, paths);
+								EnqueueExternalActivation(action, paths);
+								_ = Views.MainPage._instance?.DrainExternalActivationsAsync();
 							}
 						});
 					}
 				}
 				catch
 				{
-					//Ignore
+					consecutiveFailures = Math.Min(consecutiveFailures + 1, 4);
+					int delayMs = Math.Min(250 * (1 << (consecutiveFailures - 1)), 2000);
+					await Task.Delay(delayMs).ConfigureAwait(false);
 				}
 			}
 		});

@@ -458,26 +458,32 @@ public class MusicPlayer
 				break;
 
 			case var album when album?.StartsWith("AlbumGroup>") == true:
-				list = (await DatabaseHelper.Instance.LoadSongsFromDB(
+				var albumValue = album.Substring("AlbumGroup>".Length);
+				list = (await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+					SongProperty.Album,
+					albumValue == "Unknown" ? "Unknown Album" : albumValue,
 					orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
-					ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-					whereCondition: $"{SongProperty.Album.ToString()} = '{(album?.Substring("AlbumGroup>".Length) == "Unknown" ? "Unknown Album" : album?.Substring("AlbumGroup>".Length))?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'"
+					ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending"
 				)).Select(s => s.Path).ToList();
 				break;
 
 			case var genre when genre?.StartsWith("GenreGroup>") == true:
-				list = (await DatabaseHelper.Instance.LoadSongsFromDB(
+				var genreValue = genre.Substring("GenreGroup>".Length);
+				list = (await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+					SongProperty.Genre,
+					genreValue == "Unknown" ? "Unknown Genre" : genreValue,
 					orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.GenreDetailViewSortBy)]?.ToString() ?? "Title"),
-					ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-					whereCondition: $"{SongProperty.Genre.ToString()} = '{(genre?.Substring("GenreGroup>".Length) == "Unknown" ? "Unknown Genre" : genre?.Substring("GenreGroup>".Length))?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'"
+					ascending: (localSettings.Values[nameof(LocalSave.GenreDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending"
 				)).Select(s => s.Path).ToList();
 				break;
 
 			case var year when year?.StartsWith("YearGroup>") == true:
-				list = (await DatabaseHelper.Instance.LoadSongsFromDB(
+				var yearValue = year.Substring("YearGroup>".Length);
+				list = (await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+					SongProperty.Year,
+					yearValue == "Unknown" ? "Unknown Year" : yearValue,
 					orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.YearDetailViewSortBy)]?.ToString() ?? "Title"),
-					ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-					whereCondition: $"{SongProperty.Year.ToString()} = '{(year?.Substring("YearGroup>".Length) == "Unknown" ? "Unknown Year" : year?.Substring("YearGroup>".Length))}'"
+					ascending: (localSettings.Values[nameof(LocalSave.YearDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending"
 				)).Select(s => s.Path).ToList();
 				break;
 
@@ -972,7 +978,7 @@ public class MusicPlayer
 	/// </summary>
 	/// <param name="Loaded">Whether the song was loaded.</param>
 	/// <param name="Path">The song that was tried, or null if the failure happened before a song was picked.</param>
-	private readonly record struct AdvanceResult(bool Loaded, string? Path);
+	private readonly record struct AdvanceResult(bool Loaded, string? Path, bool FromQueue = false);
 
 	/// <summary>
 	/// Moves to the next song (queue first, then playlist) and tries to load it once.
@@ -997,25 +1003,33 @@ public class MusicPlayer
 				var nextQueued = await DatabaseHelper.Instance.PeekNextQueuedItemAsync();
 				var queuedPath = queuedList[0].Path;
 				bool isManualPick = !isRecovery && (nextQueued?.IsManualPick ?? true);
-				// Protect the queued track's ExternalSongs row while it is dequeued, loaded, and playing.
-				DatabaseHelper.Instance.SetActiveExternalPlaybackPath(queuedPath);
-				// Take the song off the queue before trying it, so a song that fails isn't picked again.
-				await DatabaseHelper.Instance.ClearFromQueue(queuedPath);
-				bool loaded = await TryLoadSong(
-					queuedPath,
-					play,
-					fadeType,
-					pauseGeneration: capturedPauseGeneration,
-					origin: isManualPick ? PlayOrigin.DirectPick : PlayOrigin.AutoAdvance,
-					isManualChange: isManualLeave);
+				bool loaded = false;
+				// Protect the queued track alongside the currently active track while dequeueing and loading,
+				// so a failed load never deletes the current track's ExternalSongs metadata row.
+				DatabaseHelper.Instance.SetPendingExternalPlaybackPath(queuedPath);
+				try
+				{
+					// Take the song off the queue before trying it, so a song that fails isn't picked again.
+					await DatabaseHelper.Instance.ClearFromQueue(queuedPath);
+					loaded = await TryLoadSong(
+						queuedPath,
+						play,
+						fadeType,
+						pauseGeneration: capturedPauseGeneration,
+						origin: isManualPick ? PlayOrigin.DirectPick : PlayOrigin.AutoAdvance,
+						isManualChange: isManualLeave);
+				}
+				finally
+				{
+					DatabaseHelper.Instance.ClearPendingExternalPlaybackPath(queuedPath);
+				}
 				if (!loaded)
 				{
-					DatabaseHelper.Instance.SetActiveExternalPlaybackPath(CurrentSong);
 					await DatabaseHelper.Instance.ClearExternalSongsAsync(includePlaySession: false);
 				}
 				if (!SongQueue) GlobalNotification.Success("Queue started.", subTitle: "Playback Queue", duration: TimeSpan.FromSeconds(3), key: "queue-status");
 				SongQueue = true;
-				return new AdvanceResult(loaded, queuedPath);
+				return new AdvanceResult(loaded, queuedPath, FromQueue: true);
 			}
 			else
 			{
@@ -1251,7 +1265,7 @@ public class MusicPlayer
 				if (result.Value.Loaded) break;
 
 				failedPath = result.Value.Path;
-				if (!string.IsNullOrEmpty(failedPath) && !seen.Add(failedPath))
+				if (!result.Value.FromQueue && !string.IsNullOrEmpty(failedPath) && !seen.Add(failedPath))
 				{
 					// Wrapped back to a track that already failed; stop instead of retrying the same missing file.
 					Pause();

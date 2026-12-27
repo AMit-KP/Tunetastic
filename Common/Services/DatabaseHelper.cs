@@ -1147,14 +1147,17 @@ public partial class DatabaseHelper
 		public int Position { get; set; }
 	}
 
-	public async Task UpdateSongsDatabase(
+	public async Task<int> UpdateSongsDatabase(
 		List<Song> songs,
 		CoverArtHelper.ThumbnailBackupSession? thumbnailSession = null,
 		IReadOnlyDictionary<string, long>? expectedTagVersions = null,
-		IDictionary<string, FileScanMeta>? scanMetas = null)
+		IDictionary<string, FileScanMeta>? scanMetas = null,
+		bool ignoreDuplicates = false,
+		double ignoreTrackDuration = 0)
 	{
 		var lockPaths = await _database.QueryAsync<PendingTagWriteRow>("SELECT Path FROM PendingTagWrites");
 		var coversToEnsure = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		int survivingCount = 0;
 
 		var trackedVersions = expectedTagVersions != null
 			? new Dictionary<string, long>(expectedTagVersions, StringComparer.OrdinalIgnoreCase)
@@ -1245,24 +1248,51 @@ public partial class DatabaseHelper
 
 					conn.Execute("DELETE FROM Songs");
 
+					// Apply pending tag overlays before duplicate detection so deferred edits participate in
+					// identity comparison, and prioritize songs with pending edits deterministically.
+					var orderedSongs = ignoreDuplicates
+						? songs
+							.OrderBy(s => pendingByPath.ContainsKey(s.Path) ? 0 : 1)
+							.ThenBy(s => s.Path, StringComparer.OrdinalIgnoreCase)
+						: (IEnumerable<Song>)songs;
+					var uniqueMetadata = ignoreDuplicates
+						? new HashSet<(string Title, string Artist, string Album)>()
+						: null;
+
 					var restoredPaths = new HashSet<string>(StringComparer.Ordinal);
-					foreach (var song in songs)
+					foreach (var song in orderedSongs)
 					{
+						if (song.Duration <= ignoreTrackDuration)
+							continue;
+
+						PendingTagWriteRow? libPending = null;
+						Song? pendingSong = null;
+						bool hasPendingOverlay = pendingSongsByPath.TryGetValue(song.Path, out pendingSong) &&
+							pendingByPath.TryGetValue(song.Path, out libPending);
+						if (hasPendingOverlay)
+							ApplyPendingTagFields(song, pendingSong!, libPending!);
+
+						bool isDuplicate = uniqueMetadata != null && !uniqueMetadata.Add((song.Title, song.Artists, song.Album));
+						if (isDuplicate && !hasPendingOverlay)
+							continue;
+
 						restoredPaths.Add(song.Path);
 						existingHistory.TryGetValue(song.Path, out var history);
 						song.PlayCount = history?.PlayCount ?? 0;
 						song.DateLastPlayed = history?.DateLastPlayed;
 
-						if (pendingSongsByPath.TryGetValue(song.Path, out var pendingSong) &&
-							pendingByPath.TryGetValue(song.Path, out var libPending))
-						{
-							ApplyPendingTagFields(song, pendingSong, libPending);
-							if (libPending.Cover > 0 && !string.IsNullOrEmpty(pendingSong.Cover))
-								coversToEnsure.Add(pendingSong.Cover);
-						}
+						if (hasPendingOverlay && libPending!.Cover > 0 && !string.IsNullOrEmpty(pendingSong!.Cover))
+							coversToEnsure.Add(pendingSong.Cover);
 
 						UpsertSongCore(conn, song);
 						SyncSongArtistsForSong(conn, song);
+					}
+
+					survivingCount = restoredPaths.Count;
+					if (scanMetas != null)
+					{
+						foreach (var path in scanMetas.Keys.Where(p => !restoredPaths.Contains(p)).ToList())
+							scanMetas.Remove(path);
 					}
 
 					foreach (var pending in pendingByPath.Values)
@@ -1313,6 +1343,7 @@ public partial class DatabaseHelper
 
 		await PruneUnusedArtists();
 		await RebuildFts();
+		return survivingCount;
 	}
 
 	/// <summary>
@@ -1357,16 +1388,37 @@ public partial class DatabaseHelper
 	/// returns every song.</param>
 	/// <returns>A task that represents the asynchronous operation. The task result contains a list of songs ordered by the specified property, order and limit.
 	/// If an exception occurs, an empty list is returned.</returns>
-	public async Task<List<Song>> LoadSongsFromDB(SongProperty orderBy = SongProperty.Title, bool ascending = true, int limit = 0, string? whereCondition = null)
+	public async Task<List<Song>> LoadSongsFromDB(SongProperty orderBy = SongProperty.Title, bool ascending = true, int limit = 0, string? whereCondition = null, object[]? whereArgs = null)
 	{
 		try
 		{
-			return await _database.QueryAsync<Song>($"SELECT * FROM Songs {(whereCondition == null ? "" : $" WHERE {whereCondition}")} ORDER BY {orderBy.ToString()} {(ascending ? "ASC" : "DESC")}{(limit > 0 ? $" LIMIT {limit}" : "")}");
+			return await _database.QueryAsync<Song>(
+				$"SELECT * FROM Songs {(whereCondition == null ? "" : $" WHERE {whereCondition}")} ORDER BY {orderBy.ToString()} {(ascending ? "ASC" : "DESC")}{(limit > 0 ? $" LIMIT {limit}" : "")}",
+				whereArgs ?? []);
 		}
 		catch (Exception)
 		{
 			return [];
 		}
+	}
+
+	/// <summary>
+	/// Loads songs whose <paramref name="column"/> exactly matches <paramref name="value"/> using a parameterized SQL query.
+	/// </summary>
+	public Task<List<Song>> LoadSongsByColumnAsync(SongProperty column, string value, SongProperty orderBy = SongProperty.Title, bool ascending = true)
+		=> LoadSongsFromDB(orderBy, ascending, whereCondition: $"{column} = ?", whereArgs: [value]);
+
+	/// <summary>
+	/// Loads songs whose <paramref name="column"/> exactly matches any value in <paramref name="values"/> using a parameterized SQL query.
+	/// </summary>
+	public Task<List<Song>> LoadSongsByColumnValuesAsync(SongProperty column, IEnumerable<string> values, SongProperty orderBy = SongProperty.Title, bool ascending = true)
+	{
+		var valueArray = values.Cast<object>().ToArray();
+		if (valueArray.Length == 0)
+			return Task.FromResult<List<Song>>([]);
+
+		string placeholders = string.Join(",", Enumerable.Repeat("?", valueArray.Length));
+		return LoadSongsFromDB(orderBy, ascending, whereCondition: $"{column} IN ({placeholders})", whereArgs: valueArray);
 	}
 
 	/// <summary>
@@ -1465,11 +1517,7 @@ public partial class DatabaseHelper
 				if (forPlaySession)
 				{
 					conn.Execute("UPDATE ExternalSongs SET InPlaySession = 0");
-					string? activePath = _activeExternalPlaybackPath;
-					if (!string.IsNullOrEmpty(activePath))
-						conn.Execute("DELETE FROM ExternalSongs WHERE Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)", activePath);
-					else
-						conn.Execute("DELETE FROM ExternalSongs WHERE Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
+					DeleteUnprotectedExternalSongsCore(conn);
 				}
 
 				int order = 0;
@@ -1573,6 +1621,7 @@ public partial class DatabaseHelper
 	/// preserving any external tracks still waiting in <c>QueuedPlayingList</c> until played once.
 	/// </summary>
 	private volatile string? _activeExternalPlaybackPath;
+	private string? _pendingExternalPlaybackPath;
 
 	/// <summary>
 	/// Records the track currently loading or playing so <see cref="ClearExternalSongsAsync"/>
@@ -1583,25 +1632,58 @@ public partial class DatabaseHelper
 		_activeExternalPlaybackPath = path;
 	}
 
+	/// <summary>
+	/// Records a queued track being dequeued and loaded so <see cref="ClearExternalSongsAsync"/>
+	/// retains its <c>ExternalSongs</c> metadata row alongside the active track until loading completes.
+	/// </summary>
+	public void SetPendingExternalPlaybackPath(string? path)
+	{
+		Volatile.Write(ref _pendingExternalPlaybackPath, path);
+	}
+
+	/// <summary>
+	/// Clears the pending external playback path if it still matches <paramref name="path"/>.
+	/// </summary>
+	public void ClearPendingExternalPlaybackPath(string path)
+	{
+		Interlocked.CompareExchange(ref _pendingExternalPlaybackPath, null, path);
+	}
+
+	private void DeleteUnprotectedExternalSongsCore(SQLiteConnection conn)
+	{
+		string? activePath = _activeExternalPlaybackPath;
+		string? pendingPath = Volatile.Read(ref _pendingExternalPlaybackPath);
+		if (!string.IsNullOrEmpty(activePath) && !string.IsNullOrEmpty(pendingPath))
+		{
+			conn.Execute(
+				"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)",
+				activePath, pendingPath);
+		}
+		else if (!string.IsNullOrEmpty(activePath) || !string.IsNullOrEmpty(pendingPath))
+		{
+			string keepPath = !string.IsNullOrEmpty(activePath) ? activePath : pendingPath!;
+			conn.Execute(
+				"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)",
+				keepPath);
+		}
+		else
+		{
+			conn.Execute(
+				"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
+		}
+	}
+
 	public async Task ClearExternalSongsAsync(bool includePlaySession = true)
 	{
 		try
 		{
-			if (includePlaySession)
-				await _database.ExecuteAsync("UPDATE ExternalSongs SET InPlaySession = 0");
+			await _database.RunInTransactionAsync(conn =>
+			{
+				if (includePlaySession)
+					conn.Execute("UPDATE ExternalSongs SET InPlaySession = 0");
 
-			string? activePath = _activeExternalPlaybackPath;
-			if (!string.IsNullOrEmpty(activePath))
-			{
-				await _database.ExecuteAsync(
-					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)",
-					activePath);
-			}
-			else
-			{
-				await _database.ExecuteAsync(
-					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
-			}
+				DeleteUnprotectedExternalSongsCore(conn);
+			});
 		}
 		catch
 		{
@@ -2909,7 +2991,7 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task<List<YearModel>> GetSongsGroupedByYear(bool ascending = true)
 	{
-		var result = await _database.QueryAsync<YearModel>(@$"SELECT CASE WHEN TRIM(Year) = 'Unknown Year' THEN 'Unknown' ELSE Year END AS Year, COUNT(*) AS Count, SUM(Duration) AS TotalDuration
+		var result = await _database.QueryAsync<YearModel>(@$"SELECT CASE WHEN TRIM(Year) = 'Unknown Year' THEN 'Unknown' ELSE Year END AS Year, Year AS YearKey, COUNT(*) AS Count, SUM(Duration) AS TotalDuration
 															  FROM Songs
 															  WHERE Year IS NOT NULL AND TRIM(Year) != ''
 															  GROUP BY Year
@@ -2932,7 +3014,7 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task<List<GenreModel>> GetSongsGroupedByGenre(bool ascending = true)
 	{
-		var result = await _database.QueryAsync<GenreModel>(@$"SELECT CASE WHEN TRIM(Genre) = 'Unknown Genre' THEN 'Unknown' ELSE Genre END AS Genre, COUNT(*) AS Count, SUM(Duration) AS TotalDuration
+		var result = await _database.QueryAsync<GenreModel>(@$"SELECT CASE WHEN TRIM(Genre) = 'Unknown Genre' THEN 'Unknown' ELSE Genre END AS Genre, Genre AS GenreKey, COUNT(*) AS Count, SUM(Duration) AS TotalDuration
 															   FROM Songs
 															   WHERE Genre IS NOT NULL AND TRIM(Genre) != ''
 															   GROUP BY Genre
@@ -2951,7 +3033,7 @@ public partial class DatabaseHelper
 	/// <see cref="AlbumModel"/> objects.</returns>
 	public async Task<List<AlbumModel>> GetSongsGroupedByAlbum(bool ascending = true)
 	{
-		var result = await _database.QueryAsync<AlbumModel>(@$"SELECT CASE WHEN TRIM(Album) = 'Unknown Album' THEN 'Unknown' ELSE Album END AS Album, COUNT(*) AS Count, SUM(Duration) AS TotalDuration,
+		var result = await _database.QueryAsync<AlbumModel>(@$"SELECT CASE WHEN TRIM(Album) = 'Unknown Album' THEN 'Unknown' ELSE Album END AS Album, Album AS AlbumKey, COUNT(*) AS Count, SUM(Duration) AS TotalDuration,
 															   COALESCE(NULLIF(MAX(CASE WHEN Cover NOT LIKE '%{Constants.DefaultCoverFileName}' THEN Cover END), ''), MAX(Cover), '') AS Cover
 															   FROM Songs
 															   WHERE Album IS NOT NULL AND TRIM(Album) != ''
@@ -2981,7 +3063,8 @@ public partial class DatabaseHelper
 	/// It defines patterns for common separators such as ",", "&amp;", "and", "feat.", "ft.", "x", etc.,
 	/// ensuring case-insensitivity and cultural variance while using a compiled regex for optimal performance.
 	/// </summary>
-	private Regex _artistSplitRegex = new(@"\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\bx\b)\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+	private static readonly TimeSpan ArtistRegexTimeout = TimeSpan.FromMilliseconds(250);
+	private Regex _artistSplitRegex = new(DefaultArtistSplitPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, ArtistRegexTimeout);
 
 	/// <summary>
 	/// A private field used to store a collection of active exception patterns for artist name splitting.
@@ -3034,17 +3117,81 @@ public partial class DatabaseHelper
 	/// <returns>
 	/// A task that represents the asynchronous operation of reloading the artist split rules and exception patterns.
 	/// </returns>
-	private async Task ReloadArtistSplitRules()
-	{
-		var splitters = await _database.QueryAsync<ArtistSplitRule>("SELECT Pattern, IsRegex FROM ArtistSplitRules WHERE Active = 1 AND Type = 'Splitter'");
+	private const string DefaultArtistSplitPattern = @"\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\bx\b)\s*";
 
+	private static Regex CompileArtistSplitRegex(IEnumerable<ArtistSplitRule> splitters)
+	{
 		var parts = new List<string>();
 		foreach (var r in splitters)
-			parts.Add(r.IsRegex ? r.Pattern : Regex.Escape(r.Pattern));
+		{
+			if (string.IsNullOrWhiteSpace(r.Pattern))
+				continue;
 
-		string pattern = parts.Count > 0 ? @"\s*(?:" + string.Join("|", parts) + @")\s*" : @"\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\bx\b)\s*";
+			if (r.IsRegex)
+			{
+				// Validate each rule on its own so unbalanced groups across rules cannot sneak through.
+				_ = new Regex(r.Pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+				parts.Add(r.Pattern);
+			}
+			else
+			{
+				parts.Add(Regex.Escape(r.Pattern));
+			}
+		}
 
-		_artistSplitRegex = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+		string pattern = parts.Count > 0 ? @"\s*(?:" + string.Join("|", parts) + @")\s*" : DefaultArtistSplitPattern;
+		return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, ArtistRegexTimeout);
+	}
+
+	private async Task ReloadArtistSplitRules()
+	{
+		var splitters = await _database.QueryAsync<ArtistSplitRule>("SELECT Id, Pattern, IsRegex FROM ArtistSplitRules WHERE Active = 1 AND Type = 'Splitter'");
+
+		try
+		{
+			_artistSplitRegex = CompileArtistSplitRegex(splitters);
+		}
+		catch (ArgumentException)
+		{
+			var validSplitters = new List<ArtistSplitRule>();
+			var invalidIds = new List<int>();
+			foreach (var r in splitters)
+			{
+				if (!r.IsRegex)
+				{
+					validSplitters.Add(r);
+					continue;
+				}
+
+				try
+				{
+					_ = new Regex(r.Pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+					validSplitters.Add(r);
+				}
+				catch (ArgumentException)
+				{
+					invalidIds.Add(r.Id);
+				}
+			}
+
+			if (invalidIds.Count > 0)
+			{
+				await _database.RunInTransactionAsync(conn =>
+				{
+					foreach (int id in invalidIds)
+						conn.Execute("UPDATE ArtistSplitRules SET Active = 0 WHERE Id = ?", id);
+				});
+			}
+
+			try
+			{
+				_artistSplitRegex = CompileArtistSplitRegex(validSplitters);
+			}
+			catch (ArgumentException)
+			{
+				_artistSplitRegex = new Regex(DefaultArtistSplitPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, ArtistRegexTimeout);
+			}
+		}
 
 		var exceptions = await _database.QueryAsync<ArtistSplitRule>("SELECT Pattern FROM ArtistSplitRules WHERE Active = 1 AND Type = 'Exception'");
 
@@ -3094,7 +3241,17 @@ public partial class DatabaseHelper
 			placeholderMap[placeholder] = exc;
 		}
 
-		foreach (var raw in _artistSplitRegex.Split(source))
+		string[] rawTokens;
+		try
+		{
+			rawTokens = _artistSplitRegex.Split(source);
+		}
+		catch (RegexMatchTimeoutException)
+		{
+			rawTokens = [artistsField];
+		}
+
+		foreach (var raw in rawTokens)
 		{
 			var token = NormalizeArtist(raw);
 			if (token.Length == 0) continue;
@@ -3210,7 +3367,7 @@ public partial class DatabaseHelper
 	/// </returns>
 	public async Task<List<ArtistModel>> GetSongsGroupedByArtist(bool ascending = true)
 	{
-		var result = await _database.QueryAsync<ArtistModel>($@"SELECT CASE WHEN TRIM(A.Name) = 'Unknown Artist' THEN 'Unknown' ELSE A.Name END AS Artist, COUNT(*) AS Count, SUM(S.Duration) AS TotalDuration
+		var result = await _database.QueryAsync<ArtistModel>($@"SELECT A.Id AS ArtistId, CASE WHEN TRIM(A.Name) = 'Unknown Artist' THEN 'Unknown' ELSE A.Name END AS Artist, A.Name AS ArtistKey, COUNT(*) AS Count, SUM(S.Duration) AS TotalDuration
 																FROM Artists A
 																JOIN SongArtists SA ON SA.ArtistId = A.Id
 																JOIN Songs S ON S.Path = SA.SongPath
@@ -3271,7 +3428,7 @@ public partial class DatabaseHelper
 						 WHERE A.Name IN ({placeholders}) COLLATE NOCASE
 						 ORDER BY S.{orderBy} {(ascending ? "ASC" : "DESC")}";
 
-			var args = names.Select(n => (object)n.ToLowerInvariant()).ToArray();
+			var args = names.Cast<object>().ToArray();
 			return await _database.QueryAsync<Song>(sql, args);
 		}
 		else
@@ -3285,7 +3442,7 @@ public partial class DatabaseHelper
 						 HAVING COUNT(DISTINCT A.Id) = ?
 						 ORDER BY S.{orderBy} {(ascending ? "ASC" : "DESC")}";
 
-			var argsList = names.Select(n => (object)n.ToLowerInvariant()).ToList();
+			var argsList = names.Cast<object>().ToList();
 			argsList.Add(names.Count);
 			return await _database.QueryAsync<Song>(sql, argsList.ToArray());
 		}
@@ -3725,6 +3882,8 @@ public partial class DatabaseHelper
 
 			MoveSongLinks(conn, oldPath, newPath);
 		});
+
+		await RebuildFts();
 	}
 
 	/// <summary>
@@ -4326,6 +4485,7 @@ public partial class DatabaseHelper
 					var hydrateSql = $@"WITH ranks(Name, Ord) AS (VALUES {values})
 										SELECT
 										CASE WHEN TRIM(S.Album) = 'Unknown Album' THEN 'Unknown' ELSE S.Album END AS Album,
+										S.Album AS AlbumKey,
 										COUNT(*) AS Count,
 										SUM(S.Duration) AS TotalDuration,
 										COALESCE(NULLIF(MAX(CASE WHEN S.Cover NOT LIKE '%{Constants.DefaultCoverFileName}' THEN S.Cover END), ''), MAX(S.Cover), '') AS Cover
@@ -4662,10 +4822,60 @@ public partial class DatabaseHelper
 	}
 
 	/// <summary>
+	/// Validates the resulting active artist split regex set without modifying the database.
+	/// </summary>
+	public async Task ValidateArtistSplitRulesAsync(List<ArtistRuleBackupEntry> rules, RestoreConflictMode mode)
+	{
+		var existingSplitters = mode == RestoreConflictMode.Replace
+			? await _database.QueryAsync<ArtistSplitRule>("SELECT Type, Pattern, IsRegex, Active, IsBuiltIn FROM ArtistSplitRules WHERE Type = 'Splitter' AND IsBuiltIn = 1")
+			: await _database.QueryAsync<ArtistSplitRule>("SELECT Type, Pattern, IsRegex, Active, IsBuiltIn FROM ArtistSplitRules WHERE Type = 'Splitter'");
+
+		var candidateSplitters = new Dictionary<(string Pattern, bool IsRegex), ArtistSplitRule>();
+		foreach (var existing in existingSplitters)
+			candidateSplitters[(existing.Pattern, existing.IsRegex)] = existing;
+
+		foreach (var rule in rules)
+		{
+			if (string.IsNullOrWhiteSpace(rule.Pattern) || !string.Equals(rule.Type, "Splitter", StringComparison.Ordinal))
+				continue;
+
+			var key = (rule.Pattern, rule.IsRegex);
+			if (candidateSplitters.TryGetValue(key, out var existing))
+			{
+				existing.Active = mode == RestoreConflictMode.Merge
+					? (existing.Active || rule.Active)
+					: rule.Active;
+			}
+			else
+			{
+				candidateSplitters[key] = new ArtistSplitRule
+				{
+					Type = rule.Type,
+					Pattern = rule.Pattern,
+					IsRegex = rule.IsRegex,
+					Active = rule.Active,
+					IsBuiltIn = rule.IsBuiltIn
+				};
+			}
+		}
+
+		try
+		{
+			_ = CompileArtistSplitRegex(candidateSplitters.Values.Where(r => r.Active));
+		}
+		catch (ArgumentException ex)
+		{
+			throw new ArgumentException($"Backup contains an invalid artist split regex rule: {ex.Message}", ex);
+		}
+	}
+
+	/// <summary>
 	/// Restores <c>ArtistSplitRules</c> in <c>Replace</c> or <c>Merge</c> mode and reloads/rebuilds artist links if songs exist.
 	/// </summary>
 	public async Task RestoreArtistSplitRulesAsync(List<ArtistRuleBackupEntry> rules, RestoreConflictMode mode)
 	{
+		await ValidateArtistSplitRulesAsync(rules, mode);
+
 		await _database.RunInTransactionAsync(conn =>
 		{
 			if (mode == RestoreConflictMode.Replace)

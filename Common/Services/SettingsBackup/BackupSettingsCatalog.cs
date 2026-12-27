@@ -39,6 +39,7 @@ public static class BackupSettingsCatalog
 		// Device-bound DPAPI auto-backup PIN (excluded so backups stay portable across devices)
 		nameof(LocalSave.AutoBackupPinEnabled),
 		nameof(LocalSave.AutoBackupProtectedPin),
+		nameof(LocalSave.AutoBackupLastExitFailure),
 
 		// Backed up and restored directly with PlayHistory on BackupPayload instead of AppSettings
 		nameof(LocalSave.DetailedStatsStartDate)
@@ -149,7 +150,7 @@ public static class BackupSettingsCatalog
 
 			foreach (var kvp in payload.AppSettings)
 			{
-				if (IsExcludedKey(kvp.Key))
+				if (IsExcludedKey(kvp.Key) || IsPageSettingKey(kvp.Key))
 					continue;
 
 				if (conflictMode == RestoreConflictMode.Merge && values.ContainsKey(kvp.Key))
@@ -180,7 +181,7 @@ public static class BackupSettingsCatalog
 
 			foreach (var kvp in payload.PageSettings)
 			{
-				if (IsExcludedKey(kvp.Key))
+				if (IsExcludedKey(kvp.Key) || !IsPageSettingKey(kvp.Key))
 					continue;
 
 				if (conflictMode == RestoreConflictMode.Merge && values.ContainsKey(kvp.Key))

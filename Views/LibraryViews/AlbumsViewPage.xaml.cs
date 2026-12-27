@@ -320,9 +320,11 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 
 		if (playlist != null && albumModel != null)
 		{
-			var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
-																		 ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																		 whereCondition: $"{SongProperty.Album.ToString()} = '{(albumModel.Album == "Unknown" ? "Unknown Album" : albumModel.Album).Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
+			var songList = await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+				SongProperty.Album,
+				albumModel.EffectiveKey,
+				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
+				ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 			await DatabaseHelper.Instance.AddSongsToPlaylist(playlist, songList.Select(s => s.Path).ToList());
 			GlobalNotification.Success($"All {songList.Count} {(songList.Count == 1 ? "song/track" : "songs/tracks")} of Album {albumModel.Album} added to {playlist} playlist.", subTitle: "Playlist", duration: TimeSpan.FromSeconds(3), key: "playlist-add");
 		}
@@ -333,9 +335,11 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 
 		var albumModels = AlbumTileView.SelectedItems;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Album.ToString()} IN ({string.Join(",", albumModels.Select(y => $"'{((y as AlbumModel)?.Album == "Unknown" ? "Unknown Album" : (y as AlbumModel)?.Album)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'"))})");
+		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
+			SongProperty.Album,
+			albumModels.OfType<AlbumModel>().Select(y => y.EffectiveKey),
+			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
+			ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 
 		if (playlist != null)
 		{
@@ -359,9 +363,13 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var albumModel = (sender as MenuFlyoutItem)?.DataContext as AlbumModel;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Album.ToString()} = '{(albumModel?.Album == "Unknown" ? "Unknown Album" : albumModel?.Album)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
+		var songList = albumModel == null
+			? []
+			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+				SongProperty.Album,
+				albumModel.EffectiveKey,
+				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
+				ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
 		if (songPaths.Count == 0)
 			return;
@@ -384,9 +392,13 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var albumModel = (sender as MenuFlyoutItem)?.DataContext as AlbumModel;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Album.ToString()} = '{(albumModel?.Album == "Unknown" ? "Unknown Album" : albumModel?.Album)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
+		var songList = albumModel == null
+			? []
+			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+				SongProperty.Album,
+				albumModel.EffectiveKey,
+				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
+				ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
@@ -412,9 +424,13 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 		DeleteDialog.Visibility = Visibility.Visible;
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var albumModel = (sender as MenuFlyoutItem)?.DataContext as AlbumModel;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Album.ToString()} = '{(albumModel?.Album == "Unknown" ? "Unknown Album" : albumModel?.Album)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
+		var songList = albumModel == null
+			? []
+			: await DatabaseHelper.Instance.LoadSongsByColumnAsync(
+				SongProperty.Album,
+				albumModel.EffectiveKey,
+				orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
+				ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
 
 		if (songPaths?.Count > 0)
@@ -522,9 +538,11 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var albumModels = AlbumTileView.SelectedItems;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Album.ToString()} IN ({string.Join(",", albumModels.Select(y => $"'{((y as AlbumModel)?.Album == "Unknown" ? "Unknown Album" : (y as AlbumModel)?.Album)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'"))})");
+		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
+			SongProperty.Album,
+			albumModels.OfType<AlbumModel>().Select(y => y.EffectiveKey),
+			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
+			ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
 
 		await DatabaseHelper.Instance.AddSongsToQueuedPlayingList(songPaths);
@@ -547,9 +565,11 @@ public sealed partial class AlbumsViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var albumModels = AlbumTileView.SelectedItems;
-		var songList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
-																	 ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
-																	 whereCondition: $"{SongProperty.Album.ToString()} IN ({string.Join(",", albumModels.Select(y => $"'{((y as AlbumModel)?.Album == "Unknown" ? "Unknown Album" : (y as AlbumModel)?.Album)?.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'"))})");
+		var songList = await DatabaseHelper.Instance.LoadSongsByColumnValuesAsync(
+			SongProperty.Album,
+			albumModels.OfType<AlbumModel>().Select(y => y.EffectiveKey),
+			orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.AlbumDetailViewSortBy)]?.ToString() ?? "Title"),
+			ascending: (localSettings.Values[nameof(LocalSave.AlbumDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 		List<string> songPaths = songList.Select(s => s.Path).ToList();
 
 		DeleteDialog.Visibility = Visibility.Visible;

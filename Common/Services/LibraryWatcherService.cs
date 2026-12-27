@@ -206,7 +206,7 @@ public static class LibraryWatcherService
 			{
 				// Don't downgrade Created -> Changed; a burst of writes right after
 				// creation is still "this file is new", not "this file was modified".
-				if (existing.ChangeType != WatcherChangeTypes.Created)
+				if (existing.ChangeType != WatcherChangeTypes.Created || changeType == WatcherChangeTypes.Deleted)
 					existing.ChangeType = changeType;
 
 				existing.LastEventUtc = DateTime.UtcNow;
@@ -326,23 +326,14 @@ public static class LibraryWatcherService
 
 			if (oldTracked && !newTracked)
 			{
-				await DatabaseHelper.Instance.DeleteSongFromDB(oldPath);
-				await DatabaseHelper.Instance.DeleteFileScanMeta(new List<string> { oldPath });
-				_deferredDeletes.TryRemove(oldPath, out _);
 				_recentlyCreated.TryRemove(oldPath, out _);
-
-				// Deleted from the database — refresh whichever library/playlist page is visible
-				MainPage._instance?.RefreshVisibleLibraryPage();
+				EnqueueChange(oldPath, WatcherChangeTypes.Deleted);
 				return;
 			}
 
 			if (!oldTracked && newTracked)
 			{
-				await Tunetastic.Common.Operations.FileChangeProcessor.ProcessFileChange(newPath, FileChangeType.Created);
-				RememberCreated(newPath);
-
-				// A new entry was added — refresh whichever library/playlist page is visible
-				MainPage._instance?.RefreshVisibleLibraryPage();
+				EnqueueChange(newPath, WatcherChangeTypes.Created);
 				return;
 			}
 
@@ -393,14 +384,14 @@ public static class LibraryWatcherService
 	/// matched to anything.
 	/// </summary>
 	/// <returns><see langword="true"/> when at least one entry was removed from the database.</returns>
-	private static async Task<bool> ApplyExpiredDeletes()
+	private static async Task<bool> ApplyExpiredDeletes(bool forceAll = false)
 	{
 		var now = DateTime.UtcNow;
 		bool applied = false;
 
 		foreach (var entry in _deferredDeletes.ToList())
 		{
-			if (now - entry.Value < DeleteGraceWindow)
+			if (!forceAll && now - entry.Value < DeleteGraceWindow)
 				continue;
 
 			_deferredDeletes.TryRemove(entry.Key, out _);
@@ -485,6 +476,8 @@ public static class LibraryWatcherService
 
 			if (readyPaths.Count == 0)
 			{
+				if (forceAll)
+					deletionsApplied |= await ApplyExpiredDeletes(forceAll: true);
 				if (deletionsApplied)
 					await RefreshAfterBatch();
 				return;
@@ -604,6 +597,9 @@ public static class LibraryWatcherService
 					GlobalNotification.Error($"Couldn't refresh the library entry for:\n{path}\n{ex.Message}");
 				}
 			}
+
+			if (forceAll)
+				await ApplyExpiredDeletes(forceAll: true);
 
 			await RefreshAfterBatch();
 		}

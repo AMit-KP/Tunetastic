@@ -304,16 +304,36 @@ public static class PlaylistPickerPopup
 
 	private static void NotifyRunningInstanceRefreshPlaylists(string playlistName, int addedCount, bool hasExternal, string[] externalFolders)
 	{
+		// Skip retrying when no running main instance owns the mutex so headless exit stays instant.
 		try
 		{
-			using var client = new NamedPipeClientStream(".", "Tunetastic.InstancePing", PipeDirection.Out);
-			client.Connect(150);
-			using var writer = new StreamWriter(client) { AutoFlush = true };
-			writer.WriteLine(EncodeRefreshPlaylistsMessage(playlistName, addedCount, hasExternal, externalFolders));
+			if (!Mutex.TryOpenExisting("Tunetastic.Mutex", out var existingMutex))
+				return;
+
+			existingMutex.Dispose();
 		}
 		catch
 		{
-			// Main app is not running; nothing to refresh.
+			// Fall through to bounded connection attempts if mutex inspection is unavailable.
+		}
+
+		string message = EncodeRefreshPlaylistsMessage(playlistName, addedCount, hasExternal, externalFolders);
+
+		for (int attempt = 0; attempt < 12; attempt++)
+		{
+			try
+			{
+				using var client = new NamedPipeClientStream(".", "Tunetastic.InstancePing", PipeDirection.Out);
+				client.Connect(200);
+				using var writer = new StreamWriter(client) { AutoFlush = true };
+				writer.WriteLine(message);
+				return;
+			}
+			catch
+			{
+				if (attempt < 11)
+					Thread.Sleep(50);
+			}
 		}
 	}
 

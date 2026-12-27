@@ -282,7 +282,7 @@ public sealed partial class AlbumDetailPage : SongListPageBase
 		IOrderedEnumerable<string>? availableLetters = null;
 		bool hasSpecialCharacters = false;
 
-		var newList = await DatabaseHelper.Instance.LoadSongsFromDB(orderBy: Enum.Parse<SongProperty>(sortBy), ascending: AscOrder, whereCondition: $"{SongProperty.Album.ToString()} = '{ActualAlbumGroup.Text.Replace("'", "''").Replace("\\", "\\\\").Replace("\"", "\\\"")}'");
+		var newList = await DatabaseHelper.Instance.LoadSongsByColumnAsync(SongProperty.Album, ActualAlbumGroup.Text, orderBy: Enum.Parse<SongProperty>(sortBy), ascending: AscOrder);
 		AlbumGroupSongs.Clear();
 		AlbumGroupSongs.AddRange(newList);
 		newList = null;

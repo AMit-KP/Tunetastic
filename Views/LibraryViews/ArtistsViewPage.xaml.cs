@@ -335,7 +335,7 @@ public sealed partial class ArtistsViewPage : TileListPageBase
 
 		if (playlist != null && artistModel != null)
 		{
-			var songList = await DatabaseHelper.Instance.GetSongsByArtist(artistName: artistModel.Artist == "Unknown" ? "Unknown Artist" : artistModel.Artist!,
+			var songList = await DatabaseHelper.Instance.GetSongsByArtist(artistName: artistModel.EffectiveKey,
 																		  orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.ArtistDetailViewSortBy)]?.ToString() ?? "Title"),
 																		  ascending: (localSettings.Values[nameof(LocalSave.ArtistDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 
@@ -348,7 +348,7 @@ public sealed partial class ArtistsViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var artistModels = ArtistTileView.SelectedItems;
-		var songList = await DatabaseHelper.Instance.GetSongsByArtists(artistNames: artistModels.Select(x => ((x as ArtistModel)?.Artist == "Unknown" ? "Unknown Artist" : (x as ArtistModel)?.Artist)!).ToList(),
+		var songList = await DatabaseHelper.Instance.GetSongsByArtists(artistNames: artistModels.OfType<ArtistModel>().Select(x => x.EffectiveKey).ToList(),
 																	   orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.ArtistDetailViewSortBy)]?.ToString() ?? "Title"),
 																	   ascending: (localSettings.Values[nameof(LocalSave.ArtistDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
 																	   matchAll: false);
@@ -377,7 +377,7 @@ public sealed partial class ArtistsViewPage : TileListPageBase
 		var artistModel = (sender as MenuFlyoutItem)?.DataContext as ArtistModel;
 		if (artistModel != null)
 		{
-			var songList = await DatabaseHelper.Instance.GetSongsByArtist(artistName: artistModel.Artist == "Unknown" ? "Unknown Artist" : artistModel.Artist ?? "",
+			var songList = await DatabaseHelper.Instance.GetSongsByArtist(artistName: artistModel.EffectiveKey,
 																		  orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.ArtistDetailViewSortBy)]?.ToString() ?? "Title"),
 																		  ascending: (localSettings.Values[nameof(LocalSave.ArtistDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 			List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -403,7 +403,7 @@ public sealed partial class ArtistsViewPage : TileListPageBase
 		var artistModel = (sender as MenuFlyoutItem)?.DataContext as ArtistModel;
 		if (artistModel != null)
 		{
-			var songList = await DatabaseHelper.Instance.GetSongsByArtist(artistName: artistModel.Artist == "Unknown" ? "Unknown Artist" : artistModel.Artist ?? "",
+			var songList = await DatabaseHelper.Instance.GetSongsByArtist(artistName: artistModel.EffectiveKey,
 																		  orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.ArtistDetailViewSortBy)]?.ToString() ?? "Title"),
 																		  ascending: (localSettings.Values[nameof(LocalSave.ArtistDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 			List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -434,7 +434,7 @@ public sealed partial class ArtistsViewPage : TileListPageBase
 		var artistModel = (sender as MenuFlyoutItem)?.DataContext as ArtistModel;
 		if (artistModel != null)
 		{
-			var songList = await DatabaseHelper.Instance.GetSongsByArtist(artistName: artistModel.Artist == "Unknown" ? "Unknown Artist" : artistModel.Artist ?? "",
+			var songList = await DatabaseHelper.Instance.GetSongsByArtist(artistName: artistModel.EffectiveKey,
 																		  orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.ArtistDetailViewSortBy)]?.ToString() ?? "Title"),
 																		  ascending: (localSettings.Values[nameof(LocalSave.ArtistDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending");
 			List<string> songPaths = songList.Select(s => s.Path).ToList();
@@ -545,7 +545,7 @@ public sealed partial class ArtistsViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var artistModels = ArtistTileView.SelectedItems;
-		var songList = await DatabaseHelper.Instance.GetSongsByArtists(artistNames: artistModels.Select(x => ((x as ArtistModel)?.Artist == "Unknown" ? "Unknown Artist" : (x as ArtistModel)?.Artist)!).ToList(),
+		var songList = await DatabaseHelper.Instance.GetSongsByArtists(artistNames: artistModels.OfType<ArtistModel>().Select(x => x.EffectiveKey).ToList(),
 																	   orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.ArtistDetailViewSortBy)]?.ToString() ?? "Title"),
 																	   ascending: (localSettings.Values[nameof(LocalSave.ArtistDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
 																	   matchAll: false);
@@ -571,7 +571,7 @@ public sealed partial class ArtistsViewPage : TileListPageBase
 	{
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 		var artistModels = ArtistTileView.SelectedItems;
-		var songList = await DatabaseHelper.Instance.GetSongsByArtists(artistNames: artistModels.Select(x => ((x as ArtistModel)?.Artist == "Unknown" ? "Unknown Artist" : (x as ArtistModel)?.Artist)!).ToList(),
+		var songList = await DatabaseHelper.Instance.GetSongsByArtists(artistNames: artistModels.OfType<ArtistModel>().Select(x => x.EffectiveKey).ToList(),
 																	   orderBy: Enum.Parse<SongProperty>(localSettings.Values[nameof(LocalSave.ArtistDetailViewSortBy)]?.ToString() ?? "Title"),
 																	   ascending: (localSettings.Values[nameof(LocalSave.ArtistDetailViewSortOrder)]?.ToString() ?? "Ascending") == "Ascending",
 																	   matchAll: false);

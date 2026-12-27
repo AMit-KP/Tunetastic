@@ -60,6 +60,8 @@ public static class BackupContainer
 	internal const byte PayloadCodecMessagePack = 1;
 	internal const int ZstdCompressionLevel = 5;
 	internal const uint DefaultKdfIterations = 100_000;
+	internal const uint MinKdfIterations = 10_000;
+	internal const uint MaxKdfIterations = 1_000_000;
 	internal const int SaltSizeBytes = 16;
 	internal const int NonceSizeBytes = 12;
 	internal const int TagSizeBytes = 16;
@@ -357,8 +359,8 @@ public static class BackupContainer
 			await stream.ReadExactlyAsync(cryptoPrefix, cancellationToken).ConfigureAwait(false);
 
 			kdfIterations = BinaryPrimitives.ReadUInt32LittleEndian(cryptoPrefix.AsSpan(0, 4));
-			if (kdfIterations == 0)
-				throw new BackupFormatException("Backup header contains an invalid KDF iteration count.");
+			if (kdfIterations < MinKdfIterations || kdfIterations > MaxKdfIterations)
+				throw new BackupFormatException($"Backup header contains an invalid KDF iteration count ({kdfIterations}).");
 
 			salt = cryptoPrefix.AsSpan(4, SaltSizeBytes).ToArray();
 			nonce = cryptoPrefix.AsSpan(4 + SaltSizeBytes, NonceSizeBytes).ToArray();

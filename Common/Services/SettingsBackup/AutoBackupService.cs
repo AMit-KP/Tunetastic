@@ -265,9 +265,60 @@ public static class AutoBackupService
 
 	private static readonly TimeSpan ExitBackupTimeout = TimeSpan.FromSeconds(5);
 
+	private static void RecordExitFailure(string message)
+	{
+		try
+		{
+			string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+			ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.AutoBackupLastExitFailure)] =
+				$"Last exit auto-backup ({timestamp}) did not finish: {message}";
+		}
+		catch
+		{
+			// Best-effort persistence during shutdown
+		}
+	}
+
+	private static void ClearExitFailure()
+	{
+		try
+		{
+			ApplicationData.Current.LocalSettings.Values.Remove(nameof(LocalSave.AutoBackupLastExitFailure));
+		}
+		catch
+		{
+			// Best-effort cleanup
+		}
+	}
+
+	/// <summary>
+	/// Returns and clears any persisted failure message from the previous exit auto-backup.
+	/// </summary>
+	public static string? ConsumePendingExitFailure()
+	{
+		try
+		{
+			var values = ApplicationData.Current.LocalSettings.Values;
+			if (values.TryGetValue(nameof(LocalSave.AutoBackupLastExitFailure), out var raw) &&
+				raw is string message &&
+				!string.IsNullOrWhiteSpace(message))
+			{
+				values.Remove(nameof(LocalSave.AutoBackupLastExitFailure));
+				return message;
+			}
+		}
+		catch
+		{
+			// Ignore if settings are unavailable
+		}
+
+		return null;
+	}
+
 	/// <summary>
 	/// Executes an auto-backup immediately during application shutdown if enabled and set to <see cref="AutoBackupFrequency.BeforeClosing"/>.
 	/// Enforces a hard shutdown deadline and runs blocking I/O off the UI thread so stalled storage cannot prevent exit.
+	/// Persists a failure or timeout notice for the next startup since shutdown suppresses live notifications.
 	/// </summary>
 	public static async Task RunOnExitIfEnabledAsync()
 	{
@@ -278,12 +329,13 @@ public static class AutoBackupService
 
 		var cts = new CancellationTokenSource();
 		using var delayCts = new CancellationTokenSource();
-		var backupTask = Task.Run(() => RunAutoBackupAsync(showNotification: false, cts.Token));
+		var backupTask = Task.Run(() => RunAutoBackupCoreAsync(showNotification: false, isExitBackup: true, cts.Token));
 		var delayTask = Task.Delay(ExitBackupTimeout, delayCts.Token);
 		var completed = await Task.WhenAny(backupTask, delayTask).ConfigureAwait(false);
 		if (completed != backupTask)
 		{
 			cts.Cancel();
+			RecordExitFailure($"timed out after {ExitBackupTimeout.TotalSeconds:0}s before completing.");
 			_ = backupTask.ContinueWith(t => { _ = t.Exception; cts.Dispose(); }, TaskScheduler.Default);
 			return;
 		}
@@ -296,7 +348,10 @@ public static class AutoBackupService
 	/// <summary>
 	/// Creates an auto-backup file in the configured folder and enforces the retention limit.
 	/// </summary>
-	public static async Task RunAutoBackupAsync(bool showNotification, CancellationToken cancellationToken = default)
+	public static Task RunAutoBackupAsync(bool showNotification, CancellationToken cancellationToken = default)
+		=> RunAutoBackupCoreAsync(showNotification, isExitBackup: false, cancellationToken);
+
+	private static async Task RunAutoBackupCoreAsync(bool showNotification, bool isExitBackup, CancellationToken cancellationToken)
 	{
 		await BackupLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 		try
@@ -320,6 +375,9 @@ public static class AutoBackupService
 			int maxBackups = GetMaxBackups();
 			await Task.Run(() => EnforceRetentionPolicy(folder, maxBackups), cancellationToken).ConfigureAwait(false);
 
+			if (!cancellationToken.IsCancellationRequested)
+				ClearExitFailure();
+
 			if (showNotification)
 			{
 				GlobalNotification.Success(
@@ -332,10 +390,14 @@ public static class AutoBackupService
 		}
 		catch (OperationCanceledException)
 		{
-			// Ignore cancellation on shutdown
+			if (isExitBackup)
+				RecordExitFailure($"timed out after {ExitBackupTimeout.TotalSeconds:0}s before completing.");
 		}
 		catch (Exception ex)
 		{
+			if (isExitBackup)
+				RecordExitFailure(ex.Message);
+
 			if (showNotification)
 			{
 				GlobalNotification.Error(

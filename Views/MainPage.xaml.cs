@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.Storage.Pickers;
 using TagLib;
+using Tunetastic.Common.Services.SettingsBackup;
 using Tunetastic.Views.Common;
 using Tunetastic.Views.LibraryViews;
 using Tunetastic.Views.PlaylistViews;
@@ -747,10 +748,26 @@ public sealed partial class MainPage : Page
 			ShowNewLibraryScanNotification(msg);
 		}
 
-		while (App.TryDequeueExternalActivation(out var pending))
+		var exitBackupFailure = AutoBackupService.ConsumePendingExitFailure();
+		if (!string.IsNullOrEmpty(exitBackupFailure))
 		{
-			await HandleExternalActivationAsync(pending.Action, pending.Paths);
+			GlobalNotification.Error(
+				$"{exitBackupFailure}\nCheck your backup folder/PIN settings or run a manual backup.",
+				subTitle: "Auto-Backup",
+				duration: TimeSpan.FromSeconds(30),
+				key: "auto-backup",
+				actions:
+				[
+					new NotificationAction("Open Settings", () =>
+					{
+						MainWindow._instance?.RestoreFromTrayOrTaskbar();
+						App.Current.NavService.NavigateTo(typeof(SettingsPage));
+					})
+				]);
 		}
+
+		_externalActivationsReady = true;
+		await DrainExternalActivationsAsync();
 	}
 
 	/// <summary>
@@ -1350,7 +1367,7 @@ public sealed partial class MainPage : Page
 					try
 					{
 						using var audioModel = TagLib.File.Create(songData.Path);
-						CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.MainPlayer, audioModel.Tag.Pictures, Path.GetFileName(songData.Cover));
+						thumbnailFilePath = CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.MainPlayer, audioModel.Tag.Pictures, Path.GetFileName(songData.Cover));
 					}
 					catch
 					{
@@ -1818,6 +1835,24 @@ ShowEditSongInfo:
 				Interlocked.Exchange(ref _libraryRefreshInProgress, 0);
 			}
 		});
+	}
+
+	/// <summary>
+	/// Refreshes the currently visible page after an external playlist picker import.
+	/// Reloads a <see cref="PlayListTemplate"/> only when it matches <paramref name="playlistName"/>,
+	/// and reloads other library views when external tracks were added to the library.
+	/// </summary>
+	public void RefreshVisiblePageAfterPlaylistImport(string playlistName, bool hasExternal)
+	{
+		if (NavFrame.Content is PlayListTemplate playlistPage)
+		{
+			if (string.Equals(playlistPage.PlaylistName, playlistName, StringComparison.Ordinal))
+				RefreshVisibleLibraryPage();
+		}
+		else if (hasExternal && NavFrame.Content is TunetasticPageBase)
+		{
+			RefreshVisibleLibraryPage();
+		}
 	}
 
 	private async void ClearButton_Click(object sender, RoutedEventArgs e)
@@ -2661,6 +2696,39 @@ ShowEditSongInfo:
 	private static async Task LaunchStoreFallbackAsync()
 	{
 		await Windows.System.Launcher.LaunchUriAsync(new Uri("https://apps.microsoft.com/detail/9PCCNQZTD6PX?mode=full"));
+	}
+
+	private bool _externalActivationsReady;
+	private bool _isDrainingExternalActivations;
+
+	/// <summary>
+	/// Drains buffered and incoming external activations strictly in FIFO order.
+	/// Must be called on the UI thread.
+	/// </summary>
+	public async Task DrainExternalActivationsAsync()
+	{
+		if (!_externalActivationsReady || _isDrainingExternalActivations)
+			return;
+
+		_isDrainingExternalActivations = true;
+		try
+		{
+			while (App.TryDequeueExternalActivation(out var pending))
+			{
+				try
+				{
+					await HandleExternalActivationAsync(pending.Action, pending.Paths);
+				}
+				catch (Exception ex)
+				{
+					System.Diagnostics.Debug.WriteLine($"External activation '{pending.Action}' failed: {ex.Message}");
+				}
+			}
+		}
+		finally
+		{
+			_isDrainingExternalActivations = false;
+		}
 	}
 
 	/// <summary>

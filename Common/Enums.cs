@@ -315,6 +315,7 @@ public enum LocalSave
 	AutoBackupProtectedPin,
 	AutoBackupFrequency,
 	AutoBackupMaxCount,
+	AutoBackupLastExitFailure,
 	NotificationMonitor,
 	DetailedStatsStartDate
 }

@@ -222,9 +222,10 @@ public class LibraryScanner
 
 		if (libraries?.Count > 0)
 		{
-			var uniqueFolders = ComputeEffectiveRoots(libraries);
+			var availableLibraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var uniqueFolders = ComputeEffectiveRoots(libraries, availableLibraries);
 
-			var options = new EnumerationOptions { RecurseSubdirectories = true };
+			var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, MaxRecursionDepth = 128 };
 
 			foreach (var folder in uniqueFolders)
 			{
@@ -242,9 +243,6 @@ public class LibraryScanner
 			var songsContainer = new ConcurrentBag<Song>();
 			var expectedTagVersions = new ConcurrentDictionary<string, long>(StringComparer.OrdinalIgnoreCase);
 			var scanMetaByPath = new ConcurrentDictionary<string, FileScanMeta>(StringComparer.OrdinalIgnoreCase);
-
-			// ConcurrentDictionary used as a concurrent HashSet for duplicate detection
-			var uniqueMetadata = new ConcurrentDictionary<(string Title, string Artist, string Album), byte>();
 
 			int processedFiles = 0;
 			int totalFiles = audioFiles.Count;
@@ -276,7 +274,7 @@ public class LibraryScanner
 						failedFiles.Add(filePath);
 					}
 
-					if (song.Duration > ignoreTrackDuration && (!ignoreDuplicates || uniqueMetadata.TryAdd((song.Title, song.Artists, song.Album), 0)))
+					if (song.Duration > ignoreTrackDuration)
 					{
 						songsContainer.Add(song);
 						expectedTagVersions[filePath] = versionBefore;
@@ -307,16 +305,18 @@ public class LibraryScanner
 				}
 			);
 
+			int songsCount = 0;
 			try
 			{
 				SetScanState(99, "Updating library database...");
-				await AutoBackupService.RunWithBackupLockAsync(async () =>
+				songsCount = await AutoBackupService.RunWithBackupLockAsync(async () =>
 				{
-					await DatabaseHelper.Instance.UpdateSongsDatabase(songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath);
+					int savedCount = await DatabaseHelper.Instance.UpdateSongsDatabase(
+						songsContainer.ToList(), thumbnailSession, expectedTagVersions, scanMetaByPath, ignoreDuplicates, ignoreTrackDuration);
 					await DatabaseHelper.Instance.ClearExternalSongsAsync();
 					await DatabaseHelper.Instance.WipeFileScanMeta();
 					await DatabaseHelper.Instance.UpdateFileScanMeta(scanMetaByPath.Values.ToList());
-					return true;
+					return savedCount;
 				});
 				thumbnailSession.Commit();
 				CoverImageConverter.ClearCache();
@@ -334,9 +334,8 @@ public class LibraryScanner
 
 			var librariesCount = libraries.Count;
 			var scannedLibraries = libraries
-				.Where(lib => uniqueFolders.Any(root => IsSameOrNestedPath(lib, root)))
+				.Where(lib => availableLibraries.Contains(lib) && uniqueFolders.Any(root => IsSameOrNestedPath(lib, root)))
 				.ToList();
-			var songsCount = songsContainer.Count;
 			var foldersCount = foldersWithMusic.Count;
 			extensions = null!;
 			uniqueFolders = null!;
@@ -510,8 +509,9 @@ public class LibraryScanner
 	/// folders that no longer exist are reported through <see cref="GlobalNotification"/> and left out.
 	/// </remarks>
 	/// <param name="libraries">The library root paths as persisted in the database.</param>
+	/// <param name="availableLibraries">Optional set populated with every library path that existed during discovery (including available nested libraries).</param>
 	/// <returns>The distinct effective roots to enumerate, ordered by path length ascending.</returns>
-	internal static List<string> ComputeEffectiveRoots(List<string> libraries)
+	internal static List<string> ComputeEffectiveRoots(List<string> libraries, HashSet<string>? availableLibraries = null)
 	{
 		libraries = libraries.OrderBy(f => f.Length).ToList();
 
@@ -535,6 +535,7 @@ public class LibraryScanner
 			}
 			else
 			{
+				availableLibraries?.Add(folder);
 				if (!uniqueFolders.Any(parent => IsSameOrNestedPath(folder, parent)))
 					uniqueFolders.Add(folder);
 			}
