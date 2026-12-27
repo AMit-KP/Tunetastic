@@ -76,7 +76,11 @@ public static class TrackFileHelper
 	{
 		try
 		{
-			var folder = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(folderPath);
+			var resolvedPath = folderPath.Trim();
+			if (resolvedPath.Length == 2 && char.IsAsciiLetter(resolvedPath[0]) && resolvedPath[1] == ':')
+				resolvedPath += Path.DirectorySeparatorChar;
+
+			var folder = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(resolvedPath);
 			var parent = await folder.GetParentAsync();
 			if (parent is not null)
 			{
