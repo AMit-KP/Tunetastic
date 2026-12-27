@@ -118,6 +118,7 @@ public sealed partial class FolderDetailPage : SongListPageBase
 			AddToPlaylist?.Visibility = Visibility.Collapsed;
 			PlaylistSeparator?.Visibility = Visibility.Collapsed;
 			InfoTagMenuItem?.Visibility = Visibility.Collapsed;
+			OpenFolderMenuItem?.Visibility = Visibility.Collapsed;
 			InfoSeparator?.Visibility = Visibility.Collapsed;
 			DeleteMenuItem?.Visibility = Visibility.Collapsed;
 			DeleteSeparator?.Visibility = Visibility.Collapsed;
@@ -127,6 +128,7 @@ public sealed partial class FolderDetailPage : SongListPageBase
 			AddToPlaylist?.Visibility = Visibility.Visible;
 			PlaylistSeparator?.Visibility = Visibility.Visible;
 			InfoTagMenuItem?.Visibility = Visibility.Visible;
+			OpenFolderMenuItem?.Visibility = Visibility.Visible;
 			InfoSeparator?.Visibility = Visibility.Visible;
 			DeleteMenuItem?.Visibility = Visibility.Visible;
 			DeleteSeparator?.Visibility = Visibility.Visible;
@@ -256,6 +258,13 @@ public sealed partial class FolderDetailPage : SongListPageBase
 		var songData = (sender as MenuFlyoutItem)?.DataContext as Song;
 		if (songData is not null && !songData.IsFolder)
 			MainPage._instance?.ShowSongInfo(await DatabaseHelper.Instance.GetSongByPath(songData.Path));
+	}
+
+	private void MenuFlyoutItemOpenFolder_OnClick(object sender, RoutedEventArgs e)
+	{
+		var songData = (sender as MenuFlyoutItem)?.DataContext as Song;
+		if (songData is not null && !songData.IsFolder && !string.IsNullOrWhiteSpace(songData.Path))
+			TrackFileHelper.OpenFolderSelectingFile(songData.Path);
 	}
 
 	private async void MenuFlyoutItemDelete_OnClick(object sender, RoutedEventArgs e)
