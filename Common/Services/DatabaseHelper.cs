@@ -3877,6 +3877,8 @@ public partial class DatabaseHelper
 
 			MoveSongLinks(conn, oldPath, newPath);
 		});
+
+		await RebuildFts();
 	}
 
 	/// <summary>

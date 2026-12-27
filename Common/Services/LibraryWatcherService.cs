@@ -326,23 +326,14 @@ public static class LibraryWatcherService
 
 			if (oldTracked && !newTracked)
 			{
-				await DatabaseHelper.Instance.DeleteSongFromDB(oldPath);
-				await DatabaseHelper.Instance.DeleteFileScanMeta(new List<string> { oldPath });
-				_deferredDeletes.TryRemove(oldPath, out _);
 				_recentlyCreated.TryRemove(oldPath, out _);
-
-				// Deleted from the database — refresh whichever library/playlist page is visible
-				MainPage._instance?.RefreshVisibleLibraryPage();
+				EnqueueChange(oldPath, WatcherChangeTypes.Deleted);
 				return;
 			}
 
 			if (!oldTracked && newTracked)
 			{
-				await Tunetastic.Common.Operations.FileChangeProcessor.ProcessFileChange(newPath, FileChangeType.Created);
-				RememberCreated(newPath);
-
-				// A new entry was added — refresh whichever library/playlist page is visible
-				MainPage._instance?.RefreshVisibleLibraryPage();
+				EnqueueChange(newPath, WatcherChangeTypes.Created);
 				return;
 			}
 
