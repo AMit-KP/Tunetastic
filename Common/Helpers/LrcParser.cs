@@ -87,7 +87,12 @@ public static partial class LrcParser
 			// runs, each with its own timer-driven opacity/scale animation.
 			text = KaraokeTagRegex().Replace(text, "").Trim();
 			if (text.Length > MaxLineLength)
-				text = text[..MaxLineLength];
+			{
+				int cutLength = char.IsHighSurrogate(text[MaxLineLength - 1]) && char.IsLowSurrogate(text[MaxLineLength])
+					? MaxLineLength - 1
+					: MaxLineLength;
+				text = text[..cutLength];
+			}
 
 			int expandedForLine = 0;
 			foreach (Match match in matches)
