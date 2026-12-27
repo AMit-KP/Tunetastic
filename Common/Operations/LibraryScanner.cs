@@ -225,7 +225,7 @@ public class LibraryScanner
 			var availableLibraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			var uniqueFolders = ComputeEffectiveRoots(libraries, availableLibraries);
 
-			var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 128 };
+			var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, MaxRecursionDepth = 128 };
 
 			foreach (var folder in uniqueFolders)
 			{
