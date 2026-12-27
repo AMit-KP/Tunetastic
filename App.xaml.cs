@@ -274,8 +274,8 @@ public partial class App : Application
 				}
 				catch
 				{
-					consecutiveFailures = Math.Min(consecutiveFailures + 1, 5);
-					int delayMs = Math.Min(250 * (1 << (consecutiveFailures - 1)), 4000);
+					consecutiveFailures = Math.Min(consecutiveFailures + 1, 4);
+					int delayMs = Math.Min(250 * (1 << (consecutiveFailures - 1)), 2000);
 					await Task.Delay(delayMs).ConfigureAwait(false);
 				}
 			}
