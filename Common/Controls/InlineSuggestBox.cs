@@ -411,7 +411,11 @@ public sealed class InlineSuggestBox : Control
 		if (_textBox is null || _textBox.FocusState == FocusState.Unfocused) return;
 
 		string fullText = Text;
-		var (typed, _) = GetCurrentToken(fullText);
+		if (!TryGetCurrentToken(fullText, out var typed, out _))
+		{
+			ClearState();
+			return;
+		}
 
 		if (string.IsNullOrEmpty(typed) || SuggestionSource is null)
 		{
@@ -456,7 +460,7 @@ public sealed class InlineSuggestBox : Control
 		if (_textBox is null || string.IsNullOrEmpty(_currentFullMatch)) return;
 
 		string realTyped = Text;
-		var (typed, tokenStart) = GetCurrentToken(realTyped);
+		if (!TryGetCurrentToken(realTyped, out var typed, out var tokenStart)) return;
 
 		string prefix = realTyped.Substring(0, tokenStart);
 		string suffix = SuggestionSuffix ?? string.Empty;
@@ -482,7 +486,7 @@ public sealed class InlineSuggestBox : Control
 
 		string acceptedToken = _currentFullMatch;
 		string realTyped = Text;
-		var (_, tokenStart) = GetCurrentToken(realTyped);
+		if (!TryGetCurrentToken(realTyped, out _, out var tokenStart)) return;
 		string prefix = realTyped.Substring(0, tokenStart);
 		string acceptedFullText = prefix + acceptedToken; // suffix intentionally excluded
 
@@ -530,13 +534,20 @@ public sealed class InlineSuggestBox : Control
 
 	/// <summary>
 	/// Gets the current token from the full text based on split rules.
+	/// Returns <see langword="false"/> when a rule times out so callers fail closed instead of using a wrong token boundary.
 	/// </summary>
 	/// <param name="fullText">The full text to parse.</param>
-	/// <returns>A tuple containing the token and its start index.</returns>
-	private (string token, int startIndex) GetCurrentToken(string fullText)
+	/// <param name="token">The parsed trailing token when successful.</param>
+	/// <param name="startIndex">The start index of <paramref name="token"/> within <paramref name="fullText"/>.</param>
+	/// <returns><see langword="true"/> if parsing completed without timing out; otherwise <see langword="false"/>.</returns>
+	private bool TryGetCurrentToken(string fullText, out string token, out int startIndex)
 	{
 		if (!MultiSuggestEnabled || SplitRules is null || SplitRules.Count == 0)
-			return (fullText, 0);
+		{
+			token = fullText;
+			startIndex = 0;
+			return true;
+		}
 
 		int lastSplitEnd = -1;
 
@@ -553,18 +564,32 @@ public sealed class InlineSuggestBox : Control
 						lastSplitEnd = end;
 				}
 			}
-			catch (Exception ex) when (ex is RegexMatchTimeoutException or ArgumentException)
+			catch (RegexMatchTimeoutException)
 			{
-				// Skip invalid or slow rules so artist editing stays responsive.
+				// Fail closed rather than returning a truncated or shifted token start.
+				token = string.Empty;
+				startIndex = 0;
+				return false;
+			}
+			catch (ArgumentException)
+			{
+				// Skip invalid syntax rules so valid rules and editing remain usable.
 			}
 		}
 
-		if (lastSplitEnd < 0) return (fullText, 0);
+		if (lastSplitEnd < 0)
+		{
+			token = fullText;
+			startIndex = 0;
+			return true;
+		}
 
 		int tokenStart = lastSplitEnd;
 		while (tokenStart < fullText.Length && fullText[tokenStart] == ' ')
 			tokenStart++;
 
-		return (fullText.Substring(tokenStart), tokenStart);
+		token = fullText.Substring(tokenStart);
+		startIndex = tokenStart;
+		return true;
 	}
 }
