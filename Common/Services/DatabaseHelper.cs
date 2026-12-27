@@ -3243,7 +3243,7 @@ public partial class DatabaseHelper
 		}
 		catch (RegexMatchTimeoutException)
 		{
-			rawTokens = [source];
+			rawTokens = [artistsField];
 		}
 
 		foreach (var raw in rawTokens)
