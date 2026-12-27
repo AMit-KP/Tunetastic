@@ -973,7 +973,10 @@ public sealed partial class SettingsPage : Page
 		var lrcOffsetStandard = bool.Parse(localSettings.Values[nameof(LocalSave.LRCOffsetSOfficialtandard)]?.ToString() ?? "false") ? "Official" : "Intuitive";
 		LRCOffsetStandard.SelectedItem = LRCOffsetStandard.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == lrcOffsetStandard);
 
+		ShowLyricsIndicatorsToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ShowLyricsIndicators)]?.ToString() ?? "true");
+
 		LRCOffsetStandard.SelectionChanged += LRCOffsetStandard_SelectionChanged;
+		ShowLyricsIndicatorsToggle.Toggled += ShowLyricsIndicatorsToggle_Toggled;
 		PlayPauseStopFadeSlider.ValueChanged += PlayPauseStopFadeSlider_OnValueChanged;
 
 		//NOTE Uncomment when crossfade is implemented properly
@@ -1751,6 +1754,13 @@ public sealed partial class SettingsPage : Page
 			var isOfficial = selctedItem.Tag.ToString() == "Official";
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.LRCOffsetSOfficialtandard)] = isOfficial;
 		}
+	}
+
+	private void ShowLyricsIndicatorsToggle_Toggled(object sender, RoutedEventArgs e)
+	{
+		bool isOn = ShowLyricsIndicatorsToggle.IsOn;
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowLyricsIndicators)] = isOn;
+		LyricsIndicatorBadge.SetFeatureEnabled(isOn);
 	}
 
 	private async void AutoSyncSwitch_Toggled(object sender, RoutedEventArgs e)

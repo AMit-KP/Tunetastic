@@ -387,6 +387,10 @@
 					              ToolTipService.ToolTip="Applies straightforward timestamp addition. Positive values add time to delay lyrics, while negative values shift lyrics earlier. Ideal if you expect + to push lyrics forward into the timeline." />
 				</ComboBox>
 			</dev:SettingsCard>
+			<dev:SettingsCard Description="Show a compact icon next to tracks in library and playlist views indicating whether synced lyrics, an external .lrc file, or unsynced lyrics are available."
+			                  Header="Show Lyrics Indicators">
+				<ToggleSwitch x:Name="ShowLyricsIndicatorsToggle" />
+			</dev:SettingsCard>
 
 			<!--  Appearance & behavior  -->
 
