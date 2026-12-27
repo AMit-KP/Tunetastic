@@ -209,6 +209,12 @@ public partial class DatabaseHelper
 	/// <c>idx_ArtistSplitRules_*</c>) and rebuilds both FTS tables.
 	/// </summary>
 	/// <returns>A <see cref="Task"/> that completes once schema creation, migration, and seeding have finished.</returns>
+	/// <summary>
+	/// Set during <see cref="InitializeDatabase"/> when the <c>LyricsFlags</c> column is newly added
+	/// (or existing rows still have uncomputed embedded lyrics flags) so a background backfill runs once.
+	/// </summary>
+	public bool NeedsLyricsFlagsBackfill { get; private set; }
+
 	public async Task InitializeDatabase()
 	{
 		string? overridePath = Environment.GetEnvironmentVariable("TUNETASTIC_DB_PATH");
@@ -220,13 +226,15 @@ public partial class DatabaseHelper
 			Directory.CreateDirectory(directory);
 		_database = new SQLiteAsyncConnection(dbPath);
 
-		async Task AddColumnIfMissing(string table, string column, string typeDef)
+		async Task<bool> AddColumnIfMissing(string table, string column, string typeDef)
 		{
 			var columns = await _database.QueryAsync<PragmaTableInfo>($"PRAGMA table_info({table})");
 			if (!columns.Any(c => string.Equals(c.Name, column, StringComparison.OrdinalIgnoreCase)))
 			{
 				await _database.ExecuteAsync($"ALTER TABLE {table} ADD COLUMN {column} {typeDef}");
+				return true;
 			}
+			return false;
 		}
 
 		await _database.ExecuteAsync("PRAGMA foreign_keys = ON");
@@ -276,7 +284,17 @@ public partial class DatabaseHelper
 									   Track INTEGER)");
 
 		await AddColumnIfMissing("Songs", "Track", "INTEGER");
-		await AddColumnIfMissing("Songs", "LyricsFlags", "INTEGER NOT NULL DEFAULT 0");
+		bool addedLyricsFlags = await AddColumnIfMissing("Songs", "LyricsFlags", "INTEGER NOT NULL DEFAULT 0");
+		if (addedLyricsFlags)
+		{
+			NeedsLyricsFlagsBackfill = true;
+		}
+		else
+		{
+			int missingEmbedded = await _database.ExecuteScalarAsync<int>(
+				"SELECT COUNT(*) FROM Songs WHERE Lyrics IS NOT NULL AND TRIM(Lyrics) != '' AND (LyricsFlags & 3) = 0");
+			NeedsLyricsFlagsBackfill = missingEmbedded > 0;
+		}
 
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_Songs_Path_nocase ON Songs(Path COLLATE NOCASE)");
 		await _database.ExecuteAsync(@"CREATE INDEX IF NOT EXISTS idx_Songs_Title_nocase ON Songs(Title COLLATE NOCASE)");
@@ -2369,6 +2387,63 @@ public partial class DatabaseHelper
 			BumpPathTagVersion(path);
 
 		return updated;
+	}
+
+	/// <summary>
+	/// Recomputes and persists <see cref="Song.LyricsFlags"/> for existing songs whose flags were not yet
+	/// populated (embedded lyrics plus valid sidecar <c>.lrc</c> files). Intended to run on a background thread.
+	/// </summary>
+	/// <returns>The number of song rows whose <c>LyricsFlags</c> changed.</returns>
+	public async Task<int> BackfillLyricsFlagsAsync()
+	{
+		var rows = await _database.QueryAsync<Song>("SELECT Path, Lyrics, LyricsFlags FROM Songs WHERE Path IS NOT NULL AND Path != ''");
+		var updates = new List<(string Path, int Flags)>();
+
+		foreach (var row in rows)
+		{
+			int computed = (int)LrcParser.ComputeLyricsFlags(row.Lyrics, row.Path);
+			if (computed != row.LyricsFlags)
+				updates.Add((row.Path, computed));
+		}
+
+		int changed = 0;
+		if (updates.Count > 0)
+		{
+			await _database.RunInTransactionAsync(conn =>
+			{
+				foreach (var (path, flags) in updates)
+				{
+					changed += conn.Execute(
+						"UPDATE Songs SET LyricsFlags = ? WHERE Path = ? AND LyricsFlags != ?",
+						flags, path, flags);
+				}
+			});
+		}
+
+		var extRows = await _database.QueryAsync<Song>("SELECT Path, Lyrics, LyricsFlags FROM ExternalSongs WHERE Path IS NOT NULL AND Path != ''");
+		var extUpdates = new List<(string Path, int Flags)>();
+		foreach (var row in extRows)
+		{
+			int computed = (int)LrcParser.ComputeLyricsFlags(row.Lyrics, row.Path);
+			if (computed != row.LyricsFlags)
+				extUpdates.Add((row.Path, computed));
+		}
+
+		if (extUpdates.Count > 0)
+		{
+			await _database.RunInTransactionAsync(conn =>
+			{
+				foreach (var (path, flags) in extUpdates)
+				{
+					conn.Execute(
+						"UPDATE ExternalSongs SET LyricsFlags = ? WHERE Path = ? AND LyricsFlags != ?",
+						flags, path, flags);
+				}
+			});
+		}
+
+		NeedsLyricsFlagsBackfill = false;
+		return changed;
 	}
 
 	/// <summary>
