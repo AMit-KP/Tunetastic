@@ -1272,7 +1272,8 @@ public partial class DatabaseHelper
 						if (hasPendingOverlay)
 							ApplyPendingTagFields(song, pendingSong!, libPending!);
 
-						if (uniqueMetadata != null && !uniqueMetadata.Add((song.Title, song.Artists, song.Album)))
+						bool isDuplicate = uniqueMetadata != null && !uniqueMetadata.Add((song.Title, song.Artists, song.Album));
+						if (isDuplicate && !hasPendingOverlay)
 							continue;
 
 						restoredPaths.Add(song.Path);
