@@ -1516,11 +1516,7 @@ public partial class DatabaseHelper
 				if (forPlaySession)
 				{
 					conn.Execute("UPDATE ExternalSongs SET InPlaySession = 0");
-					string? activePath = _activeExternalPlaybackPath;
-					if (!string.IsNullOrEmpty(activePath))
-						conn.Execute("DELETE FROM ExternalSongs WHERE Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)", activePath);
-					else
-						conn.Execute("DELETE FROM ExternalSongs WHERE Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
+					DeleteUnprotectedExternalSongsCore(conn);
 				}
 
 				int order = 0;
@@ -1652,33 +1648,41 @@ public partial class DatabaseHelper
 		Interlocked.CompareExchange(ref _pendingExternalPlaybackPath, null, path);
 	}
 
+	private void DeleteUnprotectedExternalSongsCore(SQLiteConnection conn)
+	{
+		string? activePath = _activeExternalPlaybackPath;
+		string? pendingPath = Volatile.Read(ref _pendingExternalPlaybackPath);
+		if (!string.IsNullOrEmpty(activePath) && !string.IsNullOrEmpty(pendingPath))
+		{
+			conn.Execute(
+				"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)",
+				activePath, pendingPath);
+		}
+		else if (!string.IsNullOrEmpty(activePath) || !string.IsNullOrEmpty(pendingPath))
+		{
+			string keepPath = !string.IsNullOrEmpty(activePath) ? activePath : pendingPath!;
+			conn.Execute(
+				"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)",
+				keepPath);
+		}
+		else
+		{
+			conn.Execute(
+				"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
+		}
+	}
+
 	public async Task ClearExternalSongsAsync(bool includePlaySession = true)
 	{
 		try
 		{
-			if (includePlaySession)
-				await _database.ExecuteAsync("UPDATE ExternalSongs SET InPlaySession = 0");
+			await _database.RunInTransactionAsync(conn =>
+			{
+				if (includePlaySession)
+					conn.Execute("UPDATE ExternalSongs SET InPlaySession = 0");
 
-			string? activePath = _activeExternalPlaybackPath;
-			string? pendingPath = Volatile.Read(ref _pendingExternalPlaybackPath);
-			if (!string.IsNullOrEmpty(activePath) && !string.IsNullOrEmpty(pendingPath))
-			{
-				await _database.ExecuteAsync(
-					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)",
-					activePath, pendingPath);
-			}
-			else if (!string.IsNullOrEmpty(activePath) || !string.IsNullOrEmpty(pendingPath))
-			{
-				string keepPath = !string.IsNullOrEmpty(activePath) ? activePath : pendingPath!;
-				await _database.ExecuteAsync(
-					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path != ? COLLATE NOCASE AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)",
-					keepPath);
-			}
-			else
-			{
-				await _database.ExecuteAsync(
-					"DELETE FROM ExternalSongs WHERE InPlaySession = 0 AND Path NOT IN (SELECT Path FROM QueuedPlayingList WHERE IsExternal = 1)");
-			}
+				DeleteUnprotectedExternalSongsCore(conn);
+			});
 		}
 		catch
 		{
