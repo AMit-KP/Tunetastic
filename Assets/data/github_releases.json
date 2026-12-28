@@ -136,5 +136,29 @@
   "published_at": "2026-12-13",
   "prerelease": true,
   "downloads": 5
+ },
+ {
+  "tag": "v1.91.35",
+  "published_at": "2026-12-22",
+  "prerelease": false,
+  "downloads": 12
+ },
+ {
+  "tag": "v1.92.4",
+  "published_at": "2026-12-22",
+  "prerelease": false,
+  "downloads": 19
+ },
+ {
+  "tag": "v1.93.16",
+  "published_at": "2026-12-23",
+  "prerelease": true,
+  "downloads": 2
+ },
+ {
+  "tag": "v1.95.37",
+  "published_at": "2026-12-27",
+  "prerelease": true,
+  "downloads": 2
  }
 ]
