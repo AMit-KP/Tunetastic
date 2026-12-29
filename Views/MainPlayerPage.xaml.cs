@@ -1139,9 +1139,46 @@ public sealed partial class MainPlayerPage : Page
 		await WriteImportedLyricsAsync(songPath, lrcContent);
 	}
 
-	private Task WriteImportedLyricsAsync(string songPath, string lrcContent)
+	private async Task WriteImportedLyricsAsync(string songPath, string lrcContent)
 	{
-		return Task.CompletedTask;
+		await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songPath, async () =>
+		{
+			try
+			{
+				using var audioModel = TagLib.File.Create(songPath);
+				audioModel.Tag.Lyrics = lrcContent;
+				LibraryWatcherService.MarkSelfInitiated(songPath);
+				try
+				{
+					audioModel.Save();
+				}
+				catch
+				{
+					LibraryWatcherService.ClearSelfInitiated(songPath);
+					throw;
+				}
+
+				await DatabaseHelper.Instance.UpdateSongLyrics(songPath, lrcContent);
+				var fileInfo = new FileInfo(songPath);
+				if (fileInfo.Exists)
+					await DatabaseHelper.Instance.UpdateSongFileInfo(songPath, DatabaseHelper.FormatFileSize(fileInfo.Length), fileInfo.LastWriteTime);
+				await DatabaseHelper.Instance.ClearPendingTagWriteFields(songPath, clearLyrics: true);
+				GlobalNotification.Success("Lyrics imported into the music file.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(3.5), key: "lyrics-action");
+			}
+			catch (IOException)
+			{
+				if (await DatabaseHelper.Instance.UpdateSongLyricsAndQueuePendingAsync(songPath, lrcContent))
+					GlobalNotification.Warning("File is in use. Imported lyrics will be applied on track change or app exit.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+				else
+					GlobalNotification.Error("Could not queue lyrics changes because this track is no longer in your library or active queue. Reopen or re-add the track and try again.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
+			}
+			catch (Exception ex)
+			{
+				GlobalNotification.Error($"Could not import lyrics: {ex.Message}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
+			}
+		});
+
+		await UpdateUI();
 	}
 
 	private void ExportLyricsButton_Click(object sender, RoutedEventArgs e)
