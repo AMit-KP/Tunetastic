@@ -973,7 +973,11 @@ public sealed partial class SettingsPage : Page
 		var lrcOffsetStandard = bool.Parse(localSettings.Values[nameof(LocalSave.LRCOffsetSOfficialtandard)]?.ToString() ?? "false") ? "Official" : "Intuitive";
 		LRCOffsetStandard.SelectedItem = LRCOffsetStandard.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == lrcOffsetStandard);
 
+		var currentLyricsIndicatorStyle = LyricsIndicatorBadge.CurrentStyle.ToString();
+		LyricsIndicatorStyleComboBox.SelectedItem = LyricsIndicatorStyleComboBox.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == currentLyricsIndicatorStyle);
+
 		LRCOffsetStandard.SelectionChanged += LRCOffsetStandard_SelectionChanged;
+		LyricsIndicatorStyleComboBox.SelectionChanged += LyricsIndicatorStyleComboBox_SelectionChanged;
 		PlayPauseStopFadeSlider.ValueChanged += PlayPauseStopFadeSlider_OnValueChanged;
 
 		//NOTE Uncomment when crossfade is implemented properly
@@ -1750,6 +1754,16 @@ public sealed partial class SettingsPage : Page
 		{
 			var isOfficial = selctedItem.Tag.ToString() == "Official";
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.LRCOffsetSOfficialtandard)] = isOfficial;
+		}
+	}
+
+	private void LyricsIndicatorStyleComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+	{
+		if (LyricsIndicatorStyleComboBox.SelectedItem is ComboBoxItem selectedItem &&
+			Enum.TryParse<LyricsIndicatorStyle>(selectedItem.Tag?.ToString(), ignoreCase: true, out var style))
+		{
+			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowLyricsIndicators)] = style.ToString();
+			LyricsIndicatorBadge.SetStyle(style);
 		}
 	}
 

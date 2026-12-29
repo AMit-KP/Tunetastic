@@ -367,19 +367,31 @@
 									<Image VerticalAlignment="Center"
 									       Source="{x:Bind Cover, Converter={StaticResource CoverImageConverter}}" />
 								</Grid>
-								<TextBlock HorizontalAlignment="Left"
-								           VerticalAlignment="Center"
-								           Text="{x:Bind Title}"
-								           TextTrimming="CharacterEllipsis">
-									<ToolTipService.ToolTip>
-										<TextBlock TextTrimming="CharacterEllipsis"
-										           TextWrapping="WrapWholeWords">
-											<Run Text="Title: " />
-											<Run FontWeight="Bold"
-											     Text="{x:Bind Title}" />
-										</TextBlock>
-									</ToolTipService.ToolTip>
-								</TextBlock>
+								<Grid HorizontalAlignment="Stretch"
+								      VerticalAlignment="Center"
+								      ColumnSpacing="6">
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="*" />
+										<ColumnDefinition Width="Auto" />
+									</Grid.ColumnDefinitions>
+									<TextBlock Grid.Column="0"
+									           HorizontalAlignment="Left"
+									           VerticalAlignment="Center"
+									           Text="{x:Bind Title}"
+									           TextTrimming="CharacterEllipsis">
+										<ToolTipService.ToolTip>
+											<TextBlock TextTrimming="CharacterEllipsis"
+											           TextWrapping="WrapWholeWords">
+												<Run Text="Title: " />
+												<Run FontWeight="Bold"
+												     Text="{x:Bind Title}" />
+											</TextBlock>
+										</ToolTipService.ToolTip>
+									</TextBlock>
+									<scrubber:LyricsIndicatorBadge Grid.Column="1"
+									                               Margin="0,0,6,0"
+									                               LyricsKind="{x:Bind LyricsKind}" />
+								</Grid>
 								<TextBlock HorizontalAlignment="Left"
 								           VerticalAlignment="Center"
 								           Text="{x:Bind Artists}"
@@ -554,19 +566,25 @@
 									</Grid.RowDefinitions>
 									<Grid Grid.Row="1"
 									      VerticalAlignment="Center">
-										<TextBlock HorizontalAlignment="Right"
-										           VerticalAlignment="Bottom"
-										           HorizontalTextAlignment="Right"
-										           Style="{ThemeResource BodyStrongTextBlockStyle}"
-										           Text="{x:Bind Duration, Converter={StaticResource DurationConverter}}">
-											<ToolTipService.ToolTip>
-												<TextBlock>
-													<Run Text="Duration: " />
-													<Run FontWeight="Bold"
-													     Text="{x:Bind Duration, Converter={StaticResource DurationToFullTimeConverter}}" />
-												</TextBlock>
-											</ToolTipService.ToolTip>
-										</TextBlock>
+										<StackPanel HorizontalAlignment="Right"
+										            VerticalAlignment="Bottom"
+										            Orientation="Horizontal"
+										            Spacing="6">
+											<scrubber:LyricsIndicatorBadge VerticalAlignment="Center"
+											                               LyricsKind="{x:Bind LyricsKind}" />
+											<TextBlock VerticalAlignment="Center"
+											           HorizontalTextAlignment="Right"
+											           Style="{ThemeResource BodyStrongTextBlockStyle}"
+											           Text="{x:Bind Duration, Converter={StaticResource DurationConverter}}">
+												<ToolTipService.ToolTip>
+													<TextBlock>
+														<Run Text="Duration: " />
+														<Run FontWeight="Bold"
+														     Text="{x:Bind Duration, Converter={StaticResource DurationToFullTimeConverter}}" />
+													</TextBlock>
+												</ToolTipService.ToolTip>
+											</TextBlock>
+										</StackPanel>
 									</Grid>
 									<Grid Grid.Row="0"
 									      VerticalAlignment="Center">

@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl x:Class="Tunetastic.Common.Controls.LyricsIndicatorBadge"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             VerticalAlignment="Center"
+             IsHitTestVisible="True"
+             Loaded="OnLoaded"
+             Unloaded="OnUnloaded"
+             Visibility="Collapsed"
+             mc:Ignorable="d">
+
+	<Grid Margin="0,2,0,0">
+		<!--  Full style: Micro text pills (SYNC / LRC / TEXT)  -->
+		<Border x:Name="SyncedPill"
+		        Padding="5,2"
+		        Background="{ThemeResource TextFillColorPrimaryBrush}"
+		        BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+		        BorderThickness="1"
+		        CornerRadius="4"
+		        Visibility="Collapsed">
+			<TextBlock FontFamily="Consolas"
+			           FontSize="{StaticResource LyricsIndicatorFontSize}"
+			           FontWeight="Bold"
+			           Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+			           LineHeight="12"
+			           LineStackingStrategy="BlockLineHeight"
+			           Text="SYNC" />
+		</Border>
+
+		<Border x:Name="ExternalLrcPill"
+		        Padding="5,2"
+		        Background="Transparent"
+		        BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+		        BorderThickness="1.5"
+		        CornerRadius="4"
+		        Visibility="Collapsed">
+			<TextBlock FontFamily="Consolas"
+			           FontSize="{StaticResource LyricsIndicatorFontSize}"
+			           FontWeight="Bold"
+			           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+			           LineHeight="12"
+			           LineStackingStrategy="BlockLineHeight"
+			           Text="LRC" />
+		</Border>
+
+		<Border x:Name="UnsyncedPill"
+		        Padding="5,2"
+		        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+		        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+		        BorderThickness="1"
+		        CornerRadius="4"
+		        Visibility="Collapsed">
+			<TextBlock FontFamily="Consolas"
+			           FontSize="{StaticResource LyricsIndicatorFontSize}"
+			           FontWeight="Bold"
+			           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+			           LineHeight="12"
+			           LineStackingStrategy="BlockLineHeight"
+			           Text="TEXT" />
+		</Border>
+
+		<!--  Compact style: Letter circle monograms (S / L / T)  -->
+		<Border x:Name="SyncedCircle"
+		        Width="14"
+		        Height="14"
+		        Background="{ThemeResource TextFillColorPrimaryBrush}"
+		        BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+		        BorderThickness="1"
+		        CornerRadius="7"
+		        Visibility="Collapsed">
+			<TextBlock HorizontalAlignment="Center"
+			           VerticalAlignment="Center"
+			           FontFamily="Consolas"
+			           FontSize="11"
+			           FontWeight="Bold"
+			           Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+			           LineHeight="11"
+			           LineStackingStrategy="BlockLineHeight"
+			           Text="S" />
+		</Border>
+
+		<Border x:Name="ExternalLrcCircle"
+		        Width="14"
+		        Height="14"
+		        Background="Transparent"
+		        BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+		        BorderThickness="1.25"
+		        CornerRadius="7"
+		        Visibility="Collapsed">
+			<TextBlock HorizontalAlignment="Center"
+			           VerticalAlignment="Center"
+			           FontFamily="Consolas"
+			           FontSize="11"
+			           FontWeight="Bold"
+			           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+			           LineHeight="11"
+			           LineStackingStrategy="BlockLineHeight"
+			           Text="L" />
+		</Border>
+
+		<Border x:Name="UnsyncedCircle"
+		        Width="14"
+		        Height="14"
+		        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+		        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+		        BorderThickness="1"
+		        CornerRadius="7"
+		        Visibility="Collapsed">
+			<TextBlock HorizontalAlignment="Center"
+			           VerticalAlignment="Center"
+			           FontFamily="Consolas"
+			           FontSize="11"
+			           FontWeight="Bold"
+			           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+			           LineHeight="11"
+			           LineStackingStrategy="BlockLineHeight"
+			           Text="T" />
+		</Border>
+	</Grid>
+</UserControl>

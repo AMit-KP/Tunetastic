@@ -19,8 +19,17 @@ public static class LibraryWatcherService
 		public DateTime LastEventUtc;
 	}
 
+	private sealed class PendingLrcRefresh
+	{
+		public DateTime NextAttemptUtc;
+		public int RetryCount;
+	}
+
 	private static readonly Dictionary<string, FileSystemWatcher> _watchers = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly ConcurrentDictionary<string, PendingChange> _pending = new(StringComparer.OrdinalIgnoreCase);
+	private static readonly ConcurrentDictionary<string, PendingLrcRefresh> _pendingLrc = new(StringComparer.OrdinalIgnoreCase);
+	private static readonly TimeSpan LrcRetryDelay = TimeSpan.FromSeconds(2);
+	private const int MaxLrcRetries = 10;
 	private static readonly ConcurrentDictionary<string, DateTime> _selfInitiatedPaths = new(StringComparer.OrdinalIgnoreCase);
 
 	// Deletions are held back for a short grace period, so a move that reaches us as a delete plus a
@@ -99,7 +108,7 @@ public static class LibraryWatcherService
 	/// <returns>A task that represents the asynchronous operation of creating the watchers and the debounce timer.</returns>
 	public static async Task StartWatching()
 	{
-		await StopWatching(drainPending: false);
+		await StopWatching(drainPending: false, clearLrcRetries: false);
 
 		var libraries = new List<string>();
 		foreach (var lib in await DatabaseHelper.Instance.GetAllLibraries())
@@ -143,7 +152,7 @@ public static class LibraryWatcherService
 	/// The pending queue is cleared in either case. A drain that exceeds <see cref="BulkChangeThreshold"/>
 	/// raises <see cref="BulkChangeDetected"/> instead of applying the changes itself.
 	/// </remarks>
-	public static async Task StopWatching(bool drainPending = true)
+	public static async Task StopWatching(bool drainPending = true, bool clearLrcRetries = true)
 	{
 		_debounceTimer?.Dispose();
 		_debounceTimer = null;
@@ -164,6 +173,8 @@ public static class LibraryWatcherService
 			await DrainPendingImmediately();
 
 		_pending.Clear();
+		if (clearLrcRetries)
+			_pendingLrc.Clear();
 	}
 
 	/// <summary>
@@ -258,6 +269,43 @@ public static class LibraryWatcherService
 		}
 	}
 
+	private static bool IsLrcFile(string path)
+	{
+		try
+		{
+			return Path.GetExtension(path).Equals(".lrc", StringComparison.OrdinalIgnoreCase);
+		}
+		catch (Exception)
+		{
+			return false;
+		}
+	}
+
+	private static void EnqueueLrcRefresh(string lrcPath)
+	{
+		_pendingLrc[lrcPath] = new PendingLrcRefresh
+		{
+			NextAttemptUtc = DateTime.UtcNow + QuietWindow,
+			RetryCount = 0
+		};
+	}
+
+	/// <summary>
+	/// Queues a sidecar <c>.lrc</c> path for a delayed retry after a transient read failure,
+	/// resetting no fresh watcher event that may already be pending.
+	/// </summary>
+	public static void QueueExternalLrcRetry(string? lrcPath)
+	{
+		if (string.IsNullOrEmpty(lrcPath))
+			return;
+
+		_pendingLrc.TryAdd(lrcPath, new PendingLrcRefresh
+		{
+			NextAttemptUtc = DateTime.UtcNow + LrcRetryDelay,
+			RetryCount = 1
+		});
+	}
+
 	/// <summary>
 	/// Queues a newly created tracked file for the next batch.
 	/// </summary>
@@ -265,6 +313,11 @@ public static class LibraryWatcherService
 	/// <param name="e">The event data holding the full path of the created file.</param>
 	private static void OnCreated(object sender, FileSystemEventArgs e)
 	{
+		if (IsLrcFile(e.FullPath))
+		{
+			EnqueueLrcRefresh(e.FullPath);
+			return;
+		}
 		if (!IsTrackedExtension(e.FullPath)) return;
 		EnqueueChange(e.FullPath, WatcherChangeTypes.Created);
 	}
@@ -276,6 +329,11 @@ public static class LibraryWatcherService
 	/// <param name="e">The event data holding the full path of the modified file.</param>
 	private static void OnChanged(object sender, FileSystemEventArgs e)
 	{
+		if (IsLrcFile(e.FullPath))
+		{
+			EnqueueLrcRefresh(e.FullPath);
+			return;
+		}
 		if (!IsTrackedExtension(e.FullPath)) return;
 		EnqueueChange(e.FullPath, WatcherChangeTypes.Changed);
 	}
@@ -287,6 +345,11 @@ public static class LibraryWatcherService
 	/// <param name="e">The event data holding the full path of the deleted file.</param>
 	private static void OnDeleted(object sender, FileSystemEventArgs e)
 	{
+		if (IsLrcFile(e.FullPath))
+		{
+			EnqueueLrcRefresh(e.FullPath);
+			return;
+		}
 		if (!IsTrackedExtension(e.FullPath)) return;
 		EnqueueChange(e.FullPath, WatcherChangeTypes.Deleted);
 	}
@@ -319,6 +382,11 @@ public static class LibraryWatcherService
 
 		try
 		{
+			bool oldIsLrc = IsLrcFile(oldPath);
+			bool newIsLrc = IsLrcFile(newPath);
+			if (oldIsLrc) EnqueueLrcRefresh(oldPath);
+			if (newIsLrc) EnqueueLrcRefresh(newPath);
+
 			bool oldTracked = IsTrackedExtension(oldPath);
 			bool newTracked = IsTrackedExtension(newPath);
 
@@ -467,6 +535,7 @@ public static class LibraryWatcherService
 		try
 		{
 			bool deletionsApplied = await ApplyExpiredDeletes();
+			bool lrcUpdated = await FlushPendingLrcChanges(forceAll);
 
 			var now = DateTime.UtcNow;
 			var readyPaths = _pending
@@ -480,6 +549,8 @@ public static class LibraryWatcherService
 					deletionsApplied |= await ApplyExpiredDeletes(forceAll: true);
 				if (deletionsApplied)
 					await RefreshAfterBatch();
+				else if (lrcUpdated)
+					MainPage._instance?.RefreshVisibleLibraryPage();
 				return;
 			}
 
@@ -612,6 +683,72 @@ public static class LibraryWatcherService
 		{
 			Interlocked.Exchange(ref _flushInProgress, 0);
 		}
+	}
+
+	/// <summary>
+	/// Flushes queued <c>.lrc</c> changes by recomputing the <see cref="LyricsFlags.ExternalLrc"/> bit
+	/// on matching songs in the same directory without invoking the audio tag scanner.
+	/// </summary>
+	private static async Task<bool> FlushPendingLrcChanges(bool forceAll)
+	{
+		if (_pendingLrc.IsEmpty)
+			return false;
+
+		var now = DateTime.UtcNow;
+		var readyLrc = _pendingLrc
+			.Where(kv => forceAll || now >= kv.Value.NextAttemptUtc)
+			.Select(kv => kv.Key)
+			.ToList();
+
+		if (readyLrc.Count == 0)
+			return false;
+
+		var affectedKeys = new Dictionary<string, (string LrcPath, int RetryCount)>(StringComparer.OrdinalIgnoreCase);
+		foreach (var lrcPath in readyLrc)
+		{
+			if (!_pendingLrc.TryRemove(lrcPath, out var entry))
+				continue;
+
+			var stemPath = Path.ChangeExtension(lrcPath, null);
+			if (!string.IsNullOrEmpty(stemPath))
+				affectedKeys[stemPath] = (lrcPath, entry.RetryCount);
+		}
+
+		if (affectedKeys.Count == 0)
+			return false;
+
+		var songs = await DatabaseHelper.Instance.GetSongPathsWithMetadataAsync();
+		var updates = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+		var retryEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+		foreach (var song in songs)
+		{
+			var stemPath = Path.ChangeExtension(song.Path, null);
+			if (string.IsNullOrEmpty(stemPath) || !affectedKeys.TryGetValue(stemPath, out var pending))
+				continue;
+
+			LrcParser.TryLoadExternalLrc(song.Path, out var status);
+			if (status == ExternalLrcReadStatus.ReadFailed)
+			{
+				// Preserve the stored ExternalLrc bit and retry later when the lock is released.
+				if (!forceAll && pending.RetryCount < MaxLrcRetries && retryEntries.Add(pending.LrcPath))
+				{
+					_pendingLrc.TryAdd(pending.LrcPath, new PendingLrcRefresh
+					{
+						NextAttemptUtc = DateTime.UtcNow + LrcRetryDelay,
+						RetryCount = pending.RetryCount + 1
+					});
+				}
+				continue;
+			}
+
+			updates[song.Path] = status == ExternalLrcReadStatus.Valid;
+		}
+
+		if (updates.Count == 0)
+			return false;
+
+		return await DatabaseHelper.Instance.UpdateSongExternalLrcFlagsBatchAsync(updates) > 0;
 	}
 
 	/// <summary>

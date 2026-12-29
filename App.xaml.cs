@@ -185,6 +185,23 @@ public partial class App : Application
 
 		rootFrame.Navigate(typeof(MainPage));
 
+		if (DatabaseHelper.Instance.NeedsLyricsFlagsBackfill)
+		{
+			_ = Task.Run(async () =>
+			{
+				try
+				{
+					int changed = await DatabaseHelper.Instance.BackfillLyricsFlagsAsync();
+					if (changed > 0)
+						MainPage._instance?.RefreshVisibleLibraryPage();
+				}
+				catch (Exception)
+				{
+					// Non-fatal; will retry on next startup if embedded rows remain uncomputed
+				}
+			});
+		}
+
 		RainbowFrame.Initialize(App.MainWindow);
 
 		InitializeApp();

@@ -193,6 +193,113 @@ public static partial class LrcParser
 	}
 
 	/// <summary>
+	/// Tries to load an external <c>.lrc</c> file from the same directory as the audio file.
+	/// Returns the file content only if it exists and contains valid synced lyrics.
+	/// </summary>
+	public static string? TryLoadExternalLrc(string? songPath) => TryLoadExternalLrc(songPath, out _);
+
+	/// <summary>
+	/// Tries to load an external <c>.lrc</c> file from the same directory as the audio file,
+	/// distinguishing a transient read error (<see cref="ExternalLrcReadStatus.ReadFailed"/>) from
+	/// confirmed absence or invalid/unsynced content (<see cref="ExternalLrcReadStatus.AbsentOrInvalid"/>).
+	/// </summary>
+	public static string? TryLoadExternalLrc(string? songPath, out ExternalLrcReadStatus status)
+	{
+		if (string.IsNullOrEmpty(songPath))
+		{
+			status = ExternalLrcReadStatus.AbsentOrInvalid;
+			return null;
+		}
+
+		try
+		{
+			var lrcPath = Path.ChangeExtension(songPath, ".lrc");
+			if (string.IsNullOrEmpty(lrcPath) || !File.Exists(lrcPath))
+			{
+				status = ExternalLrcReadStatus.AbsentOrInvalid;
+				return null;
+			}
+
+			var content = File.ReadAllText(lrcPath);
+			if (IsSyncedLyrics(content))
+			{
+				status = ExternalLrcReadStatus.Valid;
+				return content;
+			}
+
+			status = ExternalLrcReadStatus.AbsentOrInvalid;
+			return null;
+		}
+		catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+		{
+			status = ExternalLrcReadStatus.AbsentOrInvalid;
+			return null;
+		}
+		catch
+		{
+			status = ExternalLrcReadStatus.ReadFailed;
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// Computes the embedded lyrics bits (<see cref="LyricsFlags.Synced"/>, <see cref="LyricsFlags.Unsynced"/>,
+	/// or <see cref="LyricsFlags.None"/>) for the given embedded lyrics text.
+	/// </summary>
+	public static LyricsFlags ComputeEmbeddedLyricsFlags(string? lyrics)
+	{
+		if (string.IsNullOrWhiteSpace(lyrics))
+			return LyricsFlags.None;
+
+		return IsSyncedLyrics(lyrics) ? LyricsFlags.Synced : LyricsFlags.Unsynced;
+	}
+
+	/// <summary>
+	/// Computes the combined <see cref="LyricsFlags"/> bitmask from embedded lyrics text and any
+	/// valid synced sidecar <c>.lrc</c> file next to <paramref name="songPath"/>.
+	/// When reading the sidecar fails, the existing <see cref="LyricsFlags.ExternalLrc"/> bit in
+	/// <paramref name="existingFlags"/> is preserved.
+	/// </summary>
+	public static LyricsFlags ComputeLyricsFlags(string? lyrics, string? songPath, LyricsFlags existingFlags = LyricsFlags.None)
+		=> ComputeLyricsFlags(lyrics, songPath, out _, existingFlags);
+
+	/// <summary>
+	/// Computes the combined <see cref="LyricsFlags"/> bitmask and returns the sidecar read status
+	/// so persistence callers can preserve the existing <see cref="LyricsFlags.ExternalLrc"/> bit
+	/// on <see cref="ExternalLrcReadStatus.ReadFailed"/>.
+	/// </summary>
+	public static LyricsFlags ComputeLyricsFlags(string? lyrics, string? songPath, out ExternalLrcReadStatus status, LyricsFlags existingFlags = LyricsFlags.None)
+	{
+		var flags = ComputeEmbeddedLyricsFlags(lyrics);
+		TryLoadExternalLrc(songPath, out status);
+
+		if (status == ExternalLrcReadStatus.Valid ||
+			(status == ExternalLrcReadStatus.ReadFailed && existingFlags.HasFlag(LyricsFlags.ExternalLrc)))
+		{
+			flags |= LyricsFlags.ExternalLrc;
+		}
+
+		return flags;
+	}
+
+	/// <summary>
+	/// Resolves the single winning <see cref="PrimaryLyricsKind"/> matching playback precedence:
+	/// <see cref="PrimaryLyricsKind.Synced"/> → <see cref="PrimaryLyricsKind.ExternalLrc"/> →
+	/// <see cref="PrimaryLyricsKind.Unsynced"/> → <see cref="PrimaryLyricsKind.None"/>.
+	/// </summary>
+	public static PrimaryLyricsKind ResolvePrimaryLyricsKind(LyricsFlags flags)
+	{
+		if (flags.HasFlag(LyricsFlags.Synced))
+			return PrimaryLyricsKind.Synced;
+		if (flags.HasFlag(LyricsFlags.ExternalLrc))
+			return PrimaryLyricsKind.ExternalLrc;
+		if (flags.HasFlag(LyricsFlags.Unsynced))
+			return PrimaryLyricsKind.Unsynced;
+
+		return PrimaryLyricsKind.None;
+	}
+
+	/// <summary>
 	/// Shifts every timestamp in the given LRC content by the specified offset,
 	/// returning the modified LRC content as a string. Metadata lines (e.g. [ar:], [ti:])
 	/// are left untouched. Timestamps are clamped to a minimum of 00:00.00 so they never go negative.

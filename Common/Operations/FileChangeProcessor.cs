@@ -65,6 +65,11 @@ public static class FileChangeProcessor
 				}
 
 				await DatabaseHelper.Instance.RenameSongPath(path, newPath);
+				LrcParser.TryLoadExternalLrc(newPath, out var lrcStatus);
+				if (lrcStatus == ExternalLrcReadStatus.ReadFailed)
+					LibraryWatcherService.QueueExternalLrcRetry(Path.ChangeExtension(newPath, ".lrc"));
+				else
+					await DatabaseHelper.Instance.UpdateSongExternalLrcFlagAsync(newPath, lrcStatus == ExternalLrcReadStatus.Valid);
 
 				var updatedMeta = LibraryScanner.BuildFileScanMeta(newPath);
 				await DatabaseHelper.Instance.UpdateFileScanMeta([updatedMeta]);

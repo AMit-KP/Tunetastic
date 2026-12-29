@@ -43,20 +43,31 @@ public static class AutoScanReconciler
 		}
 
 		var onDisk = new Dictionary<string, (long FileSizeBytes, long LastModifiedUtc, long CreationTimeUtc)>(StringComparer.OrdinalIgnoreCase);
+		var lrcStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		List<string> effectiveRoots;
 		try
 		{
-			var effectiveRoots = LibraryScanner.ComputeEffectiveRoots(libraries);
+			effectiveRoots = LibraryScanner.ComputeEffectiveRoots(libraries);
 			var extensions = await LibraryScanner.GetEnabledExtensions();
 
 			var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, MaxRecursionDepth = 128 };
 
 			foreach (var folder in effectiveRoots)
 			{
-				var files = Directory.EnumerateFiles(folder, "*.*", options)
-									 .Where(file => extensions.Contains(Path.GetExtension(file).ToLower()));
-
-				foreach (var file in files)
+				foreach (var file in Directory.EnumerateFiles(folder, "*.*", options))
 				{
+					var ext = Path.GetExtension(file);
+					if (ext.Equals(".lrc", StringComparison.OrdinalIgnoreCase))
+					{
+						var stem = Path.ChangeExtension(file, null);
+						if (!string.IsNullOrEmpty(stem))
+							lrcStems.Add(stem);
+						continue;
+					}
+
+					if (!extensions.Contains(ext.ToLower()))
+						continue;
+
 					var fileInfo = new FileInfo(file);
 					onDisk[file] = (fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks, fileInfo.CreationTimeUtc.Ticks);
 				}
@@ -130,6 +141,48 @@ public static class AutoScanReconciler
 		{
 			failedChanges++;
 			GlobalNotification.Error($"Couldn't add the new or changed tracks to the library.\n{ex.Message}", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(15));
+		}
+
+		// Reconcile external .lrc flags for tracks whose sidecar .lrc appeared, changed, or vanished while offline.
+		try
+		{
+			var lrcUpdates = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+			var songs = await DatabaseHelper.Instance.LoadSongsFromDB();
+			foreach (var song in songs)
+			{
+				var songDir = Path.GetDirectoryName(song.Path);
+				bool insideEnumeratedRoot = !string.IsNullOrEmpty(songDir) &&
+					effectiveRoots.Any(root => LibraryScanner.IsSameOrNestedPath(songDir, root));
+				var stem = Path.ChangeExtension(song.Path, null);
+				bool lrcExists = !string.IsNullOrEmpty(stem) && lrcStems.Contains(stem);
+				bool currentlyMarked = ((LyricsFlags)song.LyricsFlags).HasFlag(LyricsFlags.ExternalLrc);
+
+				if (lrcExists || !insideEnumeratedRoot)
+				{
+					LrcParser.TryLoadExternalLrc(song.Path, out var lrcStatus);
+					if (lrcStatus == ExternalLrcReadStatus.ReadFailed)
+					{
+						LibraryWatcherService.QueueExternalLrcRetry(Path.ChangeExtension(song.Path, ".lrc"));
+						continue;
+					}
+
+					bool isValid = lrcStatus == ExternalLrcReadStatus.Valid;
+					if (isValid != currentlyMarked)
+						lrcUpdates[song.Path] = isValid;
+				}
+				else if (currentlyMarked)
+				{
+					lrcUpdates[song.Path] = false;
+				}
+			}
+
+			if (lrcUpdates.Count > 0)
+				await DatabaseHelper.Instance.UpdateSongExternalLrcFlagsBatchAsync(lrcUpdates);
+		}
+		catch (Exception ex)
+		{
+			failedChanges++;
+			GlobalNotification.Error($"Couldn't reconcile external .lrc files.\n{ex.Message}", subTitle: "Auto Sync", duration: TimeSpan.FromSeconds(15));
 		}
 
 		// onDisk holds every extension-matching file currently on disk — the same set a full scan counts —

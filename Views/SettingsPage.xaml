@@ -38,772 +38,786 @@
 		            Padding="{ThemeResource ContentPagePadding}"
 		            HorizontalAlignment="Stretch"
 		            VerticalScrollBarVisibility="Hidden">
-		<StackPanel Margin="20"
-		            Spacing="15">
+			<StackPanel Margin="20"
+			            Spacing="15">
 
 
-			<!--  Library  -->
-			<StackPanel Orientation="Horizontal"
-			            Spacing="10">
-				<FontIcon FontSize="{Binding ElementName=LibraryTextBlock, Path=FontSize}"
-				          Glyph="&#xE8F7;" />
-				<TextBlock x:Name="LibraryTextBlock"
-				           Style="{ThemeResource TitleTextBlockStyle}"
-				           Text="Library &amp; PlayLists" />
-			</StackPanel>
-
-			<controls:AnimatedScanResultLabel />
-
-			<dev:SettingsExpander x:Name="LibraryFolders"
-			                      Description="Click to view libraries added"
-			                      Header="All Libraries"
-			                      ItemsSource="{x:Bind Libraries}">
-				<Button Click="AddNewFolder_ButtonClick"
-				        Content="Add New Folder" />
-
-				<dev:SettingsExpander.ItemTemplate>
-					<DataTemplate x:DataType="common:LibraryModel">
-						<dev:SettingsCard Description="{x:Bind Path}"
-						                  Header="{x:Bind Name}">
-							<Button Click="RemoveFolder_ButtonClick"
-							        CommandParameter="{x:Bind}"
-							        Content="Remove Folder" />
-						</dev:SettingsCard>
-					</DataTemplate>
-				</dev:SettingsExpander.ItemTemplate>
-			</dev:SettingsExpander>
-
-			<dev:SettingsExpander x:Name="FileExt"
-			                      Header="File Extensions"
-			                      ItemsSource="{x:Bind CategorizedFormats}">
-				<StackPanel>
-					<Button x:Name="ExtensionConfirmButton"
-					        Click="ExtensionConfirmButton_Click"
-					        Content="Confirm Selections"
-					        Style="{ThemeResource AccentButtonStyle}"
-					        Visibility="Collapsed" />
-				</StackPanel>
-				<dev:SettingsExpander.ItemTemplate>
-					<DataTemplate x:DataType="common:MusicFormatCategoryModel">
-						<dev:SettingsCard x:Name="ExtensionCats"
-						                  Description="{x:Bind CategoryDescription}">
-							<dev:SettingsCard.Header>
-								<StackPanel Orientation="Horizontal"
-								            Spacing="8">
-									<TextBlock Text="{x:Bind Category}" />
-									<Border Padding="6,0"
-									        VerticalAlignment="Center"
-									        Background="{ThemeResource AccentFillColorDefaultBrush}"
-									        CornerRadius="8"
-									        Visibility="{x:Bind HasEnabledFormats, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-										<TextBlock Margin="0,0,0,1"
-										           HorizontalAlignment="Center"
-										           VerticalAlignment="Center"
-										           FontWeight="SemiBold"
-										           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
-										           Style="{ThemeResource CaptionTextBlockStyle}"
-										           Text="{x:Bind EnabledBadge, Mode=OneWay}"
-										           TextAlignment="Center" />
-									</Border>
-								</StackPanel>
-							</dev:SettingsCard.Header>
-							<StackPanel Orientation="Horizontal"
-							            Spacing="10">
-								<ToggleSwitch IsOn="{x:Bind CategoryEnabled}"
-								              OffContent="Turn on all"
-								              OnContent="Turn off all"
-								              Tag="{x:Bind}"
-								              Toggled="ExtCatToggleSwitch_Toggled" />
-								<Button Click="ConfigureCategoryButton_Click"
-								        Content="Configure"
-								        Tag="{x:Bind}" />
-							</StackPanel>
-						</dev:SettingsCard>
-					</DataTemplate>
-				</dev:SettingsExpander.ItemTemplate>
-			</dev:SettingsExpander>
-
-			<dev:SettingsExpander x:Name="FullScan"
-			                      Description="Clears all songs metadata and inserts completely new metadata. Preserves only Play Count, Last Played Time and Playlist additions for existing tracks/songs."
-			                      Header="Scan Libraries for Songs">
-
+				<!--  Library  -->
 				<StackPanel Orientation="Horizontal"
-				            Spacing="15">
-					<Grid x:Name="CustomProgressBar"
-					      Width="200"
-					      Height="30"
-					      Background="{ThemeResource AccentAAFillColorDisabled}"
-					      BorderBrush="{ThemeResource AccentAAFillColorDefaultBrush}"
-					      BorderThickness="2"
-					      CornerRadius="5"
-					      Visibility="Collapsed">
-						<Rectangle x:Name="ProgressFill"
-						           Height="40"
-						           HorizontalAlignment="Left"
-						           Fill="{ThemeResource AccentAAFillColorDefaultBrush}" />
-						<Grid>
-							<TextBlock x:Name="ProgressFillText"
-							           HorizontalAlignment="Center"
-							           VerticalAlignment="Center"
-							           Style="{ThemeResource BodyStrongTextBlockStyle}" />
-						</Grid>
-					</Grid>
-					<Button x:Name="FullScanButton"
-					        Click="ScanButton_Click"
-					        Content="Full Scan" />
+				            Spacing="10">
+					<FontIcon FontSize="{Binding ElementName=LibraryTextBlock, Path=FontSize}"
+					          Glyph="&#xE8F7;" />
+					<TextBlock x:Name="LibraryTextBlock"
+					           Style="{ThemeResource TitleTextBlockStyle}"
+					           Text="Library &amp; PlayLists" />
 				</StackPanel>
-				<dev:SettingsExpander.Items>
-					<dev:SettingsCard x:Name="IgnoreTrack"
-					                  Header="Ignore Short Tracks">
-						<NumberBox x:Name="IgnoretracksDuration"
-						           Header="Duration"
-						           SmallChange="1"
-						           SpinButtonPlacementMode="Inline" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Description="If turned on, the app will ignore tracks that are already scanned once based on Title, Album, and Artist."
-					                  Header="Ignore Duplicate Tracks">
-						<ToggleSwitch Name="IgnoreDup"
-						              IsOn="False"
-						              Toggled="IgnoreDup_Toggled" />
-					</dev:SettingsCard>
 
-					<dev:SettingsCard Description="Scans the library for tracks when the app starts. If turned on, it will increase the startup time."
-					                  Header="Full Scan At Startup">
-						<ToggleSwitch Name="ScanAtStart"
-						              IsOn="False"
-						              Toggled="ScanAtStart_Toggled" />
-					</dev:SettingsCard>
-				</dev:SettingsExpander.Items>
-			</dev:SettingsExpander>
+				<controls:AnimatedScanResultLabel />
 
-			<dev:SettingsCard Description="Automatically keep your library in sync with changes on disk."
-			                  Header="Auto Sync">
-				<ToggleSwitch Name="AutoSyncSwitch" />
-			</dev:SettingsCard>
+				<dev:SettingsExpander x:Name="LibraryFolders"
+				                      Description="Click to view libraries added"
+				                      Header="All Libraries"
+				                      ItemsSource="{x:Bind Libraries}">
+					<Button Click="AddNewFolder_ButtonClick"
+					        Content="Add New Folder" />
 
-			<dev:SettingsCard Description="Controls visual formatting for terminal commands. Colorful mode displays ANSI colors, badges, and highlighted tags. Plain text restores unformatted monochrome text. Use 'tunetastic --help | Out-Host' for more details."
-			                  Header="CLI Output Style">
-				<ComboBox x:Name="CLIOutputColor">
-					<ComboBoxItem Content="Colorful"
-					              Tag="True"
-					              ToolTipService.ToolTip="Enables rich ANSI colors, status badges, and inline code formatting for terminal output." />
-					<ComboBoxItem Content="Plain Text"
-					              Tag="False"
-					              ToolTipService.ToolTip="Monochrome output without escape codes; ideal for redirecting to text files or minimal terminals." />
-				</ComboBox>
-			</dev:SettingsCard>
+					<dev:SettingsExpander.ItemTemplate>
+						<DataTemplate x:DataType="common:LibraryModel">
+							<dev:SettingsCard Description="{x:Bind Path}"
+							                  Header="{x:Bind Name}">
+								<Button Click="RemoveFolder_ButtonClick"
+								        CommandParameter="{x:Bind}"
+								        Content="Remove Folder" />
+							</dev:SettingsCard>
+						</DataTemplate>
+					</dev:SettingsExpander.ItemTemplate>
+				</dev:SettingsExpander>
 
-			<dev:SettingsExpander x:Name="LibaryPlayListVisiblity"
-			                      Description="Select which Pre-defined Libraries and Playlists to show/hide on Navigation"
-			                      Header="Libraries and Playlists to show">
-				<dev:SettingsExpander.Items>
-					<dev:SettingsCard Header="Artists">
-						<ToggleSwitch x:Name="ArtistsToggle" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Header="Albums">
-						<ToggleSwitch x:Name="AlbumsToggle" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Header="Genres">
-						<ToggleSwitch x:Name="GenresToggle" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Header="Years">
-						<ToggleSwitch x:Name="YearsToggle" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Header="Folders">
-						<ToggleSwitch x:Name="FoldersToggle" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Header="Recently Added">
-						<ToggleSwitch x:Name="RecentlyAddedToggle" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Header="Recently Played">
-						<ToggleSwitch x:Name="RecentlyPlayedToggle" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Header="Most Played">
-						<ToggleSwitch x:Name="MostPlayedToggle" />
-					</dev:SettingsCard>
-				</dev:SettingsExpander.Items>
-			</dev:SettingsExpander>
-
-			<!--  Audio & Playback  -->
-
-			<StackPanel Orientation="Horizontal"
-			            Spacing="10">
-				<FontIcon FontSize="{Binding ElementName=AudioTextBlock, Path=FontSize}"
-				          Glyph="&#xE8D6;" />
-				<TextBlock x:Name="AudioTextBlock"
-				           Style="{ThemeResource TitleTextBlockStyle}"
-				           Text="Audio &amp; Playback" />
-			</StackPanel>
-			<dev:SettingsExpander Description="Click to view all crossfade/fade settings."
-			                      Header="Crossfade/Fade">
-				<dev:SettingsExpander.Items>
-					<dev:SettingsCard x:Name="PlayPauseStopFadeCard"
-					                  Header="Fade Play/Pause/Stop">
-						<StackPanel>
-							<ToggleSwitch x:Name="PlayPauseStopFadeSwitch"
-							              HorizontalAlignment="Right"
-							              Toggled="PlayPauseStopFadeSwitch_OnToggled" />
-							<Slider x:Name="PlayPauseStopFadeSlider"
-							        HorizontalAlignment="Right"
-							        IsEnabledChanged="PlayPauseStopFadeSlider_OnIsEnabledChanged"
-							        LargeChange="1000"
-							        Maximum="1000"
-							        Minimum="100"
-							        SmallChange="10"
-							        SnapsTo="Ticks"
-							        TickFrequency="10"
-							        TickPlacement="None" />
-						</StackPanel>
-					</dev:SettingsCard>
-					<dev:SettingsCard x:Name="AutoAdvanceCard"
-					                  Header="Auto advance Crossfading"
-					                  Visibility="Collapsed">
-						<StackPanel>
-							<ToggleSwitch x:Name="AutoAdvanceSwitch"
-							              HorizontalAlignment="Right"
-							              Toggled="AutoAdvanceSwitch_OnToggled" />
-							<Slider x:Name="AutoAdvanceSlider"
-							        HorizontalAlignment="Right"
-							        IsEnabledChanged="AutoAdvanceSlider_OnIsEnabledChanged"
-							        LargeChange="1000"
-							        Maximum="5000"
-							        Minimum="100"
-							        SmallChange="10"
-							        SnapsTo="Ticks"
-							        TickFrequency="10"
-							        TickPlacement="None" />
-						</StackPanel>
-					</dev:SettingsCard>
-					<dev:SettingsCard x:Name="ManualTrackChangeCard"
-					                  Header="Manual Track Change Crossfading"
-					                  Visibility="Collapsed">
-						<StackPanel>
-							<ToggleSwitch x:Name="ManualTrackChangeSwitch"
-							              HorizontalAlignment="Right"
-							              Toggled="ManualTrackChangeSwitch_OnToggled" />
-							<Slider x:Name="ManualTrackChangeSlider"
-							        HorizontalAlignment="Right"
-							        IsEnabledChanged="ManualTrackChangeSlider_OnIsEnabledChanged"
-							        LargeChange="1000"
-							        Maximum="5000"
-							        Minimum="100"
-							        SmallChange="10"
-							        SnapsTo="Ticks"
-							        TickFrequency="10"
-							        TickPlacement="None" />
-						</StackPanel>
-					</dev:SettingsCard>
-				</dev:SettingsExpander.Items>
-			</dev:SettingsExpander>
-			<dev:SettingsCard Description="When turned on, the app will restart the track that is currently playing when previous button is pressed."
-			                  Header="Previous button restarts the current track">
-				<ToggleSwitch x:Name="PreviousReset"
-				              Toggled="PreviousReset_OnToggled" />
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="When turned on, the app will restart the track that is currently playing when it is selected again."
-			                  Header="Restart Track on Selection">
-				<ToggleSwitch x:Name="RestartTrackOnSelection"
-				              Toggled="RestartTrackOnSelection_OnToggled" />
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="When turned on, the app will use the system volume control. When turned off, the app will use the Tunetastic app volume control."
-			                  Header="Use System Volume Control">
-				<ToggleSwitch x:Name="UseSystemVolume"
-				              Toggled="UseSystemVolume_OnToggled" />
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="When turned on, the app will pause the track that is currently playing when the volume is muted or became 0."
-			                  Header="Pause on Mute">
-				<ToggleSwitch x:Name="PauseOnMute"
-				              Toggled="PauseOnMute_OnToggled" />
-			</dev:SettingsCard>
-			<dev:SettingsCard x:Name="ResumeOnUnmuteSettings"
-			                  Description="When turned on, the app will resume the track that is currently playing when the volume is unmuted or increased more than 0. (It'll only trigger if pause happened because of Pause on Mute)"
-			                  Header="Resume on Unmute">
-				<ToggleSwitch x:Name="ResumeOnUnmute"
-				              Toggled="ResumeOnUnmute_Toggled" />
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="When turned on, the app will start playing the track that was last playing."
-			                  Header="Auto-Start playing track when app starts">
-				<ToggleSwitch x:Name="AutoStart"
-				              Toggled="AutoStart_OnToggled" />
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="When turned on, the app will show the forward and rewind buttons."
-			                  Header="Forward and Rewind Button Visibility">
-				<ToggleSwitch x:Name="ForwardRewindButtonVisibility"
-				              Toggled="ForwardRewindButtonVisibility_Toggled" />
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="When turned on, shows the sleep timer button on the title bar near the volume controls."
-			                  Header="Sleep Timer">
-				<ToggleSwitch x:Name="SleepTimerButtonToggle"
-				              Toggled="SleepTimerButtonToggle_Toggled">
-					<FlyoutBase.AttachedFlyout>
-						<Flyout x:Name="SleepTimerActiveConfirmFlyout"
-						        Closing="SleepTimerActiveConfirmFlyout_Closing"
-						        Placement="BottomEdgeAlignedRight">
-							<Flyout.FlyoutPresenterStyle>
-								<Style TargetType="FlyoutPresenter">
-									<Setter Property="Background" Value="{ThemeResource LayerOnMicaBaseAltFillColorDefault}" />
-								</Style>
-							</Flyout.FlyoutPresenterStyle>
-							<StackPanel MaxWidth="280"
-							            Spacing="12">
-								<TextBlock FontWeight="SemiBold"
-								           Style="{ThemeResource BodyStrongTextBlockStyle}"
-								           Text="Sleep timer is active" />
-								<TextBlock x:Name="SleepTimerActiveConfirmText"
-								           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-								           Style="{ThemeResource BodyTextBlockStyle}"
-								           Text="A sleep timer is currently running. Turning this off will stop the active timer and hide the button."
-								           TextWrapping="Wrap" />
-								<Grid ColumnSpacing="8">
-									<Grid.ColumnDefinitions>
-										<ColumnDefinition Width="*" />
-										<ColumnDefinition Width="*" />
-									</Grid.ColumnDefinitions>
-									<Button x:Name="SleepTimerConfirmKeepButton"
-									        Grid.Column="0"
-									        HorizontalAlignment="Stretch"
-									        Click="SleepTimerConfirmKeepButton_Click"
-									        Content="Keep Running" />
-									<Button x:Name="SleepTimerConfirmStopButton"
-									        Grid.Column="1"
-									        HorizontalAlignment="Stretch"
-									        Click="SleepTimerConfirmStopButton_Click"
-									        Content="Stop &amp; Hide"
-									        Style="{ThemeResource AccentButtonStyle}" />
-								</Grid>
-							</StackPanel>
-						</Flyout>
-					</FlyoutBase.AttachedFlyout>
-				</ToggleSwitch>
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="Defines the sign convention for [offset:] calculations. Select Official Standard for spec-compliant time subtraction (Timestamp - Offset) or Intuitive for straightforward addition (Timestamp + Offset)."
-			                  Header="LRC Offset Standard">
-				<ComboBox x:Name="LRCOffsetStandard">
-					<ComboBoxItem Content="Official Standard"
-					              Tag="Official"
-					              ToolTipService.ToolTip="Follows the formal LRC specification. Positive values subtract time to display lyrics sooner (advancing them), while negative values delay lyrics. Recommended for compatibility with spec-compliant files." />
-					<ComboBoxItem Content="Intuitive/Logical"
-					              Tag="Intuitive"
-					              ToolTipService.ToolTip="Applies straightforward timestamp addition. Positive values add time to delay lyrics, while negative values shift lyrics earlier. Ideal if you expect + to push lyrics forward into the timeline." />
-				</ComboBox>
-			</dev:SettingsCard>
-
-			<!--  Appearance & behavior  -->
-
-			<StackPanel Orientation="Horizontal"
-			            Spacing="10">
-				<FontIcon FontSize="{Binding ElementName=AppearanceTextBlock, Path=FontSize}"
-				          Glyph="&#xE790;" />
-				<TextBlock x:Name="AppearanceTextBlock"
-				           Style="{ThemeResource TitleTextBlockStyle}"
-				           Text="Appearance &amp; Behavior" />
-			</StackPanel>
-			<dev:SettingsCard Description="Help translate Tunetastic into your native language via our Community Translation Studio."
-			                  Header="App language">
-				<Button x:Name="CommunityTranslation"
-				        Click="CommunityTranslation_Click"
-				        Content="Help Translate Tunetastic ↗"
-				        Style="{ThemeResource AccentButtonStyle}" />
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="Select the theme that suits your mood and preference. You can choose from dark, light, or system themes."
-			                  Header="App theme">
-				<ComboBox x:Name="Theme">
-					<ComboBoxItem Content="Light"
-					              Tag="Light" />
-					<ComboBoxItem Content="Dark"
-					              Tag="Dark" />
-					<ComboBoxItem Content="Default"
-					              Tag="Default" />
-				</ComboBox>
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="Change the appearance of the backdrop material behind your app. You can choose from mica, acrylic, or transparent options."
-			                  Header="Material">
-				<ComboBox x:Name="Backdrop">
-					<ComboBoxItem Content="Mica"
-					              Tag="Mica" />
-					<ComboBoxItem Content="Mica Alt"
-					              Tag="MicaAlt" />
-					<ComboBoxItem Content="Acrylic"
-					              Tag="Acrylic" />
-					<ComboBoxItem Content="Acrylic Thin"
-					              Tag="AcrylicThin" />
-					<ComboBoxItem Content="Transparent"
-					              Tag="Transparent" />
-				</ComboBox>
-			</dev:SettingsCard>
-			<dev:SettingsExpander x:Name="TintSettings"
-			                      Description="Add tint to your window to make your experience more personalized."
-			                      Header="Tint Color"
-			                      IsExpanded="True">
-				<Button Padding="0">
-					<StackPanel Orientation="Horizontal">
-						<Border Width="24"
-						        Height="24"
-						        Margin="4"
-						        Background="Gray"
-						        CornerRadius="4">
-							<Grid>
-								<PathIcon Data="M0 6 L0 0 L6 0 L6 6 L12 6 L12 0 L18 0 L18 6 L12 6 L12 12 L18 12 L18 6 L24 6 L24 12 L18 12 L18 18 L24 18 L24 24 L6 24 L6 18 L0 18 L0 12 L6 12 L6 18 L12 18 L12 24 L18 24 L18 18 L12 18 L12 12 L6 12 L6 6 Z"
-								          Foreground="LightGray" />
-								<Rectangle x:Name="TintBox" />
-							</Grid>
-						</Border>
-						<FontIcon Margin="8,4,10,4"
-						          FontSize="12"
-						          Glyph="&#xE70D;" />
+				<dev:SettingsExpander x:Name="FileExt"
+				                      Header="File Extensions"
+				                      ItemsSource="{x:Bind CategorizedFormats}">
+					<StackPanel>
+						<Button x:Name="ExtensionConfirmButton"
+						        Click="ExtensionConfirmButton_Click"
+						        Content="Confirm Selections"
+						        Style="{ThemeResource AccentButtonStyle}"
+						        Visibility="Collapsed" />
 					</StackPanel>
-					<Button.Flyout>
-						<Flyout>
-							<ColorPicker ColorChanged="OnColorChanged"
-							             IsAlphaEnabled="True"
-							             IsMoreButtonVisible="True" />
-						</Flyout>
-					</Button.Flyout>
-				</Button>
-				<dev:SettingsExpander.ItemsHeader>
-					<dev:SettingsCard>
-						<dev:SettingsCard.Description>
-							<dev:ColorPalette Margin="5,5,0,0"
-							                  HorizontalAlignment="Left"
-							                  ColorChanged="ColorPalette_ColorChanged"
-							                  ColorSet="Extended"
-							                  ItemHeight="40"
-							                  ItemShape="Circle"
-							                  ItemWidth="40"
-							                  ShowColorName="True"
-							                  ShowToolTip="True" />
-						</dev:SettingsCard.Description>
-					</dev:SettingsCard>
-				</dev:SettingsExpander.ItemsHeader>
-			</dev:SettingsExpander>
-			<dev:SettingsCard ActionIcon="{dev:BitmapIcon Source=Assets/Fluent/External.png}"
-			                  Description="Sync your app’s color with your Windows accent color. You can open the Windows accent color setting by clicking this card."
-			                  Header="Accent color"
-			                  IsClickEnabled="True"
-			                  LaunchUri="ms-settings:colors" />
-			<dev:SettingsCard Header="Main Player Background Blur Intensity">
-				<Slider x:Name="MainPlayerBlurSlider"
-				        Maximum="10"
-				        Minimum="1"
-				        SmallChange="1"
-				        SnapsTo="StepValues"
-				        TickFrequency="1"
-				        TickPlacement="Inline" />
-			</dev:SettingsCard>
-			<dev:SettingsExpander Description="When turned on, starts a rainbow frame border around the app window."
-			                      Header="Rainbow Frame Border">
-				<ToggleSwitch x:Name="RainbowToggle"
-				              Toggled="RainbowToggle_OnToggled" />
-				<dev:SettingsExpander.Items>
-					<dev:SettingsCard x:Name="RainbowSpeed"
-					                  Header="Rainbow Speed">
-						<Slider x:Name="RainbowSpeedSlider"
-						        IsEnabledChanged="RainbowSpeedSlider_OnIsEnabledChanged"
-						        Maximum="50"
-						        Minimum="1"
-						        SmallChange="1"
-						        SnapsTo="StepValues"
-						        TickFrequency="1"
-						        TickPlacement="Inline" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Description="When turned on, The rainbow frame border will be applied only when there's a track in playing"
-					                  Header="Only during playback">
-						<ToggleSwitch x:Name="RainbowOnlyDuringPlayback"
-						              Toggled="RainbowOnlyDuringPlayback_OnToggled" />
-					</dev:SettingsCard>
-				</dev:SettingsExpander.Items>
-			</dev:SettingsExpander>
-
-			<dev:SettingsCard Description="When turned on, the app will minimize to system tray when the window is closed."
-			                  Header="Minimize the app to system tray">
-				<ToggleSwitch x:Name="MinimizeToTray"
-				              Toggled="MinimizeToTray_OnToggled" />
-			</dev:SettingsCard>
-
-			<dev:SettingsCard Description="Choose the icon style used for the system tray and File Explorer context menu."
-			                  Header="Tray &amp; context menu icon style">
-				<ComboBox x:Name="SystemTrayIconStyle">
-					<ComboBoxItem Content="Full color"
-					              Tag="FullColor" />
-					<ComboBoxItem Content="Monochrome (Auto)"
-					              Tag="MonochromeAuto" />
-					<ComboBoxItem Content="Dark"
-					              Tag="Dark" />
-					<ComboBoxItem Content="Light"
-					              Tag="Light" />
-				</ComboBox>
-			</dev:SettingsCard>
-
-			<dev:SettingsCard Description="Choose which display shows Tunetastic notifications."
-			                  Header="Notification monitor">
-				<RadioButtons x:Name="NotificationMonitorRadio"
-				              MaxColumns="2">
-					<RadioButton Content="Primary display"
-					             Tag="Primary" />
-					<RadioButton Content="Cursor display"
-					             Tag="Cursor" />
-				</RadioButtons>
-			</dev:SettingsCard>
-
-			<dev:SettingsExpander Description="When turned on, the app will show a taskbar overlay controls. Click the overlay to open the app. Hover over the overlay to see track/song information."
-			                      Header="Taskbar Overlay Controls">
-				<ToggleSwitch x:Name="TaskBarOverlay"
-				              Toggled="TaskBarOverlay_Toggled" />
-				<dev:SettingsExpander.Items>
-					<dev:SettingsCard Description="The design of the taskbar overlay controls. If you have any control overlay design/style in mind, please let me know by creating GitHub Issue under About Section."
-					                  Header="Taskbar Overlay Design Catalog">
-						<ComboBox x:Name="TaskBarOverlayDesign"
-						          Width="210"
-						          Height="{Binding ElementName=TaskBarOverlayTheme, Path=ActualHeight}"
-						          ItemsSource="{Binding All, Source={StaticResource LayoutProvider}}"
-						          SelectionChanged="TaskBarOverlayDesign_SelectionChanged">
-							<ComboBox.ItemTemplate>
-								<DataTemplate x:DataType="common:OverlayLayoutInfo">
-									<StackPanel>
-
-										<!--  Primary label  -->
-										<TextBlock Style="{ThemeResource BaseTextBlockStyle}"
-										           Text="{x:Bind DisplayName}"
-										           TextTrimming="CharacterEllipsis"
-										           TextWrapping="NoWrap" />
-
-										<!--  Subtitle / description  -->
-										<TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-										           Style="{ThemeResource CaptionTextBlockStyle}"
-										           Text="{x:Bind Description}"
-										           TextTrimming="CharacterEllipsis"
-										           TextWrapping="Wrap"
-										           Visibility="{x:Bind Description}" />
-
+					<dev:SettingsExpander.ItemTemplate>
+						<DataTemplate x:DataType="common:MusicFormatCategoryModel">
+							<dev:SettingsCard x:Name="ExtensionCats"
+							                  Description="{x:Bind CategoryDescription}">
+								<dev:SettingsCard.Header>
+									<StackPanel Orientation="Horizontal"
+									            Spacing="8">
+										<TextBlock Text="{x:Bind Category}" />
+										<Border Padding="6,0"
+										        VerticalAlignment="Center"
+										        Background="{ThemeResource AccentFillColorDefaultBrush}"
+										        CornerRadius="8"
+										        Visibility="{x:Bind HasEnabledFormats, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+											<TextBlock Margin="0,0,0,1"
+											           HorizontalAlignment="Center"
+											           VerticalAlignment="Center"
+											           FontWeight="SemiBold"
+											           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+											           Style="{ThemeResource CaptionTextBlockStyle}"
+											           Text="{x:Bind EnabledBadge, Mode=OneWay}"
+											           TextAlignment="Center" />
+										</Border>
 									</StackPanel>
-								</DataTemplate>
-							</ComboBox.ItemTemplate>
+								</dev:SettingsCard.Header>
+								<StackPanel Orientation="Horizontal"
+								            Spacing="10">
+									<ToggleSwitch IsOn="{x:Bind CategoryEnabled}"
+									              OffContent="Turn on all"
+									              OnContent="Turn off all"
+									              Tag="{x:Bind}"
+									              Toggled="ExtCatToggleSwitch_Toggled" />
+									<Button Click="ConfigureCategoryButton_Click"
+									        Content="Configure"
+									        Tag="{x:Bind}" />
+								</StackPanel>
+							</dev:SettingsCard>
+						</DataTemplate>
+					</dev:SettingsExpander.ItemTemplate>
+				</dev:SettingsExpander>
 
-						</ComboBox>
-					</dev:SettingsCard>
-					<dev:SettingsCard Description="Determine the theme of the taskbar overlay controls."
-					                  Header="Taskbar Overlay Control Theme">
-						<ComboBox x:Name="TaskBarOverlayTheme">
-							<ComboBoxItem Content="Default"
-							              Tag="DefaultTBOL" />
-							<ComboBoxItem Content="Light"
-							              Tag="LightTBOL" />
-							<ComboBoxItem Content="Dark"
-							              Tag="DarkTBOL" />
-						</ComboBox>
-					</dev:SettingsCard>
-					<dev:SettingsCard Description="Determine the position of the taskbar overlay controls."
-					                  Header="Taskbar Overlay Controls Side">
-						<ComboBox x:Name="TaskBarOverlayPosition">
-							<ComboBoxItem Content="Right"
-							              Tag="RightTBOL" />
-							<ComboBoxItem Content="Left"
-							              Tag="LeftTBOL" />
-						</ComboBox>
-					</dev:SettingsCard>
-				</dev:SettingsExpander.Items>
-			</dev:SettingsExpander>
+				<dev:SettingsExpander x:Name="FullScan"
+				                      Description="Clears all songs metadata and inserts completely new metadata. Preserves only Play Count, Last Played Time and Playlist additions for existing tracks/songs."
+				                      Header="Scan Libraries for Songs">
 
-			<!--  About  -->
+					<StackPanel Orientation="Horizontal"
+					            Spacing="15">
+						<Grid x:Name="CustomProgressBar"
+						      Width="200"
+						      Height="30"
+						      Background="{ThemeResource AccentAAFillColorDisabled}"
+						      BorderBrush="{ThemeResource AccentAAFillColorDefaultBrush}"
+						      BorderThickness="2"
+						      CornerRadius="5"
+						      Visibility="Collapsed">
+							<Rectangle x:Name="ProgressFill"
+							           Height="40"
+							           HorizontalAlignment="Left"
+							           Fill="{ThemeResource AccentAAFillColorDefaultBrush}" />
+							<Grid>
+								<TextBlock x:Name="ProgressFillText"
+								           HorizontalAlignment="Center"
+								           VerticalAlignment="Center"
+								           Style="{ThemeResource BodyStrongTextBlockStyle}" />
+							</Grid>
+						</Grid>
+						<Button x:Name="FullScanButton"
+						        Click="ScanButton_Click"
+						        Content="Full Scan" />
+					</StackPanel>
+					<dev:SettingsExpander.Items>
+						<dev:SettingsCard x:Name="IgnoreTrack"
+						                  Header="Ignore Short Tracks">
+							<NumberBox x:Name="IgnoretracksDuration"
+							           Header="Duration"
+							           SmallChange="1"
+							           SpinButtonPlacementMode="Inline" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Description="If turned on, the app will ignore tracks that are already scanned once based on Title, Album, and Artist."
+						                  Header="Ignore Duplicate Tracks">
+							<ToggleSwitch Name="IgnoreDup"
+							              IsOn="False"
+							              Toggled="IgnoreDup_Toggled" />
+						</dev:SettingsCard>
 
-			<StackPanel Orientation="Horizontal"
-			            Spacing="10">
-				<FontIcon FontSize="{Binding ElementName=AboutTextBlock, Path=FontSize}"
-				          Glyph="&#xE946;" />
-				<TextBlock x:Name="AboutTextBlock"
-				           Style="{ThemeResource TitleTextBlockStyle}"
-				           Text="About" />
-			</StackPanel>
+						<dev:SettingsCard Description="Scans the library for tracks when the app starts. If turned on, it will increase the startup time."
+						                  Header="Full Scan At Startup">
+							<ToggleSwitch Name="ScanAtStart"
+							              IsOn="False"
+							              Toggled="ScanAtStart_Toggled" />
+						</dev:SettingsCard>
+					</dev:SettingsExpander.Items>
+				</dev:SettingsExpander>
 
-			<dev:SettingsExpander Description="Tunetastic is a next gen music player for Windows 11 that blends sleek design and deep personalization, turning your library into an experience that’s as unique, expressive and captivating as the music you love. 🎶"
-			                      Header="Tunetastic by AMit-KP"
-			                      HeaderIcon="{dev:BitmapIcon Source=Assets/AppIcon.png}"
-			                      IsExpanded="False">
+				<dev:SettingsCard Description="Automatically keep your library in sync with changes on disk."
+				                  Header="Auto Sync">
+					<ToggleSwitch Name="AutoSyncSwitch" />
+				</dev:SettingsCard>
+
+				<dev:SettingsCard Description="Controls visual formatting for terminal commands. Colorful mode displays ANSI colors, badges, and highlighted tags. Plain text restores unformatted monochrome text. Use 'tunetastic --help | Out-Host' for more details."
+				                  Header="CLI Output Style">
+					<ComboBox x:Name="CLIOutputColor">
+						<ComboBoxItem Content="Colorful"
+						              Tag="True"
+						              ToolTipService.ToolTip="Enables rich ANSI colors, status badges, and inline code formatting for terminal output." />
+						<ComboBoxItem Content="Plain Text"
+						              Tag="False"
+						              ToolTipService.ToolTip="Monochrome output without escape codes; ideal for redirecting to text files or minimal terminals." />
+					</ComboBox>
+				</dev:SettingsCard>
+
+				<dev:SettingsExpander x:Name="LibaryPlayListVisiblity"
+				                      Description="Select which Pre-defined Libraries and Playlists to show/hide on Navigation"
+				                      Header="Libraries and Playlists to show">
+					<dev:SettingsExpander.Items>
+						<dev:SettingsCard Header="Artists">
+							<ToggleSwitch x:Name="ArtistsToggle" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Header="Albums">
+							<ToggleSwitch x:Name="AlbumsToggle" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Header="Genres">
+							<ToggleSwitch x:Name="GenresToggle" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Header="Years">
+							<ToggleSwitch x:Name="YearsToggle" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Header="Folders">
+							<ToggleSwitch x:Name="FoldersToggle" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Header="Recently Added">
+							<ToggleSwitch x:Name="RecentlyAddedToggle" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Header="Recently Played">
+							<ToggleSwitch x:Name="RecentlyPlayedToggle" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Header="Most Played">
+							<ToggleSwitch x:Name="MostPlayedToggle" />
+						</dev:SettingsCard>
+					</dev:SettingsExpander.Items>
+				</dev:SettingsExpander>
+
+				<!--  Audio & Playback  -->
+
 				<StackPanel Orientation="Horizontal"
 				            Spacing="10">
-					<TextBlock VerticalAlignment="Center"
-					           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-					           IsTextSelectionEnabled="True"
-					           Text="{x:Bind dev:ProcessInfoHelper.VersionWithPrefix}" />
-					<dev:ProgressButton x:Name="CheckForUpdates"
-					                    Width="180"
-					                    CheckedContent="Checking..."
-					                    Click="CheckForUpdates_Click"
-					                    Content="Check for New Version"
-					                    IsIndeterminateProgressRing="true"
-					                    ProgressRingVisibility="Visible" />
+					<FontIcon FontSize="{Binding ElementName=AudioTextBlock, Path=FontSize}"
+					          Glyph="&#xE8D6;" />
+					<TextBlock x:Name="AudioTextBlock"
+					           Style="{ThemeResource TitleTextBlockStyle}"
+					           Text="Audio &amp; Playback" />
 				</StackPanel>
-				<dev:SettingsExpander.Items>
-					<dev:SettingsCard Description="When turned on, the app will automatically check for updates at startup."
-					                  Header="Check for updates at startup">
-						<ToggleSwitch x:Name="CheckForUpdatesStartupToggle"
-						              Toggled="CheckForUpdatesStartupToggle_Toggled" />
-					</dev:SettingsCard>
-					<dev:SettingsCard x:Name="PreReleaseUpdatesCard"
-					                  Description="When turned on, update checks will also include pre-release versions from GitHub."
-					                  Header="Include pre-release updates"
-					                  Visibility="Collapsed">
-						<ToggleSwitch x:Name="CheckForPreReleaseUpdatesToggle"
-						              Toggled="CheckForPreReleaseUpdatesToggle_Toggled" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Description="When turned on, the current app version will be shown on the title bar."
-					                  Header="Show version info on TitleBar">
-						<ToggleSwitch x:Name="VersionInfoToggle"
-						              Toggled="VersionInfoToggle_Toggled" />
-					</dev:SettingsCard>
-					<dev:SettingsCard Description="See what's new in this version"
-					                  Header="What's New">
-						<Button x:Name="WhatsNewButton"
-						        Click="WhatsNewButton_Click"
-						        Content="View What's New" />
-					</dev:SettingsCard>
-					<dev:SettingsCard HorizontalContentAlignment="Left"
-					                  ContentAlignment="Left">
-						<StackPanel Orientation="Vertical"
-						            Spacing="8">
-							<TextBlock Text="Related Links" />
-							<StackPanel Orientation="Horizontal"
-							            Spacing="2">
-								<Image x:Name="SourceCodeImage"
-								       Height="30" />
-								<HyperlinkButton Content="Source Code"
-								                 NavigateUri="https://github.com/AMit-KP/Tunetastic" />
-								<TextBlock VerticalAlignment="Center"
-								           Foreground="{ThemeResource SystemColorDisabledTextColor}"
-								           Text="(Please, leave a star ⭐)" />
+				<dev:SettingsExpander Description="Click to view all crossfade/fade settings."
+				                      Header="Crossfade/Fade">
+					<dev:SettingsExpander.Items>
+						<dev:SettingsCard x:Name="PlayPauseStopFadeCard"
+						                  Header="Fade Play/Pause/Stop">
+							<StackPanel>
+								<ToggleSwitch x:Name="PlayPauseStopFadeSwitch"
+								              HorizontalAlignment="Right"
+								              Toggled="PlayPauseStopFadeSwitch_OnToggled" />
+								<Slider x:Name="PlayPauseStopFadeSlider"
+								        HorizontalAlignment="Right"
+								        IsEnabledChanged="PlayPauseStopFadeSlider_OnIsEnabledChanged"
+								        LargeChange="1000"
+								        Maximum="1000"
+								        Minimum="100"
+								        SmallChange="10"
+								        SnapsTo="Ticks"
+								        TickFrequency="10"
+								        TickPlacement="None" />
 							</StackPanel>
-							<StackPanel Orientation="Horizontal"
-							            Spacing="2">
-								<Image x:Name="MicrosoftStoreImage"
-								       Height="30" />
-								<HyperlinkButton Content="Microsoft Store Page"
-								                 NavigateUri="https://apps.microsoft.com/detail/9PCCNQZTD6PX?mode=full" />
+						</dev:SettingsCard>
+						<dev:SettingsCard x:Name="AutoAdvanceCard"
+						                  Header="Auto advance Crossfading"
+						                  Visibility="Collapsed">
+							<StackPanel>
+								<ToggleSwitch x:Name="AutoAdvanceSwitch"
+								              HorizontalAlignment="Right"
+								              Toggled="AutoAdvanceSwitch_OnToggled" />
+								<Slider x:Name="AutoAdvanceSlider"
+								        HorizontalAlignment="Right"
+								        IsEnabledChanged="AutoAdvanceSlider_OnIsEnabledChanged"
+								        LargeChange="1000"
+								        Maximum="5000"
+								        Minimum="100"
+								        SmallChange="10"
+								        SnapsTo="Ticks"
+								        TickFrequency="10"
+								        TickPlacement="None" />
 							</StackPanel>
+						</dev:SettingsCard>
+						<dev:SettingsCard x:Name="ManualTrackChangeCard"
+						                  Header="Manual Track Change Crossfading"
+						                  Visibility="Collapsed">
+							<StackPanel>
+								<ToggleSwitch x:Name="ManualTrackChangeSwitch"
+								              HorizontalAlignment="Right"
+								              Toggled="ManualTrackChangeSwitch_OnToggled" />
+								<Slider x:Name="ManualTrackChangeSlider"
+								        HorizontalAlignment="Right"
+								        IsEnabledChanged="ManualTrackChangeSlider_OnIsEnabledChanged"
+								        LargeChange="1000"
+								        Maximum="5000"
+								        Minimum="100"
+								        SmallChange="10"
+								        SnapsTo="Ticks"
+								        TickFrequency="10"
+								        TickPlacement="None" />
+							</StackPanel>
+						</dev:SettingsCard>
+					</dev:SettingsExpander.Items>
+				</dev:SettingsExpander>
+				<dev:SettingsCard Description="When turned on, the app will restart the track that is currently playing when previous button is pressed."
+				                  Header="Previous button restarts the current track">
+					<ToggleSwitch x:Name="PreviousReset"
+					              Toggled="PreviousReset_OnToggled" />
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="When turned on, the app will restart the track that is currently playing when it is selected again."
+				                  Header="Restart Track on Selection">
+					<ToggleSwitch x:Name="RestartTrackOnSelection"
+					              Toggled="RestartTrackOnSelection_OnToggled" />
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="When turned on, the app will use the system volume control. When turned off, the app will use the Tunetastic app volume control."
+				                  Header="Use System Volume Control">
+					<ToggleSwitch x:Name="UseSystemVolume"
+					              Toggled="UseSystemVolume_OnToggled" />
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="When turned on, the app will pause the track that is currently playing when the volume is muted or became 0."
+				                  Header="Pause on Mute">
+					<ToggleSwitch x:Name="PauseOnMute"
+					              Toggled="PauseOnMute_OnToggled" />
+				</dev:SettingsCard>
+				<dev:SettingsCard x:Name="ResumeOnUnmuteSettings"
+				                  Description="When turned on, the app will resume the track that is currently playing when the volume is unmuted or increased more than 0. (It'll only trigger if pause happened because of Pause on Mute)"
+				                  Header="Resume on Unmute">
+					<ToggleSwitch x:Name="ResumeOnUnmute"
+					              Toggled="ResumeOnUnmute_Toggled" />
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="When turned on, the app will start playing the track that was last playing."
+				                  Header="Auto-Start playing track when app starts">
+					<ToggleSwitch x:Name="AutoStart"
+					              Toggled="AutoStart_OnToggled" />
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="When turned on, the app will show the forward and rewind buttons."
+				                  Header="Forward and Rewind Button Visibility">
+					<ToggleSwitch x:Name="ForwardRewindButtonVisibility"
+					              Toggled="ForwardRewindButtonVisibility_Toggled" />
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="When turned on, shows the sleep timer button on the title bar near the volume controls."
+				                  Header="Sleep Timer">
+					<ToggleSwitch x:Name="SleepTimerButtonToggle"
+					              Toggled="SleepTimerButtonToggle_Toggled">
+						<FlyoutBase.AttachedFlyout>
+							<Flyout x:Name="SleepTimerActiveConfirmFlyout"
+							        Closing="SleepTimerActiveConfirmFlyout_Closing"
+							        Placement="BottomEdgeAlignedRight">
+								<Flyout.FlyoutPresenterStyle>
+									<Style TargetType="FlyoutPresenter">
+										<Setter Property="Background" Value="{ThemeResource LayerOnMicaBaseAltFillColorDefault}" />
+									</Style>
+								</Flyout.FlyoutPresenterStyle>
+								<StackPanel MaxWidth="280"
+								            Spacing="12">
+									<TextBlock FontWeight="SemiBold"
+									           Style="{ThemeResource BodyStrongTextBlockStyle}"
+									           Text="Sleep timer is active" />
+									<TextBlock x:Name="SleepTimerActiveConfirmText"
+									           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									           Style="{ThemeResource BodyTextBlockStyle}"
+									           Text="A sleep timer is currently running. Turning this off will stop the active timer and hide the button."
+									           TextWrapping="Wrap" />
+									<Grid ColumnSpacing="8">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="*" />
+											<ColumnDefinition Width="*" />
+										</Grid.ColumnDefinitions>
+										<Button x:Name="SleepTimerConfirmKeepButton"
+										        Grid.Column="0"
+										        HorizontalAlignment="Stretch"
+										        Click="SleepTimerConfirmKeepButton_Click"
+										        Content="Keep Running" />
+										<Button x:Name="SleepTimerConfirmStopButton"
+										        Grid.Column="1"
+										        HorizontalAlignment="Stretch"
+										        Click="SleepTimerConfirmStopButton_Click"
+										        Content="Stop &amp; Hide"
+										        Style="{ThemeResource AccentButtonStyle}" />
+									</Grid>
+								</StackPanel>
+							</Flyout>
+						</FlyoutBase.AttachedFlyout>
+					</ToggleSwitch>
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="Defines the sign convention for [offset:] calculations. Select Official Standard for spec-compliant time subtraction (Timestamp - Offset) or Intuitive for straightforward addition (Timestamp + Offset)."
+				                  Header="LRC Offset Standard">
+					<ComboBox x:Name="LRCOffsetStandard">
+						<ComboBoxItem Content="Official Standard"
+						              Tag="Official"
+						              ToolTipService.ToolTip="Follows the formal LRC specification. Positive values subtract time to display lyrics sooner (advancing them), while negative values delay lyrics. Recommended for compatibility with spec-compliant files." />
+						<ComboBoxItem Content="Intuitive/Logical"
+						              Tag="Intuitive"
+						              ToolTipService.ToolTip="Applies straightforward timestamp addition. Positive values add time to delay lyrics, while negative values shift lyrics earlier. Ideal if you expect + to push lyrics forward into the timeline." />
+					</ComboBox>
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="Show a badge next to tracks in library and playlist views indicating whether synced lyrics, an external .lrc file, or unsynced lyrics are available."
+				                  Header="Lyrics Indicators">
+					<ComboBox x:Name="LyricsIndicatorStyleComboBox">
+						<ComboBoxItem Content="Off"
+						              Tag="Off"
+						              ToolTipService.ToolTip="Hide lyrics availability indicators." />
+						<ComboBoxItem Content="Full"
+						              Tag="Full"
+						              ToolTipService.ToolTip="Show micro-text pill badges (SYNC, LRC, TEXT)." />
+						<ComboBoxItem Content="Compact"
+						              Tag="Compact"
+						              ToolTipService.ToolTip="Show letter monograms (S, L, T)." />
+					</ComboBox>
+				</dev:SettingsCard>
+
+				<!--  Appearance & behavior  -->
+
+				<StackPanel Orientation="Horizontal"
+				            Spacing="10">
+					<FontIcon FontSize="{Binding ElementName=AppearanceTextBlock, Path=FontSize}"
+					          Glyph="&#xE790;" />
+					<TextBlock x:Name="AppearanceTextBlock"
+					           Style="{ThemeResource TitleTextBlockStyle}"
+					           Text="Appearance &amp; Behavior" />
+				</StackPanel>
+				<dev:SettingsCard Description="Help translate Tunetastic into your native language via our Community Translation Studio."
+				                  Header="App language">
+					<Button x:Name="CommunityTranslation"
+					        Click="CommunityTranslation_Click"
+					        Content="Help Translate Tunetastic ↗"
+					        Style="{ThemeResource AccentButtonStyle}" />
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="Select the theme that suits your mood and preference. You can choose from dark, light, or system themes."
+				                  Header="App theme">
+					<ComboBox x:Name="Theme">
+						<ComboBoxItem Content="Light"
+						              Tag="Light" />
+						<ComboBoxItem Content="Dark"
+						              Tag="Dark" />
+						<ComboBoxItem Content="Default"
+						              Tag="Default" />
+					</ComboBox>
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="Change the appearance of the backdrop material behind your app. You can choose from mica, acrylic, or transparent options."
+				                  Header="Material">
+					<ComboBox x:Name="Backdrop">
+						<ComboBoxItem Content="Mica"
+						              Tag="Mica" />
+						<ComboBoxItem Content="Mica Alt"
+						              Tag="MicaAlt" />
+						<ComboBoxItem Content="Acrylic"
+						              Tag="Acrylic" />
+						<ComboBoxItem Content="Acrylic Thin"
+						              Tag="AcrylicThin" />
+						<ComboBoxItem Content="Transparent"
+						              Tag="Transparent" />
+					</ComboBox>
+				</dev:SettingsCard>
+				<dev:SettingsExpander x:Name="TintSettings"
+				                      Description="Add tint to your window to make your experience more personalized."
+				                      Header="Tint Color"
+				                      IsExpanded="True">
+					<Button Padding="0">
+						<StackPanel Orientation="Horizontal">
+							<Border Width="24"
+							        Height="24"
+							        Margin="4"
+							        Background="Gray"
+							        CornerRadius="4">
+								<Grid>
+									<PathIcon Data="M0 6 L0 0 L6 0 L6 6 L12 6 L12 0 L18 0 L18 6 L12 6 L12 12 L18 12 L18 6 L24 6 L24 12 L18 12 L18 18 L24 18 L24 24 L6 24 L6 18 L0 18 L0 12 L6 12 L6 18 L12 18 L12 24 L18 24 L18 18 L12 18 L12 12 L6 12 L6 6 Z"
+									          Foreground="LightGray" />
+									<Rectangle x:Name="TintBox" />
+								</Grid>
+							</Border>
+							<FontIcon Margin="8,4,10,4"
+							          FontSize="12"
+							          Glyph="&#xE70D;" />
 						</StackPanel>
-					</dev:SettingsCard>
-				</dev:SettingsExpander.Items>
-			</dev:SettingsExpander>
+						<Button.Flyout>
+							<Flyout>
+								<ColorPicker ColorChanged="OnColorChanged"
+								             IsAlphaEnabled="True"
+								             IsMoreButtonVisible="True" />
+							</Flyout>
+						</Button.Flyout>
+					</Button>
+					<dev:SettingsExpander.ItemsHeader>
+						<dev:SettingsCard>
+							<dev:SettingsCard.Description>
+								<dev:ColorPalette Margin="5,5,0,0"
+								                  HorizontalAlignment="Left"
+								                  ColorChanged="ColorPalette_ColorChanged"
+								                  ColorSet="Extended"
+								                  ItemHeight="40"
+								                  ItemShape="Circle"
+								                  ItemWidth="40"
+								                  ShowColorName="True"
+								                  ShowToolTip="True" />
+							</dev:SettingsCard.Description>
+						</dev:SettingsCard>
+					</dev:SettingsExpander.ItemsHeader>
+				</dev:SettingsExpander>
+				<dev:SettingsCard ActionIcon="{dev:BitmapIcon Source=Assets/Fluent/External.png}"
+				                  Description="Sync your app’s color with your Windows accent color. You can open the Windows accent color setting by clicking this card."
+				                  Header="Accent color"
+				                  IsClickEnabled="True"
+				                  LaunchUri="ms-settings:colors" />
+				<dev:SettingsCard Header="Main Player Background Blur Intensity">
+					<Slider x:Name="MainPlayerBlurSlider"
+					        Maximum="10"
+					        Minimum="1"
+					        SmallChange="1"
+					        SnapsTo="StepValues"
+					        TickFrequency="1"
+					        TickPlacement="Inline" />
+				</dev:SettingsCard>
+				<dev:SettingsExpander Description="When turned on, starts a rainbow frame border around the app window."
+				                      Header="Rainbow Frame Border">
+					<ToggleSwitch x:Name="RainbowToggle"
+					              Toggled="RainbowToggle_OnToggled" />
+					<dev:SettingsExpander.Items>
+						<dev:SettingsCard x:Name="RainbowSpeed"
+						                  Header="Rainbow Speed">
+							<Slider x:Name="RainbowSpeedSlider"
+							        IsEnabledChanged="RainbowSpeedSlider_OnIsEnabledChanged"
+							        Maximum="50"
+							        Minimum="1"
+							        SmallChange="1"
+							        SnapsTo="StepValues"
+							        TickFrequency="1"
+							        TickPlacement="Inline" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Description="When turned on, The rainbow frame border will be applied only when there's a track in playing"
+						                  Header="Only during playback">
+							<ToggleSwitch x:Name="RainbowOnlyDuringPlayback"
+							              Toggled="RainbowOnlyDuringPlayback_OnToggled" />
+						</dev:SettingsCard>
+					</dev:SettingsExpander.Items>
+				</dev:SettingsExpander>
 
-			<dev:SettingsCard Description="Share your feedback by rating the app. Your input helps us improve features and deliver a better experience."
-			                  Header="Feedback &amp; Rating">
-				<Button x:Name="RateThisAppButton"
-				        Click="RateThisAppButton_Click"
-				        Content="⭐ Rate this app" />
-			</dev:SettingsCard>
+				<dev:SettingsCard Description="When turned on, the app will minimize to system tray when the window is closed."
+				                  Header="Minimize the app to system tray">
+					<ToggleSwitch x:Name="MinimizeToTray"
+					              Toggled="MinimizeToTray_OnToggled" />
+				</dev:SettingsCard>
 
-			<dev:SettingsCard Description="If you have any issues or suggestions for enhancements, please open an issue on GitHub."
-			                  Header="Issues/Enhancements">
-				<Button x:Name="GitHubIssues"
-				        Click="GitHubIssues_Click"
-				        Content="GitHub Issues" />
-			</dev:SettingsCard>
+				<dev:SettingsCard Description="Choose the icon style used for the system tray and File Explorer context menu."
+				                  Header="Tray &amp; context menu icon style">
+					<ComboBox x:Name="SystemTrayIconStyle">
+						<ComboBoxItem Content="Full color"
+						              Tag="FullColor" />
+						<ComboBoxItem Content="Monochrome (Auto)"
+						              Tag="MonochromeAuto" />
+						<ComboBoxItem Content="Dark"
+						              Tag="Dark" />
+						<ComboBoxItem Content="Light"
+						              Tag="Light" />
+					</ComboBox>
+				</dev:SettingsCard>
 
-			<dev:SettingsCard Description="Love tuning in? Buy me a coffee to keep the playback smooth and the updates rolling!"
-			                  Header="Support My Work">
-				<Button x:Name="BuyMeACoffee"
-				        Click="BuyMeACoffee_Click"
-				        Content="Support Development ☕" />
-			</dev:SettingsCard>
+				<dev:SettingsCard Description="Choose which display shows Tunetastic notifications."
+				                  Header="Notification monitor">
+					<RadioButtons x:Name="NotificationMonitorRadio"
+					              MaxColumns="2">
+						<RadioButton Content="Primary display"
+						             Tag="Primary" />
+						<RadioButton Content="Cursor display"
+						             Tag="Cursor" />
+					</RadioButtons>
+				</dev:SettingsCard>
 
-			<dev:SettingsCard x:Name="MusicDownloader_Panel"
-			                  PointerPressed="MusicDownloader_Reveal"
-			                  ToolTipService.ToolTip="Click 5 times to reveal">
-				<dev:SettingsCard.Header>
-					<TextBlock>
-						<Run FontStyle="Italic"
-						     FontWeight="SemiBold"
-						     Text="&quot;Culture shouldn't exist only for those who can afford it&quot;" />
-						<LineBreak />
-						<Run Text="                                                       — by Arsi Hakita Patala" />
-					</TextBlock>
-				</dev:SettingsCard.Header>
-				<dev:SettingsCard.Description>
-					<TextBlock x:Name="MusicDownloader_Description">
-						<Run Text="If you are unable to access or purchase music through official storefronts, you can interact with community-hosted search tools or third-party bots." />
-					</TextBlock>
-				</dev:SettingsCard.Description>
-				<HyperlinkButton x:Name="MusicDownloadLink"
-				                 Content="Music Downloader"
-				                 NavigateUri="https://t.me/MusicsHuntersbot?start=_tgr_qQ7b1WQ1NmM1"
-				                 Visibility="Collapsed" />
-			</dev:SettingsCard>
+				<dev:SettingsExpander Description="When turned on, the app will show a taskbar overlay controls. Click the overlay to open the app. Hover over the overlay to see track/song information."
+				                      Header="Taskbar Overlay Controls">
+					<ToggleSwitch x:Name="TaskBarOverlay"
+					              Toggled="TaskBarOverlay_Toggled" />
+					<dev:SettingsExpander.Items>
+						<dev:SettingsCard Description="The design of the taskbar overlay controls. If you have any control overlay design/style in mind, please let me know by creating GitHub Issue under About Section."
+						                  Header="Taskbar Overlay Design Catalog">
+							<ComboBox x:Name="TaskBarOverlayDesign"
+							          Width="210"
+							          Height="{Binding ElementName=TaskBarOverlayTheme, Path=ActualHeight}"
+							          ItemsSource="{Binding All, Source={StaticResource LayoutProvider}}"
+							          SelectionChanged="TaskBarOverlayDesign_SelectionChanged">
+								<ComboBox.ItemTemplate>
+									<DataTemplate x:DataType="common:OverlayLayoutInfo">
+										<StackPanel>
 
-			<!--  Data Management  -->
+											<!--  Primary label  -->
+											<TextBlock Style="{ThemeResource BaseTextBlockStyle}"
+											           Text="{x:Bind DisplayName}"
+											           TextTrimming="CharacterEllipsis"
+											           TextWrapping="NoWrap" />
 
-			<StackPanel Orientation="Horizontal"
-			            Spacing="10">
-				<FontIcon FontSize="{Binding ElementName=DataManagementTextBlock, Path=FontSize}"
-				          Glyph="&#xE912;" />
-				<TextBlock x:Name="DataManagementTextBlock"
-				           Style="{ThemeResource TitleTextBlockStyle}"
-				           Text="Data Management" />
-			</StackPanel>
-			<dev:SettingsCard Description="Automatically back up your settings, playlists, and playback history on a schedule or before closing."
-			                  Header="Auto-Backup">
+											<!--  Subtitle / description  -->
+											<TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+											           Style="{ThemeResource CaptionTextBlockStyle}"
+											           Text="{x:Bind Description}"
+											           TextTrimming="CharacterEllipsis"
+											           TextWrapping="Wrap"
+											           Visibility="{x:Bind Description}" />
+
+										</StackPanel>
+									</DataTemplate>
+								</ComboBox.ItemTemplate>
+
+							</ComboBox>
+						</dev:SettingsCard>
+						<dev:SettingsCard Description="Determine the theme of the taskbar overlay controls."
+						                  Header="Taskbar Overlay Control Theme">
+							<ComboBox x:Name="TaskBarOverlayTheme">
+								<ComboBoxItem Content="Default"
+								              Tag="DefaultTBOL" />
+								<ComboBoxItem Content="Light"
+								              Tag="LightTBOL" />
+								<ComboBoxItem Content="Dark"
+								              Tag="DarkTBOL" />
+							</ComboBox>
+						</dev:SettingsCard>
+						<dev:SettingsCard Description="Determine the position of the taskbar overlay controls."
+						                  Header="Taskbar Overlay Controls Side">
+							<ComboBox x:Name="TaskBarOverlayPosition">
+								<ComboBoxItem Content="Right"
+								              Tag="RightTBOL" />
+								<ComboBoxItem Content="Left"
+								              Tag="LeftTBOL" />
+							</ComboBox>
+						</dev:SettingsCard>
+					</dev:SettingsExpander.Items>
+				</dev:SettingsExpander>
+
+				<!--  About  -->
+
 				<StackPanel Orientation="Horizontal"
 				            Spacing="10">
-					<Button x:Name="AutoBackupConfigButton"
-					        Click="AutoBackupConfigButton_Click"
-					        ToolTipService.ToolTip="Configure Auto-Backup">
-						<FontIcon Glyph="&#xE90F;" />
-					</Button>
-					<ToggleSwitch x:Name="AutoBackupToggle" />
+					<FontIcon FontSize="{Binding ElementName=AboutTextBlock, Path=FontSize}"
+					          Glyph="&#xE946;" />
+					<TextBlock x:Name="AboutTextBlock"
+					           Style="{ThemeResource TitleTextBlockStyle}"
+					           Text="About" />
 				</StackPanel>
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="Export app settings, page preferences, libraries, formats, artist rules, playlists, and play history directly to your backup folder."
-			                  Header="Backup Settings &amp; Data">
-				<Button x:Name="BackupDataButton"
-				        Click="BackupDataButton_Click"
-				        Content="Backup…" />
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="Import settings, playlists, and play history from a .tunetasticbackup file."
-			                  Header="Restore Settings &amp; Data">
-				<Button x:Name="RestoreDataButton"
-				        Click="RestoreDataButton_Click"
-				        Content="Restore…" />
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="Resets the play count to zero and clears the last played time for all songs."
-			                  Header="Reset Playback History">
-				<Button Content="Reset">
-					<Button.Flyout>
-						<Flyout x:Name="ResetHistoryFlyout">
-							<Flyout.FlyoutPresenterStyle>
-								<Style TargetType="FlyoutPresenter">
-									<Setter Property="Background" Value="{ThemeResource LayerOnMicaBaseAltFillColorDefault}" />
-								</Style>
-							</Flyout.FlyoutPresenterStyle>
-							<StackPanel Spacing="5">
-								<TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}"
-								           Text="Are you sure?" />
-								<Button Click="ResetHistoryConfirm_Click"
-								        Command="{x:Bind ViewModel.ResetHistoryCommand}"
-								        Content="Yes" />
+
+				<dev:SettingsExpander Description="Tunetastic is a next gen music player for Windows 11 that blends sleek design and deep personalization, turning your library into an experience that’s as unique, expressive and captivating as the music you love. 🎶"
+				                      Header="Tunetastic by AMit-KP"
+				                      HeaderIcon="{dev:BitmapIcon Source=Assets/AppIcon.png}"
+				                      IsExpanded="False">
+					<StackPanel Orientation="Horizontal"
+					            Spacing="10">
+						<TextBlock VerticalAlignment="Center"
+						           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						           IsTextSelectionEnabled="True"
+						           Text="{x:Bind dev:ProcessInfoHelper.VersionWithPrefix}" />
+						<dev:ProgressButton x:Name="CheckForUpdates"
+						                    Width="180"
+						                    CheckedContent="Checking..."
+						                    Click="CheckForUpdates_Click"
+						                    Content="Check for New Version"
+						                    IsIndeterminateProgressRing="true"
+						                    ProgressRingVisibility="Visible" />
+					</StackPanel>
+					<dev:SettingsExpander.Items>
+						<dev:SettingsCard Description="When turned on, the app will automatically check for updates at startup."
+						                  Header="Check for updates at startup">
+							<ToggleSwitch x:Name="CheckForUpdatesStartupToggle"
+							              Toggled="CheckForUpdatesStartupToggle_Toggled" />
+						</dev:SettingsCard>
+						<dev:SettingsCard x:Name="PreReleaseUpdatesCard"
+						                  Description="When turned on, update checks will also include pre-release versions from GitHub."
+						                  Header="Include pre-release updates"
+						                  Visibility="Collapsed">
+							<ToggleSwitch x:Name="CheckForPreReleaseUpdatesToggle"
+							              Toggled="CheckForPreReleaseUpdatesToggle_Toggled" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Description="When turned on, the current app version will be shown on the title bar."
+						                  Header="Show version info on TitleBar">
+							<ToggleSwitch x:Name="VersionInfoToggle"
+							              Toggled="VersionInfoToggle_Toggled" />
+						</dev:SettingsCard>
+						<dev:SettingsCard Description="See what's new in this version"
+						                  Header="What's New">
+							<Button x:Name="WhatsNewButton"
+							        Click="WhatsNewButton_Click"
+							        Content="View What's New" />
+						</dev:SettingsCard>
+						<dev:SettingsCard HorizontalContentAlignment="Left"
+						                  ContentAlignment="Left">
+							<StackPanel Orientation="Vertical"
+							            Spacing="8">
+								<TextBlock Text="Related Links" />
+								<StackPanel Orientation="Horizontal"
+								            Spacing="2">
+									<Image x:Name="SourceCodeImage"
+									       Height="30" />
+									<HyperlinkButton Content="Source Code"
+									                 NavigateUri="https://github.com/AMit-KP/Tunetastic" />
+									<TextBlock VerticalAlignment="Center"
+									           Foreground="{ThemeResource SystemColorDisabledTextColor}"
+									           Text="(Please, leave a star ⭐)" />
+								</StackPanel>
+								<StackPanel Orientation="Horizontal"
+								            Spacing="2">
+									<Image x:Name="MicrosoftStoreImage"
+									       Height="30" />
+									<HyperlinkButton Content="Microsoft Store Page"
+									                 NavigateUri="https://apps.microsoft.com/detail/9PCCNQZTD6PX?mode=full" />
+								</StackPanel>
 							</StackPanel>
-						</Flyout>
-					</Button.Flyout>
-				</Button>
-			</dev:SettingsCard>
-			<dev:SettingsCard Description="It will delete all saved data from Windows App Data. App will restart automatically."
-			                  Header="Reset All Saved Settings">
-				<Button Content="Reset">
-					<Button.Flyout>
-						<Flyout>
-							<Flyout.FlyoutPresenterStyle>
-								<Style TargetType="FlyoutPresenter">
-									<Setter Property="Background" Value="{ThemeResource LayerOnMicaBaseAltFillColorDefault}" />
-								</Style>
-							</Flyout.FlyoutPresenterStyle>
-							<StackPanel Spacing="5">
-								<TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}"
-								           Text="Are you sure?" />
-								<Button Command="{x:Bind ViewModel.ResetCommand}"
-								        Content="Yes" />
-							</StackPanel>
-						</Flyout>
-					</Button.Flyout>
-				</Button>
-			</dev:SettingsCard>
-		</StackPanel>
+						</dev:SettingsCard>
+					</dev:SettingsExpander.Items>
+				</dev:SettingsExpander>
+
+				<dev:SettingsCard Description="Share your feedback by rating the app. Your input helps us improve features and deliver a better experience."
+				                  Header="Feedback &amp; Rating">
+					<Button x:Name="RateThisAppButton"
+					        Click="RateThisAppButton_Click"
+					        Content="⭐ Rate this app" />
+				</dev:SettingsCard>
+
+				<dev:SettingsCard Description="If you have any issues or suggestions for enhancements, please open an issue on GitHub."
+				                  Header="Issues/Enhancements">
+					<Button x:Name="GitHubIssues"
+					        Click="GitHubIssues_Click"
+					        Content="GitHub Issues" />
+				</dev:SettingsCard>
+
+				<dev:SettingsCard Description="Love tuning in? Buy me a coffee to keep the playback smooth and the updates rolling!"
+				                  Header="Support My Work">
+					<Button x:Name="BuyMeACoffee"
+					        Click="BuyMeACoffee_Click"
+					        Content="Support Development ☕" />
+				</dev:SettingsCard>
+
+				<dev:SettingsCard x:Name="MusicDownloader_Panel"
+				                  PointerPressed="MusicDownloader_Reveal"
+				                  ToolTipService.ToolTip="Click 5 times to reveal">
+					<dev:SettingsCard.Header>
+						<TextBlock>
+							<Run FontStyle="Italic"
+							     FontWeight="SemiBold"
+							     Text="&quot;Culture shouldn't exist only for those who can afford it&quot;" />
+							<LineBreak />
+							<Run Text="                                                       — by Arsi Hakita Patala" />
+						</TextBlock>
+					</dev:SettingsCard.Header>
+					<dev:SettingsCard.Description>
+						<TextBlock x:Name="MusicDownloader_Description">
+							<Run Text="If you are unable to access or purchase music through official storefronts, you can interact with community-hosted search tools or third-party bots." />
+						</TextBlock>
+					</dev:SettingsCard.Description>
+					<HyperlinkButton x:Name="MusicDownloadLink"
+					                 Content="Music Downloader"
+					                 NavigateUri="https://t.me/MusicsHuntersbot?start=_tgr_qQ7b1WQ1NmM1"
+					                 Visibility="Collapsed" />
+				</dev:SettingsCard>
+
+				<!--  Data Management  -->
+
+				<StackPanel Orientation="Horizontal"
+				            Spacing="10">
+					<FontIcon FontSize="{Binding ElementName=DataManagementTextBlock, Path=FontSize}"
+					          Glyph="&#xE912;" />
+					<TextBlock x:Name="DataManagementTextBlock"
+					           Style="{ThemeResource TitleTextBlockStyle}"
+					           Text="Data Management" />
+				</StackPanel>
+				<dev:SettingsCard Description="Automatically back up your settings, playlists, and playback history on a schedule or before closing."
+				                  Header="Auto-Backup">
+					<StackPanel Orientation="Horizontal"
+					            Spacing="10">
+						<Button x:Name="AutoBackupConfigButton"
+						        Click="AutoBackupConfigButton_Click"
+						        ToolTipService.ToolTip="Configure Auto-Backup">
+							<FontIcon Glyph="&#xE90F;" />
+						</Button>
+						<ToggleSwitch x:Name="AutoBackupToggle" />
+					</StackPanel>
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="Export app settings, page preferences, libraries, formats, artist rules, playlists, and play history directly to your backup folder."
+				                  Header="Backup Settings &amp; Data">
+					<Button x:Name="BackupDataButton"
+					        Click="BackupDataButton_Click"
+					        Content="Backup…" />
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="Import settings, playlists, and play history from a .tunetasticbackup file."
+				                  Header="Restore Settings &amp; Data">
+					<Button x:Name="RestoreDataButton"
+					        Click="RestoreDataButton_Click"
+					        Content="Restore…" />
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="Resets the play count to zero and clears the last played time for all songs."
+				                  Header="Reset Playback History">
+					<Button Content="Reset">
+						<Button.Flyout>
+							<Flyout x:Name="ResetHistoryFlyout">
+								<Flyout.FlyoutPresenterStyle>
+									<Style TargetType="FlyoutPresenter">
+										<Setter Property="Background" Value="{ThemeResource LayerOnMicaBaseAltFillColorDefault}" />
+									</Style>
+								</Flyout.FlyoutPresenterStyle>
+								<StackPanel Spacing="5">
+									<TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}"
+									           Text="Are you sure?" />
+									<Button Click="ResetHistoryConfirm_Click"
+									        Command="{x:Bind ViewModel.ResetHistoryCommand}"
+									        Content="Yes" />
+								</StackPanel>
+							</Flyout>
+						</Button.Flyout>
+					</Button>
+				</dev:SettingsCard>
+				<dev:SettingsCard Description="It will delete all saved data from Windows App Data. App will restart automatically."
+				                  Header="Reset All Saved Settings">
+					<Button Content="Reset">
+						<Button.Flyout>
+							<Flyout>
+								<Flyout.FlyoutPresenterStyle>
+									<Style TargetType="FlyoutPresenter">
+										<Setter Property="Background" Value="{ThemeResource LayerOnMicaBaseAltFillColorDefault}" />
+									</Style>
+								</Flyout.FlyoutPresenterStyle>
+								<StackPanel Spacing="5">
+									<TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}"
+									           Text="Are you sure?" />
+									<Button Command="{x:Bind ViewModel.ResetCommand}"
+									        Content="Yes" />
+								</StackPanel>
+							</Flyout>
+						</Button.Flyout>
+					</Button>
+				</dev:SettingsCard>
+			</StackPanel>
 		</ScrollView>
 		<controls:CustomScrollbar x:Name="SettingsScrollbar"
 		                          Margin="0,10,4,10"

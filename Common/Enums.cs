@@ -317,7 +317,8 @@ public enum LocalSave
 	AutoBackupMaxCount,
 	AutoBackupLastExitFailure,
 	NotificationMonitor,
-	DetailedStatsStartDate
+	DetailedStatsStartDate,
+	ShowLyricsIndicators
 }
 
 public enum SystemTrayIconStyle
@@ -364,5 +365,50 @@ public enum PlayOrigin
 	AutoAdvance,
 	DirectPick,
 	Replay
+}
+
+/// <summary>
+/// Bitmask indicating which lyrics sources are available for a track.
+/// </summary>
+[Flags]
+public enum LyricsFlags
+{
+	None = 0,
+	Unsynced = 1,
+	Synced = 2,
+	ExternalLrc = 4
+}
+
+/// <summary>
+/// Winning lyrics source displayed for a track, matching playback precedence
+/// (<see cref="Synced"/> → <see cref="ExternalLrc"/> → <see cref="Unsynced"/> → <see cref="None"/>).
+/// </summary>
+public enum PrimaryLyricsKind
+{
+	None = 0,
+	Unsynced = 1,
+	ExternalLrc = 2,
+	Synced = 3
+}
+
+/// <summary>
+/// Display style for lyrics availability indicators shown in library and playlist views.
+/// </summary>
+public enum LyricsIndicatorStyle
+{
+	Off,
+	Full,
+	Compact
+}
+
+/// <summary>
+/// Distinguishes confirmed absence/invalidity of an external <c>.lrc</c> sidecar file
+/// from a transient read error (such as an editor lock without read sharing).
+/// </summary>
+public enum ExternalLrcReadStatus
+{
+	AbsentOrInvalid,
+	Valid,
+	ReadFailed
 }
 

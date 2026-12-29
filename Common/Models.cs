@@ -30,9 +30,15 @@ public class Song
 	public string? AudioSampleRate { get; set; }
 	public string? AudioCodecDescription { get; set; }
 	public string? Lyrics { get; set; }
+	public int LyricsFlags { get; set; }
 	public string? FileSize { get; set; }
 	public string PlayerType { get; set; } = "Flyleaf";
 	public int? Track { get; set; }
+
+	[Ignore]
+	public PrimaryLyricsKind LyricsKind => IsFolder
+		? PrimaryLyricsKind.None
+		: Helpers.LrcParser.ResolvePrimaryLyricsKind((LyricsFlags)LyricsFlags);
 
 	[Ignore]
 	public bool IsFolder { get; set; }
@@ -42,6 +48,9 @@ public class Song
 
 	[Ignore]
 	public long? ExtractedFileSizeBytes { get; set; }
+
+	[Ignore]
+	public bool ExternalLrcReadFailed { get; set; }
 
 	[Ignore]
 	public long? ExtractedLastWriteTimeUtcTicks { get; set; }
