@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 using SQLite;
 
 namespace Tunetastic.Common.Services;
@@ -598,7 +598,17 @@ public class DatabaseHelper
 	/// <see cref="MusicFormatModel"/> entries.</returns>
 	public async Task<List<MusicFormatModel>> GetAllMusicFormats()
 	{
-		return await _database.QueryAsync<MusicFormatModel>("SELECT * FROM MusicFormats ORDER BY SortOrder");
+		var formats = await _database.QueryAsync<MusicFormatModel>("SELECT * FROM MusicFormats ORDER BY SortOrder");
+		foreach (var format in formats)
+		{
+			string lookup = "FormatDesc_" + format.Extension.TrimStart('.').ToLowerInvariant();
+			string localized = LocalizationService.GetString(lookup);
+			if (!string.IsNullOrEmpty(localized) && localized != lookup)
+			{
+				format.Description = localized;
+			}
+		}
+		return formats;
 	}
 
 	/// <summary>
