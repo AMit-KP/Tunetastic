@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using SQLite;
@@ -342,6 +342,9 @@ public class OverlayLayoutInfo
 
 	/// <summary>Short description shown as a subtitle or tooltip.</summary>
 	public string Description => Tunetastic.Common.Services.LocalizationService.GetString($"OverlayLayout_{Layout}_Desc");
+
+	/// <summary>Ensures text-only selection surfaces (such as a ComboBox selection box) show the localized name.</summary>
+	public override string ToString() => DisplayName;
 }
 
 /// <summary>
