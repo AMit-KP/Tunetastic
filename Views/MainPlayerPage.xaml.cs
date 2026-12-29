@@ -1184,6 +1184,7 @@ public sealed partial class MainPlayerPage : Page
 
 	private async Task WriteImportedLyricsAsync(string songPath, string lrcContent)
 	{
+		bool fileSaved = false;
 		bool persisted = false;
 		await DatabaseHelper.Instance.RunWithPendingTagWriteLockAsync(songPath, async () =>
 		{
@@ -1201,14 +1202,7 @@ public sealed partial class MainPlayerPage : Page
 					LibraryWatcherService.ClearSelfInitiated(songPath);
 					throw;
 				}
-
-				await DatabaseHelper.Instance.UpdateSongLyrics(songPath, lrcContent);
-				var fileInfo = new FileInfo(songPath);
-				if (fileInfo.Exists)
-					await DatabaseHelper.Instance.UpdateSongFileInfo(songPath, DatabaseHelper.FormatFileSize(fileInfo.Length), fileInfo.LastWriteTime);
-				await DatabaseHelper.Instance.ClearPendingTagWriteFields(songPath, clearLyrics: true);
-				persisted = true;
-				GlobalNotification.Success("Lyrics imported into the music file.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(3.5), key: "lyrics-action");
+				fileSaved = true;
 			}
 			catch (IOException)
 			{
@@ -1223,6 +1217,24 @@ public sealed partial class MainPlayerPage : Page
 			catch (Exception ex)
 			{
 				GlobalNotification.Error($"Could not import lyrics: {ex.Message}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
+			}
+
+			if (!fileSaved)
+				return;
+
+			try
+			{
+				await DatabaseHelper.Instance.UpdateSongLyrics(songPath, lrcContent);
+				var fileInfo = new FileInfo(songPath);
+				if (fileInfo.Exists)
+					await DatabaseHelper.Instance.UpdateSongFileInfo(songPath, DatabaseHelper.FormatFileSize(fileInfo.Length), fileInfo.LastWriteTime);
+				await DatabaseHelper.Instance.ClearPendingTagWriteFields(songPath, clearLyrics: true);
+				persisted = true;
+				GlobalNotification.Success("Lyrics imported into the music file.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(3.5), key: "lyrics-action");
+			}
+			catch (Exception ex)
+			{
+				GlobalNotification.Warning($"Lyrics were imported into the music file, but the library database could not be updated: {ex.Message}. Run a rescan to sync it.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(12), key: "lyrics-action");
 			}
 		});
 
