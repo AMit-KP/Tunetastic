@@ -12,4 +12,2635 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AppTitle.Text" xml:space="preserve">
+    <value>Tunetastic</value>
+  </data>
+  <data name="SearchBox.PlaceholderText" xml:space="preserve">
+    <value>搜索歌曲、专辑、艺术家…</value>
+  </data>
+  <data name="ThemeButton_ToolTip" xml:space="preserve">
+    <value>切换主题</value>
+  </data>
+  <data name="VolumeMuteButton_ToolTip" xml:space="preserve">
+    <value>静音</value>
+  </data>
+  <data name="RewindButton_ToolTip" xml:space="preserve">
+    <value>后退 1 秒</value>
+  </data>
+  <data name="PrevButton_ToolTip" xml:space="preserve">
+    <value>上一首</value>
+  </data>
+  <data name="NextButton_ToolTip" xml:space="preserve">
+    <value>下一首</value>
+  </data>
+  <data name="ForwardButton_ToolTip" xml:space="preserve">
+    <value>快进 1 秒</value>
+  </data>
+  <data name="MusicControl_PleaseSelectSong" xml:space="preserve">
+    <value>请选择一首歌曲</value>
+  </data>
+  <data name="Nav_Player.Title" xml:space="preserve">
+    <value>播放器</value>
+  </data>
+  <data name="Nav_Player.Content" xml:space="preserve">
+    <value>播放器</value>
+  </data>
+  <data name="Nav_Library.Title" xml:space="preserve">
+    <value>曲库</value>
+  </data>
+  <data name="Nav_Library.Content" xml:space="preserve">
+    <value>曲库</value>
+  </data>
+  <data name="Nav_AllSongs.Title" xml:space="preserve">
+    <value>所有歌曲</value>
+  </data>
+  <data name="Nav_AllSongs.Content" xml:space="preserve">
+    <value>所有歌曲</value>
+  </data>
+  <data name="Nav_Artists.Title" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="Nav_Artists.Content" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="Nav_Albums.Title" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="Nav_Albums.Content" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="Nav_Genres.Title" xml:space="preserve">
+    <value>流派</value>
+  </data>
+  <data name="Nav_Genres.Content" xml:space="preserve">
+    <value>流派</value>
+  </data>
+  <data name="Nav_Years.Title" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="Nav_Years.Content" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="Nav_Playlists.Title" xml:space="preserve">
+    <value>播放列表</value>
+  </data>
+  <data name="Nav_Playlists.Content" xml:space="preserve">
+    <value>播放列表</value>
+  </data>
+  <data name="Nav_RecentlyAdded.Title" xml:space="preserve">
+    <value>最近添加</value>
+  </data>
+  <data name="Nav_RecentlyAdded.Content" xml:space="preserve">
+    <value>最近添加</value>
+  </data>
+  <data name="Nav_RecentlyPlayed.Title" xml:space="preserve">
+    <value>最近播放</value>
+  </data>
+  <data name="Nav_RecentlyPlayed.Content" xml:space="preserve">
+    <value>最近播放</value>
+  </data>
+  <data name="Nav_MostPlayed.Title" xml:space="preserve">
+    <value>最常播放</value>
+  </data>
+  <data name="Nav_MostPlayed.Content" xml:space="preserve">
+    <value>最常播放</value>
+  </data>
+  <data name="Nav_AddNewPlaylist.Title" xml:space="preserve">
+    <value>新建播放列表</value>
+  </data>
+  <data name="Nav_AddNewPlaylist.Content" xml:space="preserve">
+    <value>新建播放列表</value>
+  </data>
+  <data name="Nav_Queue.Title" xml:space="preserve">
+    <value>播放队列</value>
+  </data>
+  <data name="Nav_Queue.Content" xml:space="preserve">
+    <value>播放队列</value>
+  </data>
+  <data name="Nav_Settings.Title" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="Nav_Settings.Content" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="AllSongsView_Title.Text" xml:space="preserve">
+    <value>所有歌曲</value>
+  </data>
+  <data name="AllSongsView_Title_ToolTip" xml:space="preserve">
+    <value>查看并管理曲库中的所有歌曲</value>
+  </data>
+  <data name="ArtistsView_Title.Text" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="ArtistsView_Title_ToolTip" xml:space="preserve">
+    <value>按艺术家浏览音乐</value>
+  </data>
+  <data name="AlbumsView_Title.Text" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="AlbumsView_Title_ToolTip" xml:space="preserve">
+    <value>按专辑浏览音乐</value>
+  </data>
+  <data name="GenresView_Title.Text" xml:space="preserve">
+    <value>流派</value>
+  </data>
+  <data name="GenresView_Title_ToolTip" xml:space="preserve">
+    <value>按流派浏览音乐</value>
+  </data>
+  <data name="YearsView_Title.Text" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="YearsView_Title_ToolTip" xml:space="preserve">
+    <value>按发行年份浏览音乐</value>
+  </data>
+  <data name="MultiSelectButton_ToolTip" xml:space="preserve">
+    <value>开启多选模式</value>
+  </data>
+  <data name="Sort_Title.Text" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="Sort_Artists.Text" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="Sort_Album.Text" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="Sort_Duration.Text" xml:space="preserve">
+    <value>时长</value>
+  </data>
+  <data name="Sort_Track.Text" xml:space="preserve">
+    <value>曲目号</value>
+  </data>
+  <data name="Sort_Year.Text" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="Sort_Ascending.Text" xml:space="preserve">
+    <value>升序</value>
+  </data>
+  <data name="Sort_Descending.Text" xml:space="preserve">
+    <value>降序</value>
+  </data>
+  <data name="SortOrder_Ascending.Text" xml:space="preserve">
+    <value>升序</value>
+  </data>
+  <data name="SortOrder_Descending.Text" xml:space="preserve">
+    <value>降序</value>
+  </data>
+  <data name="Sort_SortBy_Label" xml:space="preserve">
+    <value>排序依据</value>
+  </data>
+  <data name="Sort_Order_Label" xml:space="preserve">
+    <value>排序方向</value>
+  </data>
+  <data name="Sort_Tooltip_SortedBy" xml:space="preserve">
+    <value>列表按{0}列以{1}排序。</value>
+  </data>
+  <data name="MaxLimit_Unlimited.Text" xml:space="preserve">
+    <value>无限制</value>
+  </data>
+  <data name="MaxLimit_Label" xml:space="preserve">
+    <value>数量上限</value>
+  </data>
+  <data name="MaxLimit_Tooltip" xml:space="preserve">
+    <value>列表中最多显示的歌曲数量</value>
+  </data>
+  <data name="ViewStyle_List.Text" xml:space="preserve">
+    <value>列表视图</value>
+  </data>
+  <data name="ViewStyle_Compact.Text" xml:space="preserve">
+    <value>紧凑视图</value>
+  </data>
+  <data name="TimeStyle_Date.Text" xml:space="preserve">
+    <value>具体日期</value>
+  </data>
+  <data name="TimeStyle_Relative.Text" xml:space="preserve">
+    <value>相对时间</value>
+  </data>
+  <data name="PlayList_MoveSubItem.Text" xml:space="preserve">
+    <value>移动</value>
+  </data>
+  <data name="PlayList_MoveToTop.Text" xml:space="preserve">
+    <value>移至顶部</value>
+  </data>
+  <data name="PlayList_MoveUp.Text" xml:space="preserve">
+    <value>上移</value>
+  </data>
+  <data name="PlayList_MoveDown.Text" xml:space="preserve">
+    <value>下移</value>
+  </data>
+  <data name="PlayList_MoveToBottom.Text" xml:space="preserve">
+    <value>移至底部</value>
+  </data>
+  <data name="PlayList_Remove.Text" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="Tooltip_Title" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="Tooltip_Artists" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="Tooltip_Album" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="Tooltip_Duration" xml:space="preserve">
+    <value>时长</value>
+  </data>
+  <data name="Tooltip_Year" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="Tooltip_Track" xml:space="preserve">
+    <value>曲目号</value>
+  </data>
+  <data name="Tooltip_DateAdded" xml:space="preserve">
+    <value>添加日期</value>
+  </data>
+  <data name="Tooltip_TimeAdded" xml:space="preserve">
+    <value>添加时间</value>
+  </data>
+  <data name="Tooltip_DatePlayed" xml:space="preserve">
+    <value>播放日期</value>
+  </data>
+  <data name="Tooltip_TimePlayed" xml:space="preserve">
+    <value>播放时间</value>
+  </data>
+  <data name="Tooltip_CountOfSongs" xml:space="preserve">
+    <value>歌曲数</value>
+  </data>
+  <data name="Tooltip_TotalDuration" xml:space="preserve">
+    <value>总时长</value>
+  </data>
+  <data name="Tooltip_TimesPlayed" xml:space="preserve">
+    <value>播放次数</value>
+  </data>
+  <data name="SongInfoDialog.Title" xml:space="preserve">
+    <value>歌曲信息</value>
+  </data>
+  <data name="SongInfoDialog.PrimaryButtonText" xml:space="preserve">
+    <value>打开文件位置</value>
+  </data>
+  <data name="SongInfoDialog.CloseButtonText" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="SongInfo_TitleLabel.Text" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="SongInfo_ArtistsLabel.Text" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="SongInfo_AlbumLabel.Text" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="SongInfo_GenreLabel.Text" xml:space="preserve">
+    <value>流派</value>
+  </data>
+  <data name="SongInfo_YearLabel.Text" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="SongInfo_TrackLabel.Text" xml:space="preserve">
+    <value>曲目号</value>
+  </data>
+  <data name="SongInfo_DurationLabel.Text" xml:space="preserve">
+    <value>时长</value>
+  </data>
+  <data name="SongInfo_AddedLabel.Text" xml:space="preserve">
+    <value>添加日期</value>
+  </data>
+  <data name="SongInfo_SizeLabel.Text" xml:space="preserve">
+    <value>文件大小</value>
+  </data>
+  <data name="SongInfo_ChannelLabel.Text" xml:space="preserve">
+    <value>音频声道</value>
+  </data>
+  <data name="SongInfo_PathLabel.Text" xml:space="preserve">
+    <value>文件路径</value>
+  </data>
+  <data name="SongInfo_PlayedCount" xml:space="preserve">
+    <value>播放次数</value>
+  </data>
+  <data name="SongInfo_LastPlayed" xml:space="preserve">
+    <value>上次播放</value>
+  </data>
+  <data name="SongInfo_FolderButton_ToolTip" xml:space="preserve">
+    <value>打开所在文件夹</value>
+  </data>
+  <data name="PlaylistDialog_Header.Text" xml:space="preserve">
+    <value>新建播放列表</value>
+  </data>
+  <data name="PlaylistDialog_NameBox.PlaceholderText" xml:space="preserve">
+    <value>播放列表名称</value>
+  </data>
+  <data name="PlaylistDialog_DescLine1.Text" xml:space="preserve">
+    <value>也可以选择已有的播放列表文件。</value>
+  </data>
+  <data name="PlaylistDialog_DescLine2.Text" xml:space="preserve">
+    <value>支持格式：M3U、M3U8、PLS、WPL、ZPL</value>
+  </data>
+  <data name="PlaylistDialog_DropZoneText.Text" xml:space="preserve">
+    <value>将播放列表文件拖放到此处，或</value>
+  </data>
+  <data name="PlaylistDialog_BrowseButton.Content" xml:space="preserve">
+    <value>浏览文件</value>
+  </data>
+  <data name="PlaylistDialog_SongsNote.Text" xml:space="preserve">
+    <value>注意：所选歌曲将自动添加到这个新播放列表中。</value>
+  </data>
+  <data name="PlaylistDialog_CreateButton.Content" xml:space="preserve">
+    <value>创建</value>
+  </data>
+  <data name="PlaylistDialog_CancelButton.Content" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Duration_Hours_Singular" xml:space="preserve">
+    <value>{0} 小时</value>
+  </data>
+  <data name="Duration_Hours_Plural" xml:space="preserve">
+    <value>{0} 小时</value>
+  </data>
+  <data name="Duration_Minutes_Singular" xml:space="preserve">
+    <value>{0} 分钟</value>
+  </data>
+  <data name="Duration_Minutes_Plural" xml:space="preserve">
+    <value>{0} 分钟</value>
+  </data>
+  <data name="Duration_Seconds_Singular" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="Duration_Seconds_Plural" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="Time_SecondsAgo_Singular" xml:space="preserve">
+    <value>{0} 秒前</value>
+  </data>
+  <data name="Time_SecondsAgo_Plural" xml:space="preserve">
+    <value>{0} 秒前</value>
+  </data>
+  <data name="Time_MinutesAgo_Singular" xml:space="preserve">
+    <value>{0} 分钟前</value>
+  </data>
+  <data name="Time_MinutesAgo_Plural" xml:space="preserve">
+    <value>{0} 分钟前</value>
+  </data>
+  <data name="Time_HoursAgo_Singular" xml:space="preserve">
+    <value>{0} 小时前</value>
+  </data>
+  <data name="Time_HoursAgo_Plural" xml:space="preserve">
+    <value>{0} 小时前</value>
+  </data>
+  <data name="Time_DaysAgo_Singular" xml:space="preserve">
+    <value>{0} 天前</value>
+  </data>
+  <data name="Time_DaysAgo_Plural" xml:space="preserve">
+    <value>{0} 天前</value>
+  </data>
+  <data name="Time_WeeksAgo_Singular" xml:space="preserve">
+    <value>{0} 周前</value>
+  </data>
+  <data name="Time_WeeksAgo_Plural" xml:space="preserve">
+    <value>{0} 周前</value>
+  </data>
+  <data name="Time_YearsAgo_Singular" xml:space="preserve">
+    <value>{0} 年前</value>
+  </data>
+  <data name="Time_YearsAgo_Plural" xml:space="preserve">
+    <value>{0} 年前</value>
+  </data>
+  <data name="DeleteDialog_Confirm_Singular" xml:space="preserve">
+    <value>确定要从系统中删除这首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_Confirm_Plural" xml:space="preserve">
+    <value>确定要从系统中删除这 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_Title_Singular" xml:space="preserve">
+    <value>删除歌曲</value>
+  </data>
+  <data name="DeleteDialog_Title_Plural" xml:space="preserve">
+    <value>删除歌曲</value>
+  </data>
+  <data name="Notification_Deleted_Singular" xml:space="preserve">
+    <value>已删除 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_Deleted_Plural" xml:space="preserve">
+    <value>已删除 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_Queue_Added_Singular" xml:space="preserve">
+    <value>已将 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_Queue_Added_Plural" xml:space="preserve">
+    <value>已将 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_Song_AddedToPlaylist" xml:space="preserve">
+    <value>已将「{0}」添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_Songs_AddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_Songs_AddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_Song_AddedToQueue" xml:space="preserve">
+    <value>已将「{0}」添加到播放队列。</value>
+  </data>
+  <data name="Notification_SongDeleted" xml:space="preserve">
+    <value>歌曲已删除。</value>
+  </data>
+  <data name="Notification_AlbumSongsAddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将专辑「{1}」的全部 {0} 首歌曲添加到播放列表「{2}」。</value>
+  </data>
+  <data name="Notification_AlbumSongsAddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将专辑「{1}」的全部 {0} 首歌曲添加到播放列表「{2}」。</value>
+  </data>
+  <data name="Notification_SelectedAlbumsAddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将所选专辑的全部 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_SelectedAlbumsAddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将所选专辑的全部 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_AlbumSongsAddedToQueue_Singular" xml:space="preserve">
+    <value>已将专辑「{1}」的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_AlbumSongsAddedToQueue_Plural" xml:space="preserve">
+    <value>已将专辑「{1}」的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_AlbumSongsDeleted_Singular" xml:space="preserve">
+    <value>已删除专辑「{1}」的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_AlbumSongsDeleted_Plural" xml:space="preserve">
+    <value>已删除专辑「{1}」的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_SelectedAlbumsAddedToQueue_Singular" xml:space="preserve">
+    <value>已将所选专辑的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_SelectedAlbumsAddedToQueue_Plural" xml:space="preserve">
+    <value>已将所选专辑的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_SelectedAlbumsDeleted_Singular" xml:space="preserve">
+    <value>已删除所选专辑的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_SelectedAlbumsDeleted_Plural" xml:space="preserve">
+    <value>已删除所选专辑的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_ArtistSongsAddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将艺术家「{1}」的全部 {0} 首歌曲添加到播放列表「{2}」。</value>
+  </data>
+  <data name="Notification_ArtistSongsAddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将艺术家「{1}」的全部 {0} 首歌曲添加到播放列表「{2}」。</value>
+  </data>
+  <data name="Notification_SelectedArtistsAddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将所选艺术家的全部 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_SelectedArtistsAddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将所选艺术家的全部 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_ArtistSongsAddedToQueue_Singular" xml:space="preserve">
+    <value>已将艺术家「{1}」的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_ArtistSongsAddedToQueue_Plural" xml:space="preserve">
+    <value>已将艺术家「{1}」的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_ArtistSongsDeleted_Singular" xml:space="preserve">
+    <value>已删除艺术家「{1}」的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_ArtistSongsDeleted_Plural" xml:space="preserve">
+    <value>已删除艺术家「{1}」的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_SelectedArtistsAddedToQueue_Singular" xml:space="preserve">
+    <value>已将所选艺术家的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_SelectedArtistsAddedToQueue_Plural" xml:space="preserve">
+    <value>已将所选艺术家的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_SelectedArtistsDeleted_Singular" xml:space="preserve">
+    <value>已删除所选艺术家的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_SelectedArtistsDeleted_Plural" xml:space="preserve">
+    <value>已删除所选艺术家的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_GenreSongsAddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将流派「{1}」的全部 {0} 首歌曲添加到播放列表「{2}」。</value>
+  </data>
+  <data name="Notification_GenreSongsAddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将流派「{1}」的全部 {0} 首歌曲添加到播放列表「{2}」。</value>
+  </data>
+  <data name="Notification_SelectedGenresAddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将所选流派的全部 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_SelectedGenresAddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将所选流派的全部 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_GenreSongsAddedToQueue_Singular" xml:space="preserve">
+    <value>已将流派「{1}」的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_GenreSongsAddedToQueue_Plural" xml:space="preserve">
+    <value>已将流派「{1}」的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_GenreSongsDeleted_Singular" xml:space="preserve">
+    <value>已删除流派「{1}」的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_GenreSongsDeleted_Plural" xml:space="preserve">
+    <value>已删除流派「{1}」的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_SelectedGenresAddedToQueue_Singular" xml:space="preserve">
+    <value>已将所选流派的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_SelectedGenresAddedToQueue_Plural" xml:space="preserve">
+    <value>已将所选流派的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_SelectedGenresDeleted_Singular" xml:space="preserve">
+    <value>已删除所选流派的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_SelectedGenresDeleted_Plural" xml:space="preserve">
+    <value>已删除所选流派的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_YearSongsAddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将 {1} 年的全部 {0} 首歌曲添加到播放列表「{2}」。</value>
+  </data>
+  <data name="Notification_YearSongsAddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将 {1} 年的全部 {0} 首歌曲添加到播放列表「{2}」。</value>
+  </data>
+  <data name="Notification_SelectedYearsAddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将所选年份的全部 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_SelectedYearsAddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将所选年份的全部 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_YearSongsAddedToQueue_Singular" xml:space="preserve">
+    <value>已将 {1} 年的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_YearSongsAddedToQueue_Plural" xml:space="preserve">
+    <value>已将 {1} 年的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_YearSongsDeleted_Singular" xml:space="preserve">
+    <value>已删除 {1} 年的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_YearSongsDeleted_Plural" xml:space="preserve">
+    <value>已删除 {1} 年的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_SelectedYearsAddedToQueue_Singular" xml:space="preserve">
+    <value>已将所选年份的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_SelectedYearsAddedToQueue_Plural" xml:space="preserve">
+    <value>已将所选年份的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_SelectedYearsDeleted_Singular" xml:space="preserve">
+    <value>已删除所选年份的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_SelectedYearsDeleted_Plural" xml:space="preserve">
+    <value>已删除所选年份的全部 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_PlaylistDeleted" xml:space="preserve">
+    <value>已删除 {0} 个播放列表。</value>
+  </data>
+  <data name="Notification_SongRemovedFromPlaylist" xml:space="preserve">
+    <value>已从「{0}」中移除歌曲。</value>
+  </data>
+  <data name="Notification_SongsRemovedFromPlaylist_Singular" xml:space="preserve">
+    <value>已从「{1}」中移除 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_SongsRemovedFromPlaylist_Plural" xml:space="preserve">
+    <value>已从「{1}」中移除 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_PlaylistSorted" xml:space="preserve">
+    <value>播放列表「{0}」已排序。</value>
+  </data>
+  <data name="Notification_PlaylistRenamed" xml:space="preserve">
+    <value>播放列表已重命名为「{0}」。</value>
+  </data>
+  <data name="Settings_LibrarySection.Text" xml:space="preserve">
+    <value>曲库管理</value>
+  </data>
+  <data name="Settings_AudioSection.Text" xml:space="preserve">
+    <value>音频与播放</value>
+  </data>
+  <data name="Settings_AppearanceSection.Text" xml:space="preserve">
+    <value>外观与个性化</value>
+  </data>
+  <data name="Settings_AboutSection.Text" xml:space="preserve">
+    <value>关于</value>
+  </data>
+  <data name="Settings_DataManagementSection.Text" xml:space="preserve">
+    <value>数据管理</value>
+  </data>
+  <data name="Settings_AllLibraries.Header" xml:space="preserve">
+    <value>所有媒体库文件夹</value>
+  </data>
+  <data name="Settings_AllLibraries.Description" xml:space="preserve">
+    <value>点击查看已添加的媒体库文件夹</value>
+  </data>
+  <data name="Settings_AddNewFolderButton.Content" xml:space="preserve">
+    <value>添加新文件夹</value>
+  </data>
+  <data name="Settings_RemoveFolderButton.Content" xml:space="preserve">
+    <value>移除文件夹</value>
+  </data>
+  <data name="Settings_FileExtensions.Header" xml:space="preserve">
+    <value>文件扩展名</value>
+  </data>
+  <data name="Settings_ConfirmSelectionsButton.Content" xml:space="preserve">
+    <value>确认选择</value>
+  </data>
+  <data name="Settings_ConfigureCategoryButton.Content" xml:space="preserve">
+    <value>配置</value>
+  </data>
+  <data name="Settings_ScanLibraries.Header" xml:space="preserve">
+    <value>扫描媒体库中的歌曲</value>
+  </data>
+  <data name="Settings_ScanLibraries.Description" xml:space="preserve">
+    <value>清除全部歌曲元数据并重新写入全新元数据。仅保留现有曲目的播放次数、上次播放时间和播放列表归属。</value>
+  </data>
+  <data name="Settings_FullScanButton.Content" xml:space="preserve">
+    <value>完整扫描</value>
+  </data>
+  <data name="Settings_IgnoreShortTracks.Header" xml:space="preserve">
+    <value>忽略过短曲目</value>
+  </data>
+  <data name="Settings_ShortTracksDuration.Header" xml:space="preserve">
+    <value>时长（秒）</value>
+  </data>
+  <data name="Settings_IgnoreDuplicateTracks.Header" xml:space="preserve">
+    <value>忽略重复曲目</value>
+  </data>
+  <data name="Settings_IgnoreDuplicateTracks.Description" xml:space="preserve">
+    <value>开启后，应用将根据标题、专辑和艺术家忽略已扫描过的曲目。</value>
+  </data>
+  <data name="Settings_FullScanAtStartup.Header" xml:space="preserve">
+    <value>启动时完整扫描</value>
+  </data>
+  <data name="Settings_FullScanAtStartup.Description" xml:space="preserve">
+    <value>应用启动时扫描媒体库中的曲目。开启后会延长启动时间。</value>
+  </data>
+  <data name="Settings_AutoSync.Header" xml:space="preserve">
+    <value>自动同步</value>
+  </data>
+  <data name="Settings_AutoSync.Description" xml:space="preserve">
+    <value>自动让曲库与磁盘上的变化保持同步。</value>
+  </data>
+  <data name="Settings_CliOutputStyle.Header" xml:space="preserve">
+    <value>命令行输出样式</value>
+  </data>
+  <data name="Settings_CliOutputStyle.Description" xml:space="preserve">
+    <value>控制终端命令的视觉格式。彩色模式显示 ANSI 颜色、徽章和高亮标签；纯文本模式恢复无格式的单色文本。运行「tunetastic --help | Out-Host」了解更多。</value>
+  </data>
+  <data name="Settings_LibrariesAndPlaylistsToShow.Header" xml:space="preserve">
+    <value>要显示的媒体库与播放列表</value>
+  </data>
+  <data name="Settings_LibrariesAndPlaylistsToShow.Description" xml:space="preserve">
+    <value>选择在导航栏中显示或隐藏哪些预定义媒体库与播放列表</value>
+  </data>
+  <data name="Settings_ShowArtists.Header" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="Settings_ShowAlbums.Header" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="Settings_ShowGenres.Header" xml:space="preserve">
+    <value>流派</value>
+  </data>
+  <data name="Settings_ShowYears.Header" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="Settings_ShowFolders.Header" xml:space="preserve">
+    <value>文件夹</value>
+  </data>
+  <data name="Settings_ShowRecentlyAdded.Header" xml:space="preserve">
+    <value>最近添加</value>
+  </data>
+  <data name="Settings_ShowRecentlyPlayed.Header" xml:space="preserve">
+    <value>最近播放</value>
+  </data>
+  <data name="Settings_ShowMostPlayed.Header" xml:space="preserve">
+    <value>最常播放</value>
+  </data>
+  <data name="Settings_CrossfadeFade.Header" xml:space="preserve">
+    <value>淡入淡出 / 交叉淡入淡出</value>
+  </data>
+  <data name="Settings_CrossfadeFade.Description" xml:space="preserve">
+    <value>点击查看所有淡入淡出与交叉淡入淡出设置。</value>
+  </data>
+  <data name="Settings_FadePlayPauseStop.Header" xml:space="preserve">
+    <value>播放 / 暂停 / 停止音量渐变</value>
+  </data>
+  <data name="Settings_AutoAdvanceCrossfading.Header" xml:space="preserve">
+    <value>自动切歌交叉淡入淡出</value>
+  </data>
+  <data name="Settings_ManualTrackChangeCrossfading.Header" xml:space="preserve">
+    <value>手动切歌交叉淡入淡出</value>
+  </data>
+  <data name="Settings_PreviousRestartsTrack.Header" xml:space="preserve">
+    <value>上一首按钮重新播放当前曲目</value>
+  </data>
+  <data name="Settings_PreviousRestartsTrack.Description" xml:space="preserve">
+    <value>开启后，按下「上一首」按钮时会从头重新播放当前曲目。</value>
+  </data>
+  <data name="Settings_RestartTrackOnSelection.Header" xml:space="preserve">
+    <value>再次选中时重新播放曲目</value>
+  </data>
+  <data name="Settings_RestartTrackOnSelection.Description" xml:space="preserve">
+    <value>开启后，再次选中当前正在播放的曲目时会从头重新播放。</value>
+  </data>
+  <data name="Settings_UseSystemVolumeControl.Header" xml:space="preserve">
+    <value>使用系统音量控制</value>
+  </data>
+  <data name="Settings_UseSystemVolumeControl.Description" xml:space="preserve">
+    <value>开启后，应用音量滑块控制系统音量；关闭后使用 Tunetastic 独立的应用音量。</value>
+  </data>
+  <data name="Settings_PauseOnMute.Header" xml:space="preserve">
+    <value>静音时暂停</value>
+  </data>
+  <data name="Settings_PauseOnMute.Description" xml:space="preserve">
+    <value>开启后，当音量被静音或降为 0 时，应用会暂停当前播放的曲目。</value>
+  </data>
+  <data name="Settings_ResumeOnUnmute.Header" xml:space="preserve">
+    <value>取消静音时恢复播放</value>
+  </data>
+  <data name="Settings_ResumeOnUnmute.Description" xml:space="preserve">
+    <value>开启后，当取消静音或音量升至 0 以上时，应用会恢复播放当前曲目。（仅在因「静音时暂停」而暂停时触发）</value>
+  </data>
+  <data name="Settings_AutoStartPlaying.Header" xml:space="preserve">
+    <value>启动应用时自动开始播放</value>
+  </data>
+  <data name="Settings_AutoStartPlaying.Description" xml:space="preserve">
+    <value>开启后，应用启动时会继续播放上次播放的曲目。</value>
+  </data>
+  <data name="Settings_ForwardRewindButtons.Header" xml:space="preserve">
+    <value>显示快进与后退按钮</value>
+  </data>
+  <data name="Settings_ForwardRewindButtons.Description" xml:space="preserve">
+    <value>开启后，应用将显示快进和后退按钮。</value>
+  </data>
+  <data name="Settings_LrcOffsetStandard.Header" xml:space="preserve">
+    <value>LRC 偏移计算标准</value>
+  </data>
+  <data name="Settings_LrcOffsetStandard.Description" xml:space="preserve">
+    <value>定义 [offset:] 计算的正负号规则。选择「官方标准」采用符合规范的减法（时间戳 - 偏移），选择「直观模式」采用直接加法（时间戳 + 偏移）。</value>
+  </data>
+  <data name="Settings_AppLanguage.Header" xml:space="preserve">
+    <value>界面语言</value>
+  </data>
+  <data name="Settings_AppLanguage.Description" xml:space="preserve">
+    <value>选择 Tunetastic 的显示语言。需重启应用后完全生效。</value>
+  </data>
+  <data name="Settings_AppTheme.Header" xml:space="preserve">
+    <value>应用主题</value>
+  </data>
+  <data name="Settings_AppTheme.Description" xml:space="preserve">
+    <value>选择符合你喜好的主题，可选深色、浅色或跟随系统。</value>
+  </data>
+  <data name="Settings_Material.Header" xml:space="preserve">
+    <value>背景材质</value>
+  </data>
+  <data name="Settings_Material.Description" xml:space="preserve">
+    <value>更改应用窗口背后的背景材质外观，可选云母（Mica）、亚克力（Acrylic）或透明。</value>
+  </data>
+  <data name="Settings_TintColor.Header" xml:space="preserve">
+    <value>色调颜色</value>
+  </data>
+  <data name="Settings_TintColor.Description" xml:space="preserve">
+    <value>为窗口添加色调，让界面更具个性化。</value>
+  </data>
+  <data name="Settings_AccentColor.Header" xml:space="preserve">
+    <value>强调色</value>
+  </data>
+  <data name="Settings_AccentColor.Description" xml:space="preserve">
+    <value>让应用配色与 Windows 强调色同步。点击此卡片可打开 Windows 强调色设置。</value>
+  </data>
+  <data name="Settings_BlurIntensity.Header" xml:space="preserve">
+    <value>主播放器背景模糊强度</value>
+  </data>
+  <data name="Settings_RainbowFrameBorder.Header" xml:space="preserve">
+    <value>彩虹窗口边框</value>
+  </data>
+  <data name="Settings_RainbowFrameBorder.Description" xml:space="preserve">
+    <value>开启后，应用窗口周围会显示彩虹色边框。</value>
+  </data>
+  <data name="Settings_RainbowSpeed.Header" xml:space="preserve">
+    <value>彩虹动画速度</value>
+  </data>
+  <data name="Settings_OnlyDuringPlayback.Header" xml:space="preserve">
+    <value>仅在播放时显示</value>
+  </data>
+  <data name="Settings_OnlyDuringPlayback.Description" xml:space="preserve">
+    <value>开启后，仅在有曲目播放时显示彩虹窗口边框</value>
+  </data>
+  <data name="Settings_MinimizeToSystemTray.Header" xml:space="preserve">
+    <value>关闭时最小化到系统托盘</value>
+  </data>
+  <data name="Settings_MinimizeToSystemTray.Description" xml:space="preserve">
+    <value>开启后，关闭窗口时应用会最小化到系统托盘。</value>
+  </data>
+  <data name="Settings_SystemTrayIconStyle.Header" xml:space="preserve">
+    <value>系统托盘图标样式</value>
+  </data>
+  <data name="Settings_SystemTrayIconStyle.Description" xml:space="preserve">
+    <value>选择系统托盘图标的样式。</value>
+  </data>
+  <data name="Settings_TaskbarOverlayControls.Header" xml:space="preserve">
+    <value>任务栏浮层控件</value>
+  </data>
+  <data name="Settings_TaskbarOverlayControls.Description" xml:space="preserve">
+    <value>开启后，应用会在任务栏显示浮层控件。点击浮层可打开应用，悬停可查看曲目信息。</value>
+  </data>
+  <data name="Settings_TaskbarOverlayDesign.Header" xml:space="preserve">
+    <value>任务栏浮层样式目录</value>
+  </data>
+  <data name="Settings_TaskbarOverlayDesign.Description" xml:space="preserve">
+    <value>任务栏浮层控件的外观设计。如果你有想要的样式建议，请到「关于」分区创建 GitHub Issue 告诉我。</value>
+  </data>
+  <data name="Settings_TaskbarOverlayTheme.Header" xml:space="preserve">
+    <value>任务栏浮层控件主题</value>
+  </data>
+  <data name="Settings_TaskbarOverlayTheme.Description" xml:space="preserve">
+    <value>设置任务栏浮层控件的主题。</value>
+  </data>
+  <data name="Settings_TaskbarOverlaySide.Header" xml:space="preserve">
+    <value>任务栏浮层控件位置</value>
+  </data>
+  <data name="Settings_TaskbarOverlaySide.Description" xml:space="preserve">
+    <value>设置任务栏浮层控件在任务栏上的位置。</value>
+  </data>
+  <data name="Settings_AboutTunetastic.Header" xml:space="preserve">
+    <value>Tunetastic，作者 AMit-KP</value>
+  </data>
+  <data name="Settings_AboutTunetastic.Description" xml:space="preserve">
+    <value>Tunetastic 是面向 Windows 11 的新一代音乐播放器，融合精致设计与深度个性化，让你的曲库成为与所爱音乐一样独特、富有表现力且令人沉浸的体验。</value>
+  </data>
+  <data name="Settings_CheckForUpdates.Header" xml:space="preserve">
+    <value>启动时检查更新</value>
+  </data>
+  <data name="Settings_CheckForUpdates.Description" xml:space="preserve">
+    <value>开启后，应用会在启动时自动检查更新。</value>
+  </data>
+  <data name="Settings_ShowVersionInfo.Header" xml:space="preserve">
+    <value>在标题栏显示版本信息</value>
+  </data>
+  <data name="Settings_ShowVersionInfo.Description" xml:space="preserve">
+    <value>开启后，标题栏会显示当前应用版本。</value>
+  </data>
+  <data name="Settings_WhatsNew.Header" xml:space="preserve">
+    <value>新变化</value>
+  </data>
+  <data name="Settings_WhatsNew.Description" xml:space="preserve">
+    <value>查看此版本的新增内容</value>
+  </data>
+  <data name="Settings_WhatsNewButton.Content" xml:space="preserve">
+    <value>查看新变化</value>
+  </data>
+  <data name="Settings_FeedbackRating.Header" xml:space="preserve">
+    <value>反馈与评分</value>
+  </data>
+  <data name="Settings_FeedbackRating.Description" xml:space="preserve">
+    <value>通过为应用评分分享你的反馈。你的意见有助于我们改进功能、提升体验。</value>
+  </data>
+  <data name="Settings_RateThisAppButton" xml:space="preserve">
+    <value>为此应用评分</value>
+  </data>
+  <data name="Settings_IssuesEnhancements.Header" xml:space="preserve">
+    <value>问题与改进建议</value>
+  </data>
+  <data name="Settings_IssuesEnhancements.Description" xml:space="preserve">
+    <value>如果遇到任何问题或改进建议，请在 GitHub 上提交 Issue。</value>
+  </data>
+  <data name="Settings_GitHubIssuesButton.Content" xml:space="preserve">
+    <value>GitHub Issue</value>
+  </data>
+  <data name="Settings_SupportMyWork.Header" xml:space="preserve">
+    <value>支持我的开发</value>
+  </data>
+  <data name="Settings_SupportMyWork.Description" xml:space="preserve">
+    <value>喜欢 Tunetastic 吗？请我喝杯咖啡，让播放更顺畅、更新不停歇！</value>
+  </data>
+  <data name="Settings_BuyMeACoffeeButton" xml:space="preserve">
+    <value>支持开发</value>
+  </data>
+  <data name="Settings_RelatedLinks.Text" xml:space="preserve">
+    <value>相关链接</value>
+  </data>
+  <data name="Settings_SourceCode.Content" xml:space="preserve">
+    <value>源代码</value>
+  </data>
+  <data name="Settings_LeaveAStar" xml:space="preserve">
+    <value>欢迎点个 Star</value>
+  </data>
+  <data name="Settings_MicrosoftStore.Content" xml:space="preserve">
+    <value>Microsoft Store 页面</value>
+  </data>
+  <data name="Settings_ResetPlaybackHistory.Header" xml:space="preserve">
+    <value>重置播放历史</value>
+  </data>
+  <data name="Settings_ResetPlaybackHistory.Description" xml:space="preserve">
+    <value>将所有歌曲的播放次数清零，并清除上次播放时间。</value>
+  </data>
+  <data name="Settings_ResetAllSettings.Header" xml:space="preserve">
+    <value>重置所有已保存设置</value>
+  </data>
+  <data name="Settings_ResetAllSettings.Description" xml:space="preserve">
+    <value>将删除 Windows 应用数据中保存的所有数据，应用会自动重启。</value>
+  </data>
+  <data name="Settings_ResetButton.Content" xml:space="preserve">
+    <value>重置</value>
+  </data>
+  <data name="Settings_AreYouSure.Text" xml:space="preserve">
+    <value>确定吗？</value>
+  </data>
+  <data name="Settings_YesButton.Content" xml:space="preserve">
+    <value>是</value>
+  </data>
+  <data name="Settings_PendingTagWrites_Singular" xml:space="preserve">
+    <value>有 {0} 个文件的标签写入尚未完成。</value>
+  </data>
+  <data name="Settings_PendingTagWrites_Plural" xml:space="preserve">
+    <value>有 {0} 个文件的标签写入尚未完成。</value>
+  </data>
+  <data name="Settings_Notify_PleaseFullScan" xml:space="preserve">
+    <value>请执行一次完整扫描。</value>
+  </data>
+  <data name="Settings_Notify_ErrorAddingFolder" xml:space="preserve">
+    <value>添加文件夹失败。请确认文件夹路径中不含快捷方式，最好提供完整的文件夹路径。</value>
+  </data>
+  <data name="Settings_Notify_AllLibrariesRemoved" xml:space="preserve">
+    <value>所有媒体库文件夹都已移除，请至少添加一个。</value>
+  </data>
+  <data name="Settings_Notify_AtLeastOneFormat" xml:space="preserve">
+    <value>至少需启用一种音频格式</value>
+  </data>
+  <data name="Settings_Notify_LanguageRestart" xml:space="preserve">
+    <value>所选语言将在应用重启后生效。</value>
+  </data>
+  <data name="MusicDownloader_Quote" xml:space="preserve">
+    <value>言语尽头，音乐代言。</value>
+  </data>
+  <data name="MusicDownloader_Author" xml:space="preserve">
+    <value>—— 汉斯·克里斯蒂安·安徒生</value>
+  </data>
+  <data name="MusicDownloader_Desc" xml:space="preserve">
+    <value>将歌曲、专辑、播放列表直接下载到你的曲库。</value>
+  </data>
+  <data name="MusicDownloader_Button" xml:space="preserve">
+    <value>了解 Tunetastic Downloader</value>
+  </data>
+  <data name="Action_Play.Text" xml:space="preserve">
+    <value>播放</value>
+  </data>
+  <data name="Action_Play_ToolTip" xml:space="preserve">
+    <value>播放这首歌曲</value>
+  </data>
+  <data name="Action_PlayGroup.Text" xml:space="preserve">
+    <value>播放</value>
+  </data>
+  <data name="Action_PlayGroup_ToolTip" xml:space="preserve">
+    <value>播放这组歌曲</value>
+  </data>
+  <data name="Action_AddToPlaylist.Text" xml:space="preserve">
+    <value>添加到播放列表</value>
+  </data>
+  <data name="Action_AddToQueue.Text" xml:space="preserve">
+    <value>添加到播放队列</value>
+  </data>
+  <data name="Action_AddToQueue_ToolTip" xml:space="preserve">
+    <value>将这首歌曲添加到播放队列</value>
+  </data>
+  <data name="Action_AddToQueueGroup.Text" xml:space="preserve">
+    <value>添加到播放队列</value>
+  </data>
+  <data name="Action_AddToQueueGroup_ToolTip" xml:space="preserve">
+    <value>将这组歌曲添加到播放队列</value>
+  </data>
+  <data name="Action_InfoTag.Text" xml:space="preserve">
+    <value>信息 / 标签</value>
+  </data>
+  <data name="Action_DeleteTrack.Text" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="Action_DeleteTrack_ToolTip" xml:space="preserve">
+    <value>删除这首歌曲</value>
+  </data>
+  <data name="Action_DeleteGroup.Text" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="Action_DeleteGroup_ToolTip" xml:space="preserve">
+    <value>删除这组歌曲</value>
+  </data>
+  <data name="ActionBar_MultiSelect_ToolTip" xml:space="preserve">
+    <value>开启多选模式</value>
+  </data>
+  <data name="ActionBar_ShuffleAndPlay_ToolTip" xml:space="preserve">
+    <value>随机播放全部</value>
+  </data>
+  <data name="ActionBar_PlayAll_ToolTip" xml:space="preserve">
+    <value>播放全部</value>
+  </data>
+  <data name="ActionBar_Multi_AddToPlaylist.Text" xml:space="preserve">
+    <value>添加到播放列表</value>
+  </data>
+  <data name="ActionBar_Multi_AddToQueue.Text" xml:space="preserve">
+    <value>添加到播放队列</value>
+  </data>
+  <data name="ActionBar_Multi_AddToQueue_ToolTip" xml:space="preserve">
+    <value>将所选歌曲添加到播放队列</value>
+  </data>
+  <data name="ActionBar_Multi_AddToQueueGroup.Text" xml:space="preserve">
+    <value>添加到播放队列</value>
+  </data>
+  <data name="ActionBar_Multi_AddToQueueGroup_ToolTip" xml:space="preserve">
+    <value>将所选歌曲分组添加到播放队列</value>
+  </data>
+  <data name="ActionBar_Multi_Delete.Text" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="ActionBar_Multi_Delete_ToolTip" xml:space="preserve">
+    <value>删除所选歌曲</value>
+  </data>
+  <data name="ActionBar_Multi_DeleteGroup.Text" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="ActionBar_Multi_DeleteGroup_ToolTip" xml:space="preserve">
+    <value>删除所选歌曲分组</value>
+  </data>
+  <data name="EmptyState_NoSongs.Text" xml:space="preserve">
+    <value>未找到歌曲。请检查设置，确认已添加媒体库文件夹并已扫描歌曲。</value>
+  </data>
+  <data name="EmptyState_OpenSettings.Content" xml:space="preserve">
+    <value>打开设置</value>
+  </data>
+  <data name="EmptyState_PlaylistEmpty.Text" xml:space="preserve">
+    <value>向此播放列表添加一些歌曲后即可在此查看。</value>
+  </data>
+  <data name="DeleteDialog_ConfirmDialog.Title" xml:space="preserve">
+    <value>确认删除</value>
+  </data>
+  <data name="DeleteDialog_ConfirmDialog.PrimaryButtonText" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="DeleteDialog_ConfirmDialog.SecondaryButtonText" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="DeleteDialog_UndoneWarning.Text" xml:space="preserve">
+    <value>此操作无法撤销。</value>
+  </data>
+  <data name="DeleteDialog_AlbumSongs_Singular" xml:space="preserve">
+    <value>确定要从系统中删除专辑「{1}」的这首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_AlbumSongs_Plural" xml:space="preserve">
+    <value>确定要从系统中删除专辑「{1}」的这 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_SelectedAlbums_Singular" xml:space="preserve">
+    <value>确定要从系统中删除所选专辑中的这首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_SelectedAlbums_Plural" xml:space="preserve">
+    <value>确定要从系统中删除所选专辑中的这 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_ArtistSongs_Singular" xml:space="preserve">
+    <value>确定要从系统中删除艺术家「{1}」的这首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_ArtistSongs_Plural" xml:space="preserve">
+    <value>确定要从系统中删除艺术家「{1}」的这 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_SelectedArtists_Singular" xml:space="preserve">
+    <value>确定要从系统中删除所选艺术家的这首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_SelectedArtists_Plural" xml:space="preserve">
+    <value>确定要从系统中删除所选艺术家的这 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_GenreSongs_Singular" xml:space="preserve">
+    <value>确定要从系统中删除流派「{1}」的这首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_GenreSongs_Plural" xml:space="preserve">
+    <value>确定要从系统中删除流派「{1}」的这 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_SelectedGenres_Singular" xml:space="preserve">
+    <value>确定要从系统中删除所选流派的这首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_SelectedGenres_Plural" xml:space="preserve">
+    <value>确定要从系统中删除所选流派的这 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_YearSongs_Singular" xml:space="preserve">
+    <value>确定要从系统中删除 {1} 年的这首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_YearSongs_Plural" xml:space="preserve">
+    <value>确定要从系统中删除 {1} 年的这 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_SelectedYears_Singular" xml:space="preserve">
+    <value>确定要从系统中删除所选年份的这首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_SelectedYears_Plural" xml:space="preserve">
+    <value>确定要从系统中删除所选年份的这 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_Playlist_Confirm" xml:space="preserve">
+    <value>确定要删除播放列表「{0}」吗？</value>
+  </data>
+  <data name="RecentlyPlayed_Title.Text" xml:space="preserve">
+    <value>最近播放</value>
+  </data>
+  <data name="RecentlyPlayed_Title_ToolTip" xml:space="preserve">
+    <value>此处显示最近播放的歌曲</value>
+  </data>
+  <data name="RecentlyAdded_Title.Text" xml:space="preserve">
+    <value>最近添加</value>
+  </data>
+  <data name="RecentlyAdded_Title_ToolTip" xml:space="preserve">
+    <value>此处显示最近添加或修改的歌曲</value>
+  </data>
+  <data name="MostPlayed_Title.Text" xml:space="preserve">
+    <value>最常播放</value>
+  </data>
+  <data name="MostPlayed_Title_ToolTip" xml:space="preserve">
+    <value>此处显示播放次数最多的歌曲</value>
+  </data>
+  <data name="Breadcrumb_Albums.Text" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="Breadcrumb_Artists.Text" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="Breadcrumb_Genres.Text" xml:space="preserve">
+    <value>流派</value>
+  </data>
+  <data name="Breadcrumb_Years.Text" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="PlayList_ReorderButton_ToolTip" xml:space="preserve">
+    <value>调整播放列表曲目顺序</value>
+  </data>
+  <data name="PlayList_SettingsButton_ToolTip" xml:space="preserve">
+    <value>播放列表设置</value>
+  </data>
+  <data name="PlayList_SortPlaylist.Text" xml:space="preserve">
+    <value>排序播放列表</value>
+  </data>
+  <data name="PlayList_Sort_PlayCount.Text" xml:space="preserve">
+    <value>播放次数</value>
+  </data>
+  <data name="PlayList_Sort_ModifiedTime.Text" xml:space="preserve">
+    <value>修改时间</value>
+  </data>
+  <data name="PlayList_RenamePlaylist.Text" xml:space="preserve">
+    <value>重命名播放列表</value>
+  </data>
+  <data name="PlayList_ExportPlaylist.Text" xml:space="preserve">
+    <value>导出播放列表</value>
+  </data>
+  <data name="PlayList_DeletePlaylist.Text" xml:space="preserve">
+    <value>删除播放列表</value>
+  </data>
+  <data name="PlayList_Move.Text" xml:space="preserve">
+    <value>移动</value>
+  </data>
+  <data name="PlayList_MoveToTop_ToolTip" xml:space="preserve">
+    <value>将此曲目移至播放列表顶部</value>
+  </data>
+  <data name="PlayList_MoveUp_ToolTip" xml:space="preserve">
+    <value>将此曲目上移一位</value>
+  </data>
+  <data name="PlayList_MoveDown_ToolTip" xml:space="preserve">
+    <value>将此曲目下移一位</value>
+  </data>
+  <data name="PlayList_MoveToBottom_ToolTip" xml:space="preserve">
+    <value>将此曲目移至播放列表底部</value>
+  </data>
+  <data name="PlayList_Remove_ToolTip" xml:space="preserve">
+    <value>从播放列表中移除这首歌曲</value>
+  </data>
+  <data name="PlayList_Multi_MoveToTop.Text" xml:space="preserve">
+    <value>移至顶部</value>
+  </data>
+  <data name="PlayList_Multi_MoveToTop_ToolTip" xml:space="preserve">
+    <value>将所选曲目移至播放列表顶部</value>
+  </data>
+  <data name="PlayList_Multi_MoveUp.Text" xml:space="preserve">
+    <value>上移</value>
+  </data>
+  <data name="PlayList_Multi_MoveUp_ToolTip" xml:space="preserve">
+    <value>将所选曲目上移一位</value>
+  </data>
+  <data name="PlayList_Multi_MoveDown.Text" xml:space="preserve">
+    <value>下移</value>
+  </data>
+  <data name="PlayList_Multi_MoveDown_ToolTip" xml:space="preserve">
+    <value>将所选曲目下移一位</value>
+  </data>
+  <data name="PlayList_Multi_MoveToBottom.Text" xml:space="preserve">
+    <value>移至底部</value>
+  </data>
+  <data name="PlayList_Multi_MoveToBottom_ToolTip" xml:space="preserve">
+    <value>将所选曲目移至播放列表底部</value>
+  </data>
+  <data name="PlayList_Multi_Remove.Text" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="PlayList_Multi_Remove_ToolTip" xml:space="preserve">
+    <value>从播放列表中移除所选歌曲</value>
+  </data>
+  <data name="ExportDialog_Window.Title" xml:space="preserve">
+    <value>导出</value>
+  </data>
+  <data name="ExportDialog_Window.PrimaryButtonText" xml:space="preserve">
+    <value>导出</value>
+  </data>
+  <data name="ExportDialog_Window.SecondaryButtonText" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="ExportDialog_Notice.Text" xml:space="preserve">
+    <value>播放列表将按所选格式导出并保存到「下载」文件夹。</value>
+  </data>
+  <data name="ExportDialog_FileName.PlaceholderText" xml:space="preserve">
+    <value>输入播放列表文件名</value>
+  </data>
+  <data name="RenameDialog_Window.Title" xml:space="preserve">
+    <value>重命名播放列表</value>
+  </data>
+  <data name="RenameDialog_Window.PrimaryButtonText" xml:space="preserve">
+    <value>重命名</value>
+  </data>
+  <data name="RenameDialog_Window.SecondaryButtonText" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="RenameDialog_Name.PlaceholderText" xml:space="preserve">
+    <value>输入新的播放列表名称</value>
+  </data>
+  <data name="MusicControl_Play" xml:space="preserve">
+    <value>播放</value>
+  </data>
+  <data name="MusicControl_Pause" xml:space="preserve">
+    <value>暂停</value>
+  </data>
+  <data name="MusicControl_ShuffleOn" xml:space="preserve">
+    <value>开启随机播放</value>
+  </data>
+  <data name="MusicControl_ShuffleOff" xml:space="preserve">
+    <value>关闭随机播放</value>
+  </data>
+  <data name="MusicControl_RepeatAll" xml:space="preserve">
+    <value>列表循环</value>
+  </data>
+  <data name="MusicControl_RepeatOne" xml:space="preserve">
+    <value>单曲循环</value>
+  </data>
+  <data name="MusicControl_RepeatOff" xml:space="preserve">
+    <value>关闭循环</value>
+  </data>
+  <data name="MusicControl_IdleSongTitle" xml:space="preserve">
+    <value>请选择一首歌曲</value>
+  </data>
+  <data name="MusicControl_Thumbnail_Previous" xml:space="preserve">
+    <value>上一首</value>
+  </data>
+  <data name="MusicControl_Thumbnail_Play" xml:space="preserve">
+    <value>播放</value>
+  </data>
+  <data name="MusicControl_Thumbnail_Next" xml:space="preserve">
+    <value>下一首</value>
+  </data>
+  <data name="Lyrics_HoldToDecrease_ToolTip" xml:space="preserve">
+    <value>长按减小偏移</value>
+  </data>
+  <data name="Lyrics_HoldToIncrease_ToolTip" xml:space="preserve">
+    <value>长按增大偏移</value>
+  </data>
+  <data name="Lyrics_AcceptAndSave_ToolTip" xml:space="preserve">
+    <value>确认并保存</value>
+  </data>
+  <data name="Lyrics_SaveAsOffset.Content" xml:space="preserve">
+    <value>保存为偏移元数据</value>
+  </data>
+  <data name="Lyrics_SaveAsOffset_ToolTip" xml:space="preserve">
+    <value>在 lrc 文件中保存为偏移元数据，如 [offset:±数值]。</value>
+  </data>
+  <data name="Lyrics_SaveByModifying.Content" xml:space="preserve">
+    <value>通过修改时间戳保存</value>
+  </data>
+  <data name="Lyrics_SaveByModifying_ToolTip" xml:space="preserve">
+    <value>通过修改 lrc 文件中的时间戳来保存。</value>
+  </data>
+  <data name="Lyrics_Cancel_ToolTip" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Lyrics_AddToPlaylist_ToolTip" xml:space="preserve">
+    <value>添加到播放列表</value>
+  </data>
+  <data name="Lyrics_SongInfo_ToolTip" xml:space="preserve">
+    <value>歌曲信息</value>
+  </data>
+  <data name="Lyrics_ShowLyrics_ToolTip" xml:space="preserve">
+    <value>显示歌词</value>
+  </data>
+  <data name="Lyrics_HideLyrics_ToolTip" xml:space="preserve">
+    <value>隐藏歌词</value>
+  </data>
+  <data name="Lyrics_Menu_ToolTip" xml:space="preserve">
+    <value>歌词菜单</value>
+  </data>
+  <data name="Lyrics_Menu_Copy_ToolTip" xml:space="preserve">
+    <value>复制歌词</value>
+  </data>
+  <data name="Lyrics_Menu_Edit_ToolTip" xml:space="preserve">
+    <value>编辑歌词</value>
+  </data>
+  <data name="Lyrics_Menu_Sync_ToolTip" xml:space="preserve">
+    <value>同步校准歌词</value>
+  </data>
+  <data name="Lyrics_Menu_Search_ToolTip" xml:space="preserve">
+    <value>在网络上搜索歌词</value>
+  </data>
+  <data name="Lyrics_Menu_Clear_ToolTip" xml:space="preserve">
+    <value>清除现有歌词</value>
+  </data>
+  <data name="Lyrics_Menu_OpenLrc_ToolTip" xml:space="preserve">
+    <value>打开 lrc 文件</value>
+  </data>
+  <data name="Lyrics_Menu_Copy_Label" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="Lyrics_Menu_Edit_Label" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="Lyrics_Menu_Sync_Label" xml:space="preserve">
+    <value>同步</value>
+  </data>
+  <data name="Lyrics_Menu_Search_Label" xml:space="preserve">
+    <value>搜索</value>
+  </data>
+  <data name="Lyrics_Menu_Clear_Label" xml:space="preserve">
+    <value>清除</value>
+  </data>
+  <data name="Lyrics_Menu_OpenLrc_Label" xml:space="preserve">
+    <value>打开文件</value>
+  </data>
+  <data name="Lyrics_EditDialog.Title" xml:space="preserve">
+    <value>编辑歌词</value>
+  </data>
+  <data name="Lyrics_EditDialog.PrimaryButtonText" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="Lyrics_EditDialog.SecondaryButtonText" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="ScanResult_Libraries.Text" xml:space="preserve">
+    <value>媒体库</value>
+  </data>
+  <data name="ScanResult_Folders.Text" xml:space="preserve">
+    <value>文件夹</value>
+  </data>
+  <data name="ScanResult_Songs.Text" xml:space="preserve">
+    <value>歌曲</value>
+  </data>
+  <data name="ScanResult_LastScanned.Text" xml:space="preserve">
+    <value>上次扫描</value>
+  </data>
+  <data name="Tray_Open.Text" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="Tray_Exit.Text" xml:space="preserve">
+    <value>退出</value>
+  </data>
+  <data name="AutoSync_Title" xml:space="preserve">
+    <value>自动同步</value>
+  </data>
+  <data name="AutoSync_Message" xml:space="preserve">
+    <value>检测到大量文件变动。请执行完整扫描以同步媒体库，否则将在应用重启时同步。</value>
+  </data>
+  <data name="AutoSync_OpenSettings" xml:space="preserve">
+    <value>打开设置</value>
+  </data>
+  <data name="AutoSync_Later" xml:space="preserve">
+    <value>稍后</value>
+  </data>
+  <data name="SongInfoDialog_Window.Title" xml:space="preserve">
+    <value>歌曲信息</value>
+  </data>
+  <data name="SongInfoDialog_Window.CloseButtonText" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="SongInfoDialog_Window.PrimaryButtonText" xml:space="preserve">
+    <value>编辑详细信息</value>
+  </data>
+  <data name="SongInfo_HasLyrics" xml:space="preserve">
+    <value>含歌词</value>
+  </data>
+  <data name="SongInfo_HasSyncedLyrics" xml:space="preserve">
+    <value>含同步歌词</value>
+  </data>
+  <data name="SongInfo_ClearButton_ToolTip" xml:space="preserve">
+    <value>清除</value>
+  </data>
+  <data name="SongInfo_ClearPrompt.Text" xml:space="preserve">
+    <value>确定要清除播放次数和上次播放时间吗？</value>
+  </data>
+  <data name="SongInfo_ClearConfirmYes.Content" xml:space="preserve">
+    <value>是</value>
+  </data>
+  <data name="SongInfo_Label_Title.Text" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="SongInfo_Label_Artists.Text" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="SongInfo_Label_Album.Text" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="SongInfo_Label_Genre.Text" xml:space="preserve">
+    <value>流派</value>
+  </data>
+  <data name="SongInfo_Label_Year.Text" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="SongInfo_Label_Track.Text" xml:space="preserve">
+    <value>曲目号</value>
+  </data>
+  <data name="SongInfo_Label_Duration.Text" xml:space="preserve">
+    <value>时长</value>
+  </data>
+  <data name="SongInfo_Label_Size.Text" xml:space="preserve">
+    <value>大小</value>
+  </data>
+  <data name="SongInfo_Label_Added.Text" xml:space="preserve">
+    <value>添加时间</value>
+  </data>
+  <data name="SongInfo_Label_Path.Text" xml:space="preserve">
+    <value>路径</value>
+  </data>
+  <data name="SongInfo_Label_Channel.Text" xml:space="preserve">
+    <value>声道</value>
+  </data>
+  <data name="SongInfo_Label_BitRate.Text" xml:space="preserve">
+    <value>比特率</value>
+  </data>
+  <data name="SongInfo_Label_SampleRate.Text" xml:space="preserve">
+    <value>采样率</value>
+  </data>
+  <data name="SongInfo_Label_CodecDescription.Text" xml:space="preserve">
+    <value>编解码器说明</value>
+  </data>
+  <data name="EditSongDialog_Window.Title" xml:space="preserve">
+    <value>编辑歌曲信息</value>
+  </data>
+  <data name="EditSongDialog_Window.CloseButtonText" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="EditSongDialog_Window.PrimaryButtonText" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="EditSong_CoverArt.Text" xml:space="preserve">
+    <value>封面图片</value>
+  </data>
+  <data name="EditSong_NoArtwork.Text" xml:space="preserve">
+    <value>无封面</value>
+  </data>
+  <data name="EditSong_BrowseCover.Content" xml:space="preserve">
+    <value>浏览新封面</value>
+  </data>
+  <data name="EditSong_RemoveCover.Content" xml:space="preserve">
+    <value>移除封面</value>
+  </data>
+  <data name="EditSong_Title_Label.Text" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="EditSong_Title_Box.PlaceholderText" xml:space="preserve">
+    <value>输入标题</value>
+  </data>
+  <data name="EditSong_Artists_Label.Text" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="EditSong_Artists_Box.PlaceholderText" xml:space="preserve">
+    <value>输入艺术家姓名</value>
+  </data>
+  <data name="EditSong_Album_Label.Text" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="EditSong_Album_Box.PlaceholderText" xml:space="preserve">
+    <value>输入专辑名称</value>
+  </data>
+  <data name="EditSong_Genre_Label.Text" xml:space="preserve">
+    <value>流派</value>
+  </data>
+  <data name="EditSong_Genre_Box.PlaceholderText" xml:space="preserve">
+    <value>输入流派</value>
+  </data>
+  <data name="EditSong_Year_Label.Text" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="EditSong_Year_Box.PlaceholderText" xml:space="preserve">
+    <value>输入年份</value>
+  </data>
+  <data name="EditSong_Track_Label.Text" xml:space="preserve">
+    <value>曲目号</value>
+  </data>
+  <data name="EditSong_Track_Box.PlaceholderText" xml:space="preserve">
+    <value>输入曲目号</value>
+  </data>
+  <data name="EditSong_Lyrics_Label.Text" xml:space="preserve">
+    <value>歌词</value>
+  </data>
+  <data name="EditSong_Lyrics_Box.PlaceholderText" xml:space="preserve">
+    <value>输入歌词</value>
+  </data>
+  <data name="CreatePlaylistDialog_Header.Text" xml:space="preserve">
+    <value>新建播放列表</value>
+  </data>
+  <data name="CreatePlaylistDialog_NameBox.PlaceholderText" xml:space="preserve">
+    <value>输入播放列表名称</value>
+  </data>
+  <data name="CreatePlaylistDialog_BrowseButton.Content" xml:space="preserve">
+    <value>浏览</value>
+  </data>
+  <data name="CreatePlaylistDialog_DropZone.Text" xml:space="preserve">
+    <value>将播放列表文件拖放到此处</value>
+  </data>
+  <data name="CreatePlaylistDialog_AutoAddNotice.Text" xml:space="preserve">
+    <value>所选歌曲将自动添加到此播放列表。</value>
+  </data>
+  <data name="CreatePlaylistDialog_CreateButton.Content" xml:space="preserve">
+    <value>创建</value>
+  </data>
+  <data name="CreatePlaylistDialog_CancelButton.Content" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="SearchBox_Tips.Title" xml:space="preserve">
+    <value>搜索技巧</value>
+  </data>
+  <data name="Notification_MinimizedToTray" xml:space="preserve">
+    <value>已最小化到系统托盘</value>
+  </data>
+  <data name="Settings_Dialog_RestartRequired_Title" xml:space="preserve">
+    <value>需要重启</value>
+  </data>
+  <data name="Settings_Dialog_RestartRequired_Content" xml:space="preserve">
+    <value>显示语言已更新。请重启 Tunetastic，使更改在所有界面生效。</value>
+  </data>
+  <data name="Settings_Dialog_RestartRequired_RestartNow" xml:space="preserve">
+    <value>立即重启</value>
+  </data>
+  <data name="Settings_Dialog_RestartRequired_Later" xml:space="preserve">
+    <value>稍后</value>
+  </data>
+  <data name="Settings_Dialog_ScanPendingWrites_Title" xml:space="preserve">
+    <value>扫描媒体库</value>
+  </data>
+  <data name="Settings_Dialog_ScanPendingWrites_Message_Singular" xml:space="preserve">
+    <value>有 {0} 个文件的标签写入尚未完成。若继续，该文件将恢复为原始状态。</value>
+  </data>
+  <data name="Settings_Dialog_ScanPendingWrites_Message_Plural" xml:space="preserve">
+    <value>有 {0} 个文件的标签写入尚未完成。若继续，这些文件将恢复为原始状态。</value>
+  </data>
+  <data name="Settings_Dialog_ScanPendingWrites_Continue" xml:space="preserve">
+    <value>继续</value>
+  </data>
+  <data name="Settings_Dialog_ScanPendingWrites_Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Settings_Dialog_ConfigureExtensions_Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Settings_Dialog_DisableSection_Title" xml:space="preserve">
+    <value>禁用{0}</value>
+  </data>
+  <data name="Settings_Dialog_DisableSection_Message" xml:space="preserve">
+    <value>当前正在播放来自{0}的音乐。禁用后播放将切换至「所有歌曲」。</value>
+  </data>
+  <data name="Settings_Dialog_DisableSection_Continue" xml:space="preserve">
+    <value>继续</value>
+  </data>
+  <data name="Settings_Dialog_DisableSection_Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="PlaylistValidation_Empty" xml:space="preserve">
+    <value>播放列表名称不能为空</value>
+  </data>
+  <data name="PlaylistValidation_Reserved" xml:space="preserve">
+    <value>此名称被系统保留</value>
+  </data>
+  <data name="PlaylistValidation_InvalidChars" xml:space="preserve">
+    <value>名称包含无效字符：\ / : * ? " &lt; &gt; |</value>
+  </data>
+  <data name="PlaylistValidation_EndingPeriod" xml:space="preserve">
+    <value>名称不能以句点结尾</value>
+  </data>
+  <data name="PlaylistValidation_TooLong" xml:space="preserve">
+    <value>名称过长</value>
+  </data>
+  <data name="PlaylistValidation_AlreadyExists" xml:space="preserve">
+    <value>播放列表名称已存在</value>
+  </data>
+  <data name="PlaylistImport_FilterLabel" xml:space="preserve">
+    <value>播放列表文件</value>
+  </data>
+  <data name="PlaylistImport_PickerTitle" xml:space="preserve">
+    <value>选择播放列表文件</value>
+  </data>
+  <data name="PlaylistImport_DragDrop_Default" xml:space="preserve">
+    <value>拖放以导入播放列表</value>
+  </data>
+  <data name="PlaylistImport_Error_Unsupported" xml:space="preserve">
+    <value>不是受支持的播放列表文件</value>
+  </data>
+  <data name="PlaylistImport_Prompt_Question" xml:space="preserve">
+    <value>要导入此播放列表吗？</value>
+  </data>
+  <data name="PlaylistImport_Label_Playlist" xml:space="preserve">
+    <value>播放列表</value>
+  </data>
+  <data name="PlaylistImport_Label_Tracks" xml:space="preserve">
+    <value>曲目数</value>
+  </data>
+  <data name="PlaylistImport_Summary_TracksFound" xml:space="preserve">
+    <value>曲库中找到 {0} / {1} 首曲目</value>
+  </data>
+  <data name="PlaylistImport_Button_Add" xml:space="preserve">
+    <value>添加播放列表</value>
+  </data>
+  <data name="Notification_PlaylistCreated" xml:space="preserve">
+    <value>已创建播放列表「{0}」。</value>
+  </data>
+  <data name="Notification_PlaylistAddedWithSongs_Singular" xml:space="preserve">
+    <value>已添加播放列表「{1}」，含 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_PlaylistAddedWithSongs_Plural" xml:space="preserve">
+    <value>已添加播放列表「{1}」，含 {0} 首歌曲。</value>
+  </data>
+  <data name="SongInfo_Edit_ChangesListHeader_Singular" xml:space="preserve">
+    <value>以下更改将写入文件：</value>
+  </data>
+  <data name="SongInfo_Edit_ChangesListHeader_Plural" xml:space="preserve">
+    <value>以下更改将写入文件：</value>
+  </data>
+  <data name="SongInfo_Edit_ConfirmPrompt" xml:space="preserve">
+    <value>确定要应用这些更改吗？</value>
+  </data>
+  <data name="SongInfo_Edit_DialogTitle" xml:space="preserve">
+    <value>确认更改</value>
+  </data>
+  <data name="SongInfo_Edit_FileNotFound" xml:space="preserve">
+    <value>找不到文件：{0}</value>
+  </data>
+  <data name="SongInfo_NoCoverArt" xml:space="preserve">
+    <value>无封面图片</value>
+  </data>
+  <data name="SongInfo_CoverArt" xml:space="preserve">
+    <value>封面图片</value>
+  </data>
+  <data name="ContextMenu_CreateNewPlaylist" xml:space="preserve">
+    <value>新建播放列表</value>
+  </data>
+  <data name="ContextMenu_CreateNewPlaylist_Tooltip" xml:space="preserve">
+    <value>新建一个播放列表并将所选歌曲添加进去。</value>
+  </data>
+  <data name="Tooltip_AddToPlaylist_Song_Single" xml:space="preserve">
+    <value>将这首歌曲添加到播放列表「{0}」</value>
+  </data>
+  <data name="Tooltip_AddToPlaylist_Song_Multi" xml:space="preserve">
+    <value>将所选歌曲添加到播放列表「{0}」</value>
+  </data>
+  <data name="Tooltip_AddToPlaylist_Group_Single" xml:space="preserve">
+    <value>将这组歌曲添加到播放列表「{0}」</value>
+  </data>
+  <data name="Tooltip_AddToPlaylist_Group_Multi" xml:space="preserve">
+    <value>将所选歌曲分组添加到播放列表「{0}」</value>
+  </data>
+  <data name="EmptyState_Quote_1_Line1" xml:space="preserve">
+    <value>「连沉默都要收版税了。」</value>
+  </data>
+  <data name="EmptyState_Quote_1_Line2" xml:space="preserve">
+    <value>添加你的曲目吧，否则这页就要把「环境级虚无」做成 NFT 出售了。</value>
+  </data>
+  <data name="EmptyState_Quote_2_Line1" xml:space="preserve">
+    <value>「正在播放：失望的声音。」</value>
+  </data>
+  <data name="EmptyState_Quote_2_Line2" xml:space="preserve">
+    <value>检查一下设置，不然这页就要阴阳怪气地哼歌了。</value>
+  </data>
+  <data name="EmptyState_Quote_3_Line1" xml:space="preserve">
+    <value>「连你家电冰箱都比这有节奏感。」</value>
+  </data>
+  <data name="EmptyState_Quote_3_Line2" xml:space="preserve">
+    <value>快添加媒体库，免得这页开始采样家电噪音。</value>
+  </data>
+  <data name="EmptyState_Quote_4_Line1" xml:space="preserve">
+    <value>「这里的安静，比你舅舅聊政治还响。」</value>
+  </data>
+  <data name="EmptyState_Quote_4_Line2" xml:space="preserve">
+    <value>扫描你的曲目吧，不然这页就要办尴尬的家庭聚餐了。</value>
+  </data>
+  <data name="EmptyState_Quote_5_Line1" xml:space="preserve">
+    <value>「本页正在试镜『什么都没有』一角。」</value>
+  </data>
+  <data name="EmptyState_Quote_5_Line2" xml:space="preserve">
+    <value>赶紧检查设置，别让它拿了个「最佳隐形表演」奥斯卡。</value>
+  </data>
+  <data name="EmptyState_Quote_6_Line1" xml:space="preserve">
+    <value>「安静得我都听见你的存在焦虑了。」</value>
+  </data>
+  <data name="EmptyState_Quote_6_Line2" xml:space="preserve">
+    <value>扫描你的歌曲吧，不然这页要开始旁白你的内心独白了。</value>
+  </data>
+  <data name="EmptyState_Quote_7_Line1" xml:space="preserve">
+    <value>「正在直播：你的希望逐渐淡去的声音。」</value>
+  </data>
+  <data name="EmptyState_Quote_7_Line2" xml:space="preserve">
+    <value>添加媒体库吧，不然这页要给你写分手歌了。</value>
+  </data>
+  <data name="EmptyState_Quote_8_Line1" xml:space="preserve">
+    <value>「连你的手机铃声都更有音乐追求。」</value>
+  </data>
+  <data name="EmptyState_Quote_8_Line2" xml:space="preserve">
+    <value>扫描你的曲目吧，不然这页要开始混音通知提示音了。</value>
+  </data>
+  <data name="EmptyState_Quote_9_Line1" xml:space="preserve">
+    <value>「这里唯一在播放的，是你的拖延症。」</value>
+  </data>
+  <data name="EmptyState_Quote_9_Line2" xml:space="preserve">
+    <value>添加媒体库吧，不然这页要开始给你讲效率心得了。</value>
+  </data>
+  <data name="EmptyState_Quote_10_Line1" xml:space="preserve">
+    <value>「这页空得都在考虑转行做极简主义了。」</value>
+  </data>
+  <data name="EmptyState_Quote_10_Line2" xml:space="preserve">
+    <value>扫描你的歌曲吧，不然它要开始卖励志海报了。</value>
+  </data>
+  <data name="EmptyState_Quote_11_Line1" xml:space="preserve">
+    <value>「连你家猫踩过键盘都比这动静大。」</value>
+  </data>
+  <data name="EmptyState_Quote_11_Line2" xml:space="preserve">
+    <value>检查一下设置，免得这页开始用摩斯密码喵喵叫。</value>
+  </data>
+  <data name="EmptyState_Quote_12_Line1" xml:space="preserve">
+    <value>「这哪叫『所有歌曲』，分明是『没有，一首都没有』。」</value>
+  </data>
+  <data name="EmptyState_Quote_12_Line2" xml:space="preserve">
+    <value>扫描媒体库吧，不然这页要开始篡改你的记忆了。</value>
+  </data>
+  <data name="EmptyState_Quote_13_Line1" xml:space="preserve">
+    <value>「安静得我还以为自己进了美术馆。」</value>
+  </data>
+  <data name="EmptyState_Quote_13_Line2" xml:space="preserve">
+    <value>添加曲目吧，不然这页要开始对安静收门票了。</value>
+  </data>
+  <data name="EmptyState_Quote_14_Line1" xml:space="preserve">
+    <value>「本页正在主演一部默片。」</value>
+  </data>
+  <data name="EmptyState_Quote_14_Line2" xml:space="preserve">
+    <value>扫描你的音乐吧，不然它要凭「戏剧性静止」拿奖了。</value>
+  </data>
+  <data name="EmptyState_Quote_15_Line1" xml:space="preserve">
+    <value>「连你的念头都比这更有节拍。」</value>
+  </data>
+  <data name="EmptyState_Quote_15_Line2" xml:space="preserve">
+    <value>检查一下设置，免得这页开始拿你的购物清单即兴说唱。</value>
+  </data>
+  <data name="Button_Yes" xml:space="preserve">
+    <value>是</value>
+  </data>
+  <data name="Button_No" xml:space="preserve">
+    <value>否</value>
+  </data>
+  <data name="ColumnHeader_Title" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="ColumnHeader_Artists" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="ColumnHeader_Album" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="ColumnHeader_Duration" xml:space="preserve">
+    <value>时长</value>
+  </data>
+  <data name="ColumnHeader_Played" xml:space="preserve">
+    <value>播放次数</value>
+  </data>
+  <data name="ColumnHeader_ModifiedOn" xml:space="preserve">
+    <value>修改日期</value>
+  </data>
+  <data name="PlayList_RemoveTrack.Text" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="PlayList_RemoveTrack_ToolTip" xml:space="preserve">
+    <value>从播放列表中移除这首歌曲</value>
+  </data>
+  <data name="PlayList_MultiMoveToTop.Text" xml:space="preserve">
+    <value>移至顶部</value>
+  </data>
+  <data name="PlayList_MultiMoveToTop_ToolTip" xml:space="preserve">
+    <value>将所选曲目移至播放列表顶部</value>
+  </data>
+  <data name="PlayList_MultiMoveUp.Text" xml:space="preserve">
+    <value>上移</value>
+  </data>
+  <data name="PlayList_MultiMoveUp_ToolTip" xml:space="preserve">
+    <value>将所选曲目上移一位</value>
+  </data>
+  <data name="PlayList_MultiMoveDown.Text" xml:space="preserve">
+    <value>下移</value>
+  </data>
+  <data name="PlayList_MultiMoveDown_ToolTip" xml:space="preserve">
+    <value>将所选曲目下移一位</value>
+  </data>
+  <data name="PlayList_MultiMoveToBottom.Text" xml:space="preserve">
+    <value>移至底部</value>
+  </data>
+  <data name="PlayList_MultiMoveToBottom_ToolTip" xml:space="preserve">
+    <value>将所选曲目移至播放列表底部</value>
+  </data>
+  <data name="PlayList_MultiRemoveTrack.Text" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="PlayList_MultiRemoveTrack_ToolTip" xml:space="preserve">
+    <value>从播放列表中移除所选歌曲</value>
+  </data>
+  <data name="PlayList_Sort_Title.Text" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="PlayList_Sort_Artists.Text" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="PlayList_Sort_Album.Text" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="PlayList_Sort_Year.Text" xml:space="preserve">
+    <value>年份</value>
+  </data>
+  <data name="PlayList_Sort_Duration.Text" xml:space="preserve">
+    <value>时长</value>
+  </data>
+  <data name="PlayList_Sort_Track.Text" xml:space="preserve">
+    <value>曲目号</value>
+  </data>
+  <data name="ExportDialog_TextBox.PlaceholderText" xml:space="preserve">
+    <value>输入播放列表文件名</value>
+  </data>
+  <data name="ExportFormat_M3U8_ToolTip" xml:space="preserve">
+    <value>M3U UTF-8</value>
+  </data>
+  <data name="ExportFormat_M3U_ToolTip" xml:space="preserve">
+    <value>MP3 URL</value>
+  </data>
+  <data name="ExportFormat_PLS_ToolTip" xml:space="preserve">
+    <value>播放列表文件</value>
+  </data>
+  <data name="ExportFormat_WPL_ToolTip" xml:space="preserve">
+    <value>Windows Media Player 播放列表</value>
+  </data>
+  <data name="ExportFormat_ZPL_ToolTip" xml:space="preserve">
+    <value>Zune 播放列表</value>
+  </data>
+  <data name="RenamePlaylistDialog.Title" xml:space="preserve">
+    <value>重命名播放列表</value>
+  </data>
+  <data name="RenamePlaylistDialog.PrimaryButtonText" xml:space="preserve">
+    <value>重命名</value>
+  </data>
+  <data name="RenamePlaylistDialog.SecondaryButtonText" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="RenamePlaylistDialog_NameBox.PlaceholderText" xml:space="preserve">
+    <value>输入新的播放列表名称</value>
+  </data>
+  <data name="CLIOutputColor_Colorful.Content" xml:space="preserve">
+    <value>彩色</value>
+  </data>
+  <data name="CLIOutputColor_Colorful_ToolTip" xml:space="preserve">
+    <value>为终端输出启用丰富的 ANSI 颜色、状态徽章和行内代码格式。</value>
+  </data>
+  <data name="CLIOutputColor_PlainText.Content" xml:space="preserve">
+    <value>纯文本</value>
+  </data>
+  <data name="CLIOutputColor_PlainText_ToolTip" xml:space="preserve">
+    <value>不含转义码的单色输出，适合重定向到文本文件或精简终端。</value>
+  </data>
+  <data name="LRCOffsetStandard_Official.Content" xml:space="preserve">
+    <value>官方标准</value>
+  </data>
+  <data name="LRCOffsetStandard_Official_ToolTip" xml:space="preserve">
+    <value>遵循正式 LRC 规范。正值会减去时间使歌词提前显示，负值则延后歌词。推荐用于兼容符合规范的文件。</value>
+  </data>
+  <data name="LRCOffsetStandard_Intuitive.Content" xml:space="preserve">
+    <value>直观 / 逻辑模式</value>
+  </data>
+  <data name="LRCOffsetStandard_Intuitive_ToolTip" xml:space="preserve">
+    <value>直接对时间戳做加法。正值延后歌词，负值提前歌词。如果你希望「+」把歌词向时间轴后方推移，请选择此项。</value>
+  </data>
+  <data name="Theme_Light.Content" xml:space="preserve">
+    <value>浅色</value>
+  </data>
+  <data name="Theme_Dark.Content" xml:space="preserve">
+    <value>深色</value>
+  </data>
+  <data name="Theme_Default.Content" xml:space="preserve">
+    <value>默认</value>
+  </data>
+  <data name="Backdrop_Mica.Content" xml:space="preserve">
+    <value>云母（Mica）</value>
+  </data>
+  <data name="Backdrop_MicaAlt.Content" xml:space="preserve">
+    <value>云母 Alt（Mica Alt）</value>
+  </data>
+  <data name="Backdrop_Acrylic.Content" xml:space="preserve">
+    <value>亚克力（Acrylic）</value>
+  </data>
+  <data name="Backdrop_AcrylicThin.Content" xml:space="preserve">
+    <value>轻薄亚克力（Acrylic Thin）</value>
+  </data>
+  <data name="Backdrop_Transparent.Content" xml:space="preserve">
+    <value>透明</value>
+  </data>
+  <data name="TrayIcon_FullColor.Content" xml:space="preserve">
+    <value>全彩</value>
+  </data>
+  <data name="TrayIcon_MonochromeAuto.Content" xml:space="preserve">
+    <value>单色（自动）</value>
+  </data>
+  <data name="TrayIcon_Dark.Content" xml:space="preserve">
+    <value>深色</value>
+  </data>
+  <data name="TrayIcon_Light.Content" xml:space="preserve">
+    <value>浅色</value>
+  </data>
+  <data name="TaskbarOverlayTheme_Default.Content" xml:space="preserve">
+    <value>默认</value>
+  </data>
+  <data name="TaskbarOverlayTheme_Light.Content" xml:space="preserve">
+    <value>浅色</value>
+  </data>
+  <data name="TaskbarOverlayTheme_Dark.Content" xml:space="preserve">
+    <value>深色</value>
+  </data>
+  <data name="TaskbarOverlaySide_Right.Content" xml:space="preserve">
+    <value>右侧</value>
+  </data>
+  <data name="TaskbarOverlaySide_Left.Content" xml:space="preserve">
+    <value>左侧</value>
+  </data>
+  <data name="Settings_CheckForUpdates_Button.Content" xml:space="preserve">
+    <value>检查新版本</value>
+  </data>
+  <data name="Settings_CheckForUpdates_Button.CheckedContent" xml:space="preserve">
+    <value>正在检查…</value>
+  </data>
+  <data name="Settings_EasterEggCard_ToolTip" xml:space="preserve">
+    <value>点击 5 次揭晓</value>
+  </data>
+  <data name="SongInfo_DialogHeader" xml:space="preserve">
+    <value>歌曲信息</value>
+  </data>
+  <data name="SongInfo_BitRate.Text" xml:space="preserve">
+    <value>比特率</value>
+  </data>
+  <data name="SongInfo_SampleRate.Text" xml:space="preserve">
+    <value>采样率</value>
+  </data>
+  <data name="SongInfo_CodecDescription.Text" xml:space="preserve">
+    <value>编解码器说明</value>
+  </data>
+  <data name="Badge_Changed" xml:space="preserve">
+    <value>已更改</value>
+  </data>
+  <data name="EditSong_ArtistTip.Title" xml:space="preserve">
+    <value>输入时会即时建议曲库中已有的艺术家。</value>
+  </data>
+  <data name="EditSong_AlbumTip.Title" xml:space="preserve">
+    <value>输入时会即时建议曲库中已有的专辑。</value>
+  </data>
+  <data name="EditSong_GenreTip.Title" xml:space="preserve">
+    <value>输入时会即时建议曲库中已有的流派。</value>
+  </data>
+  <data name="Settings_FormatCategory_TurnOnAll" xml:space="preserve">
+    <value>全部启用</value>
+  </data>
+  <data name="Settings_FormatCategory_TurnOffAll" xml:space="preserve">
+    <value>全部禁用</value>
+  </data>
+  <data name="ExportFormat_M3U8.Content" xml:space="preserve">
+    <value>M3U8</value>
+  </data>
+  <data name="ExportFormat_M3U.Content" xml:space="preserve">
+    <value>M3U</value>
+  </data>
+  <data name="ExportFormat_PLS.Content" xml:space="preserve">
+    <value>PLS</value>
+  </data>
+  <data name="ExportFormat_WPL.Content" xml:space="preserve">
+    <value>WPL</value>
+  </data>
+  <data name="ExportFormat_ZPL.Content" xml:space="preserve">
+    <value>ZPL</value>
+  </data>
+  <data name="MaxLimit_50.Text" xml:space="preserve">
+    <value>50</value>
+  </data>
+  <data name="MaxLimit_100.Text" xml:space="preserve">
+    <value>100</value>
+  </data>
+  <data name="MaxLimit_200.Text" xml:space="preserve">
+    <value>200</value>
+  </data>
+  <data name="MaxLimit_500.Text" xml:space="preserve">
+    <value>500</value>
+  </data>
+  <data name="Tooltip_MultiSelect_TurnOff" xml:space="preserve">
+    <value>关闭多选模式</value>
+  </data>
+  <data name="Tooltip_MultiSelect_TurnOn" xml:space="preserve">
+    <value>开启多选模式</value>
+  </data>
+  <data name="Sort_Tile_Tooltip_SortedBy" xml:space="preserve">
+    <value>卡片按{0}排序。</value>
+  </data>
+  <data name="Tooltip_Reorder_Done" xml:space="preserve">
+    <value>完成排序</value>
+  </data>
+  <data name="Metadata_UnknownAlbum" xml:space="preserve">
+    <value>未知专辑</value>
+  </data>
+  <data name="Metadata_UnknownArtist" xml:space="preserve">
+    <value>未知艺术家</value>
+  </data>
+  <data name="Metadata_UnknownGenre" xml:space="preserve">
+    <value>未知流派</value>
+  </data>
+  <data name="Metadata_UnknownYear" xml:space="preserve">
+    <value>未知年份</value>
+  </data>
+  <data name="SongInfo_LastPlayed_Never" xml:space="preserve">
+    <value>从未播放</value>
+  </data>
+  <data name="SongInfo_DateTime_At" xml:space="preserve">
+    <value>{0} {1}</value>
+  </data>
+  <data name="Notification_FileInUse_PendingTagChanges" xml:space="preserve">
+    <value>文件正被占用，标签更改将在退出后应用。</value>
+  </data>
+  <data name="EditSong_CoverArt_PickerTitle" xml:space="preserve">
+    <value>选择封面图片</value>
+  </data>
+  <data name="EditSong_CoverArt_PickerCommit" xml:space="preserve">
+    <value>选择封面</value>
+  </data>
+  <data name="PlaylistImport_PickerCommit" xml:space="preserve">
+    <value>导入播放列表</value>
+  </data>
+  <data name="FolderPicker_AddFolderCommit" xml:space="preserve">
+    <value>添加文件夹</value>
+  </data>
+  <data name="FileFilter_ImageFiles" xml:space="preserve">
+    <value>图片文件</value>
+  </data>
+  <data name="FileFilter_JpegImages" xml:space="preserve">
+    <value>JPEG 图片</value>
+  </data>
+  <data name="FileFilter_PngImages" xml:space="preserve">
+    <value>PNG 图片</value>
+  </data>
+  <data name="FileFilter_GifImages" xml:space="preserve">
+    <value>GIF 图片</value>
+  </data>
+  <data name="Update_Available_Title" xml:space="preserve">
+    <value>更新检查</value>
+  </data>
+  <data name="Update_UpToDate_Message" xml:space="preserve">
+    <value>你的应用已是最新版本。</value>
+  </data>
+  <data name="Update_Installed_Title" xml:space="preserve">
+    <value>更新已安装</value>
+  </data>
+  <data name="Update_Installed_Message" xml:space="preserve">
+    <value>更新将在下次启动应用时生效。</value>
+  </data>
+  <data name="WhatsNew_PreviousReleases_Header" xml:space="preserve">
+    <value>过往版本</value>
+  </data>
+  <data name="Settings_RainbowSpeed_Current" xml:space="preserve">
+    <value>当前彩虹边框速度：{0}</value>
+  </data>
+  <data name="Settings_RainbowSpeed_Disabled" xml:space="preserve">
+    <value>彩虹窗口边框已关闭</value>
+  </data>
+  <data name="Settings_FileExtensions_Allowed" xml:space="preserve">
+    <value>允许扫描的曲目文件扩展名：{0}</value>
+  </data>
+  <data name="Settings_FileExtensions_None" xml:space="preserve">
+    <value>未启用任何用于扫描曲目的文件扩展名</value>
+  </data>
+  <data name="Settings_MusicDownloader_BotRevealed" xml:space="preserve">
+    <value>已显示机器人链接</value>
+  </data>
+  <data name="Settings_MusicDownloader_AlternativeDesc" xml:space="preserve">
+    <value>如果你无法通过官方商店获取或购买音乐，可使用社区提供的搜索工具或第三方机器人。</value>
+  </data>
+  <data name="Settings_MusicDownloader_ClickToReveal_Singular" xml:space="preserve">
+    <value>再点击 {0} 次以揭晓</value>
+  </data>
+  <data name="Settings_MusicDownloader_ClickToReveal_Plural" xml:space="preserve">
+    <value>再点击 {0} 次以揭晓</value>
+  </data>
+  <data name="Tooltip_PreviousTrack" xml:space="preserve">
+    <value>上一首歌曲</value>
+  </data>
+  <data name="Tooltip_NextTrack" xml:space="preserve">
+    <value>下一首歌曲</value>
+  </data>
+  <data name="EditSong_SuggestTip_Preview" xml:space="preserve">
+    <value>输入内容和/或按 {0} 预览建议。</value>
+  </data>
+  <data name="EditSong_SuggestTip_Cycle" xml:space="preserve">
+    <value>按 {0} / {1} 切换建议。</value>
+  </data>
+  <data name="EditSong_SuggestTip_Accept" xml:space="preserve">
+    <value>按 {0} 采纳建议。</value>
+  </data>
+  <data name="EditSong_SuggestTip_MultipleArtists" xml:space="preserve">
+    <value>多个艺术家请用以下分隔符隔开：</value>
+  </data>
+  <data name="Key_RightArrow" xml:space="preserve">
+    <value>右方向键</value>
+  </data>
+  <data name="Key_Up" xml:space="preserve">
+    <value>上方向键</value>
+  </data>
+  <data name="Key_Down" xml:space="preserve">
+    <value>下方向键</value>
+  </data>
+  <data name="OverlayLayout_CompactPill_Name" xml:space="preserve">
+    <value>紧凑胶囊</value>
+  </data>
+  <data name="OverlayLayout_CompactPill_Desc" xml:space="preserve">
+    <value>圆角胶囊，始终显示封面、曲目信息和控制按钮。</value>
+  </data>
+  <data name="OverlayLayout_CenteredPill_Name" xml:space="preserve">
+    <value>居中胶囊</value>
+  </data>
+  <data name="OverlayLayout_CenteredPill_Desc" xml:space="preserve">
+    <value>控制按钮居中，封面在左，曲目信息在右。</value>
+  </data>
+  <data name="OverlayLayout_RightDock_Name" xml:space="preserve">
+    <value>右侧停靠</value>
+  </data>
+  <data name="OverlayLayout_RightDock_Desc" xml:space="preserve">
+    <value>靠右排列的横条，控制按钮在前、曲目信息在后。</value>
+  </data>
+  <data name="OverlayLayout_FullArtBar_Name" xml:space="preserve">
+    <value>全高封面条</value>
+  </data>
+  <data name="OverlayLayout_FullArtBar_Desc" xml:space="preserve">
+    <value>专辑封面铺满任务栏高度，旁边显示标题、艺术家和进度条。</value>
+  </data>
+  <data name="OverlayLayout_HoverReveal_Name" xml:space="preserve">
+    <value>悬停显示</value>
+  </data>
+  <data name="OverlayLayout_HoverReveal_Desc" xml:space="preserve">
+    <value>静止时只显示曲目信息，鼠标悬停时淡入控制按钮。</value>
+  </data>
+  <data name="OverlayLayout_IconStrip_Name" xml:space="preserve">
+    <value>纯图标条</value>
+  </data>
+  <data name="OverlayLayout_IconStrip_Desc" xml:space="preserve">
+    <value>无文字，仅显示封面缩略图与控制图标按钮。</value>
+  </data>
+  <data name="OverlayLayout_TextOnly_Name" xml:space="preserve">
+    <value>纯文本</value>
+  </data>
+  <data name="OverlayLayout_TextOnly_Desc" xml:space="preserve">
+    <value>纯文本：控制按钮、曲目名和艺术家标签，无封面。</value>
+  </data>
+  <data name="OverlayLayout_TextOnlyReversed_Name" xml:space="preserve">
+    <value>纯文本（反向）</value>
+  </data>
+  <data name="OverlayLayout_TextOnlyReversed_Desc" xml:space="preserve">
+    <value>纯文本：曲目名、艺术家标签和控制按钮，无封面。</value>
+  </data>
+  <data name="OverlayLayout_MarqueeTicker_Name" xml:space="preserve">
+    <value>滚动字幕</value>
+  </data>
+  <data name="OverlayLayout_MarqueeTicker_Desc" xml:space="preserve">
+    <value>滚动显示曲目详情并附带迷你进度条，无专辑封面。</value>
+  </data>
+  <data name="OverlayLayout_ArcRing_Name" xml:space="preserve">
+    <value>圆环唱片</value>
+  </data>
+  <data name="OverlayLayout_ArcRing_Desc" xml:space="preserve">
+    <value>圆形唱片封面外环绕弧形进度圈。</value>
+  </data>
+  <data name="OverlayLayout_TopAccentStripe_Name" xml:space="preserve">
+    <value>顶部强调条</value>
+  </data>
+  <data name="OverlayLayout_TopAccentStripe_Desc" xml:space="preserve">
+    <value>顶边一条细强调色条，下方为控制按钮。</value>
+  </data>
+  <data name="OverlayLayout_BottomAccentStripe_Name" xml:space="preserve">
+    <value>底部强调条</value>
+  </data>
+  <data name="OverlayLayout_BottomAccentStripe_Desc" xml:space="preserve">
+    <value>底边一条细强调色条，上方为控制按钮。</value>
+  </data>
+  <data name="OverlayLayout_TopAlbumAccentStripe_Name" xml:space="preserve">
+    <value>顶部专辑色条</value>
+  </data>
+  <data name="OverlayLayout_TopAlbumAccentStripe_Desc" xml:space="preserve">
+    <value>顶部细条取专辑封面的主色调。</value>
+  </data>
+  <data name="OverlayLayout_AlbumTint_Name" xml:space="preserve">
+    <value>专辑色调</value>
+  </data>
+  <data name="OverlayLayout_AlbumTint_Desc" xml:space="preserve">
+    <value>整个浮层以专辑封面的主色调柔和着色。</value>
+  </data>
+  <data name="OverlayLayout_AlbumTintProgress_Name" xml:space="preserve">
+    <value>专辑色调 + 进度</value>
+  </data>
+  <data name="OverlayLayout_AlbumTintProgress_Desc" xml:space="preserve">
+    <value>专辑色调背景搭配双色进度条。</value>
+  </data>
+  <data name="OverlayLayout_AccentAncientScroll_Name" xml:space="preserve">
+    <value>古卷强调</value>
+  </data>
+  <data name="OverlayLayout_AccentAncientScroll_Desc" xml:space="preserve">
+    <value>羊皮纸渐变与衬线风格排版。</value>
+  </data>
+  <data name="OverlayLayout_QueuePreview_Name" xml:space="preserve">
+    <value>队列预览</value>
+  </data>
+  <data name="OverlayLayout_QueuePreview_Desc" xml:space="preserve">
+    <value>紧凑视图，显示播放队列中接下来的 2 首歌曲。</value>
+  </data>
+  <data name="FormatCategory_Lossy_Desc" xml:space="preserve">
+    <value>日常最常见的压缩音频格式</value>
+  </data>
+  <data name="FormatCategory_Lossless_Desc" xml:space="preserve">
+    <value>保留完整音频保真度的格式，常用于存档与发烧友聆听</value>
+  </data>
+  <data name="FormatCategory_LosslessContainer_Desc" xml:space="preserve">
+    <value>封装在结构化容器中的未压缩音频</value>
+  </data>
+  <data name="FormatCategory_LosslessLossyContainer_Desc" xml:space="preserve">
+    <value>可容纳无损或有损编码音频的容器或格式</value>
+  </data>
+  <data name="FormatCategory_LosslessLossy_Desc" xml:space="preserve">
+    <value>同时涵盖完全无损与压缩变体的单一格式</value>
+  </data>
+  <data name="FormatCategory_LosslessLossyLegacy_Desc" xml:space="preserve">
+    <value>兼容有损与无损压缩以及早期电话编码的旧式格式</value>
+  </data>
+  <data name="FormatCategory_Container_Desc" xml:space="preserve">
+    <value>主要用于视频 / 音频分发的通用多媒体容器</value>
+  </data>
+  <data name="TaskbarOverlay_DefaultTitle" xml:space="preserve">
+    <value>歌曲标题</value>
+  </data>
+  <data name="TaskbarOverlay_DefaultArtist" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="TaskbarOverlay_DefaultAlbum" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="ToggleSwitch_On" xml:space="preserve">
+    <value>开</value>
+  </data>
+  <data name="ToggleSwitch_Off" xml:space="preserve">
+    <value>关</value>
+  </data>
+  <data name="MusicControl_Thumbnail_Pause" xml:space="preserve">
+    <value>暂停</value>
+  </data>
+  <data name="Common_DoYouWantToContinue" xml:space="preserve">
+    <value>要继续吗？</value>
+  </data>
+  <data name="DeleteDialog_SingleSong_Question" xml:space="preserve">
+    <value>确定要从系统中删除这首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_Detail_Title" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="DeleteDialog_Detail_Artist" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="DeleteDialog_Detail_Album" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="DeleteDialog_Detail_File" xml:space="preserve">
+    <value>文件</value>
+  </data>
+  <data name="Notification_SongDeleted_Title" xml:space="preserve">
+    <value>歌曲已删除。</value>
+  </data>
+  <data name="Notification_SongRemovedFromPlaylist_Title" xml:space="preserve">
+    <value>已从「{0}」中移除歌曲。</value>
+  </data>
+  <data name="Update_Available_Header" xml:space="preserve">
+    <value>有可用的应用更新。</value>
+  </data>
+  <data name="Update_Available_Instruction" xml:space="preserve">
+    <value>打开「设置」，在「关于」分区点击「检查新版本」即可安装；也可打开 Microsoft Store 安装。</value>
+  </data>
+  <data name="SearchTip_Combine" xml:space="preserve">
+    <value>使用 {0} 组合关键词，可同时匹配标题、艺术家、专辑、流派和年份</value>
+  </data>
+  <data name="SearchTip_Or" xml:space="preserve">
+    <value>使用 {0} 搜索任一关键词，匹配其中任意一项即可</value>
+  </data>
+  <data name="Settings_MusicDownloader_ThirdPartyNote" xml:space="preserve">
+    <value>（注：外部第三方 Telegram 机器人，请自行判断是否使用。）</value>
+  </data>
+  <data name="Notification_AutoScan_FailedChanges_Singular" xml:space="preserve">
+    <value>有 {0} 项变更未能应用，请查看上方消息。</value>
+  </data>
+  <data name="Notification_AutoScan_FailedChanges_Plural" xml:space="preserve">
+    <value>有 {0} 项变更未能应用，请查看上方消息。</value>
+  </data>
+  <data name="Notification_MusicPlayer_StoppedConsecutiveFailed_Singular" xml:space="preserve">
+    <value>连续 {0} 首歌曲无法播放，已停止播放。</value>
+  </data>
+  <data name="Notification_MusicPlayer_StoppedConsecutiveFailed_Plural" xml:space="preserve">
+    <value>连续 {0} 首歌曲无法播放，已停止播放。</value>
+  </data>
+  <data name="Notification_MusicPlayer_RescanHint" xml:space="preserve">
+    <value>如果文件被移动或删除，请重新扫描曲库。</value>
+  </data>
+  <data name="Notification_MusicPlayer_SkippedUnplayable_Singular" xml:space="preserve">
+    <value>已跳过 {0} 首无法播放的歌曲。</value>
+  </data>
+  <data name="Notification_MusicPlayer_SkippedUnplayable_Plural" xml:space="preserve">
+    <value>已跳过 {0} 首无法播放的歌曲。</value>
+  </data>
+  <data name="Settings_IgnoreShortTracks_Description_Singular" xml:space="preserve">
+    <value>短于 {0} 秒的曲目将被忽略</value>
+  </data>
+  <data name="Settings_IgnoreShortTracks_Description_Plural" xml:space="preserve">
+    <value>短于 {0} 秒的曲目将被忽略</value>
+  </data>
+  <data name="Notification_LibraryScanCompleted" xml:space="preserve">
+    <value>曲库扫描完成。</value>
+  </data>
+  <data name="Notification_LibraryScan_Summary_Libraries" xml:space="preserve">
+    <value>媒体库：{0}</value>
+  </data>
+  <data name="Notification_LibraryScan_Summary_Folders" xml:space="preserve">
+    <value>文件夹：{0}</value>
+  </data>
+  <data name="Notification_LibraryScan_Summary_Tracks" xml:space="preserve">
+    <value>歌曲：{0}</value>
+  </data>
+  <data name="Notification_ExternalLrcDiscovered" xml:space="preserve">
+    <value>发现外部 .lrc 文件：</value>
+  </data>
+  <data name="Notification_TrackNotFoundWithPath" xml:space="preserve">
+    <value>找不到曲目：</value>
+  </data>
+  <data name="Notification_NoTracksFoundInLibrary" xml:space="preserve">
+    <value>曲库中未找到歌曲。</value>
+  </data>
+  <data name="Notification_CouldNotLoadTrack" xml:space="preserve">
+    <value>无法加载曲目。</value>
+  </data>
+  <data name="Notification_ExternalLrcNotFound" xml:space="preserve">
+    <value>找不到外部 .lrc 文件。</value>
+  </data>
+  <data name="Notification_PlaybackHistoryReset" xml:space="preserve">
+    <value>播放历史已成功重置。</value>
+  </data>
+  <data name="Notification_CouldNotLoadPreviousSong" xml:space="preserve">
+    <value>无法加载上一首歌曲。</value>
+  </data>
+  <data name="Notification_CouldNotLoadNextSong" xml:space="preserve">
+    <value>无法加载下一首歌曲。</value>
+  </data>
+  <data name="Notification_QueueStarted" xml:space="preserve">
+    <value>队列已开始播放。</value>
+  </data>
+  <data name="Notification_QueueEnded" xml:space="preserve">
+    <value>队列播放结束。</value>
+  </data>
+  <data name="Notification_MusicFolderUnavailable" xml:space="preserve">
+    <value>音乐文件夹不可用：</value>
+  </data>
+  <data name="Notification_MusicFolder_ReconnectHint" xml:space="preserve">
+    <value>请重新连接后重试。</value>
+  </data>
+  <data name="Notification_CouldNotLoadSongWithPath" xml:space="preserve">
+    <value>无法加载歌曲：</value>
+  </data>
+  <data name="Notification_MetadataUpdated" xml:space="preserve">
+    <value>已更新元数据：</value>
+  </data>
+  <data name="Notification_MetadataUpdateFailed" xml:space="preserve">
+    <value>更新元数据失败：</value>
+  </data>
+  <data name="Notification_AutoScan_Scanning" xml:space="preserve">
+    <value>正在扫描变更，请稍候…</value>
+  </data>
+  <data name="Notification_AutoScan_UpdateEntryFailed" xml:space="preserve">
+    <value>无法更新曲库条目：</value>
+  </data>
+  <data name="Notification_AutoScan_RemoveMissingFailed" xml:space="preserve">
+    <value>无法从曲库中移除已缺失的曲目。</value>
+  </data>
+  <data name="Notification_AutoScan_AddNewFailed" xml:space="preserve">
+    <value>无法将新增或变更的曲目添加到曲库。</value>
+  </data>
+  <data name="Notification_AutoScan_InSync" xml:space="preserve">
+    <value>所有媒体库均已同步</value>
+  </data>
+  <data name="Notification_ReadMetadataFailed" xml:space="preserve">
+    <value>读取元数据失败：</value>
+  </data>
+  <data name="Notification_LibraryScanFailedKeptExisting" xml:space="preserve">
+    <value>曲库扫描失败，已保留现有曲库。</value>
+  </data>
+  <data name="Notification_NoLibrariesFound_Short" xml:space="preserve">
+    <value>未找到媒体库</value>
+  </data>
+  <data name="Notification_NoLibrariesFound_AddOne" xml:space="preserve">
+    <value>未找到媒体库，请至少添加一个。</value>
+  </data>
+  <data name="Notification_LibraryFolderNotFound" xml:space="preserve">
+    <value>找不到媒体库文件夹：{0}</value>
+  </data>
+  <data name="Notification_LibraryFolder_RemovedHint" xml:space="preserve">
+    <value>该文件夹可能已被系统移除或重命名。</value>
+  </data>
+  <data name="Notification_Playlist_UnsupportedFormat" xml:space="preserve">
+    <value>不支持的播放列表格式。</value>
+  </data>
+  <data name="Notification_Playlist_ExportFailed" xml:space="preserve">
+    <value>导出播放列表失败。</value>
+  </data>
+  <data name="Notification_Playlist_ExportSuccess" xml:space="preserve">
+    <value>播放列表已导出至：{0}</value>
+  </data>
+  <data name="Notification_Playlist_FileNotFound" xml:space="preserve">
+    <value>找不到播放列表文件 {0}。</value>
+  </data>
+  <data name="Notification_Playlist_NoValidTracks" xml:space="preserve">
+    <value>播放列表中未找到有效曲目。</value>
+  </data>
+  <data name="Notification_Playlist_ImportFailed" xml:space="preserve">
+    <value>导入播放列表失败。</value>
+  </data>
+  <data name="Notification_AutoScan_DoFullScanFirst" xml:space="preserve">
+    <value>请至少对包含音乐的文件夹执行一次完整扫描。</value>
+  </data>
+  <data name="Notification_AutoScan_NoMusicFound" xml:space="preserve">
+    <value>自动同步已启用，但未找到音乐。请对包含音乐的文件夹执行完整扫描。</value>
+  </data>
+  <data name="Notification_DatabaseBusyLookupFailed" xml:space="preserve">
+    <value>曲库数据库持续繁忙，无法完成对「{0}」的查询。请关闭其他使用 Tunetastic 数据的应用后重试。</value>
+  </data>
+  <data name="Notification_Watcher_TrackMovedFileFailed" xml:space="preserve">
+    <value>无法跟踪已移动的文件：</value>
+  </data>
+  <data name="Notification_Watcher_AddNewFileFailed" xml:space="preserve">
+    <value>无法将新文件添加到曲库：</value>
+  </data>
+  <data name="Notification_Watcher_RefreshEntryFailed" xml:space="preserve">
+    <value>无法刷新曲库条目：</value>
+  </data>
+  <data name="Notification_Watcher_AutoScanPassFailed" xml:space="preserve">
+    <value>一次自动扫描未能完成。</value>
+  </data>
+  <data name="Settings_FadePlayPauseStop_EnabledDescription" xml:space="preserve">
+    <value>播放 / 暂停 / 停止时音乐将淡入淡出。渐变时长：{0} 毫秒</value>
+  </data>
+  <data name="Settings_FadePlayPauseStop_DisabledDescription" xml:space="preserve">
+    <value>播放 / 暂停 / 停止时音乐不进行淡入淡出。</value>
+  </data>
+  <data name="Settings_AutoAdvance_EnabledDescription" xml:space="preserve">
+    <value>当前曲目结束并自动播放下一首时，音乐将交叉淡入淡出。交叉淡入淡出时长：{0} 毫秒</value>
+  </data>
+  <data name="Settings_AutoAdvance_DisabledDescription" xml:space="preserve">
+    <value>当前曲目结束并自动播放下一首时，音乐不进行交叉淡入淡出。</value>
+  </data>
+  <data name="Settings_ManualTrackChange_EnabledDescription" xml:space="preserve">
+    <value>手动切换曲目时，音乐将交叉淡入淡出。交叉淡入淡出时长：{0} 毫秒</value>
+  </data>
+  <data name="Settings_ManualTrackChange_DisabledDescription" xml:space="preserve">
+    <value>手动切换曲目时，音乐不进行交叉淡入淡出。</value>
+  </data>
+  <data name="PlaylistValidation_NoEmojis" xml:space="preserve">
+    <value>名称不能包含表情符号或特殊符号。</value>
+  </data>
+  <data name="SongInfo_Edit_TagChanges_Field" xml:space="preserve">
+    <value>字段</value>
+  </data>
+  <data name="SongInfo_Edit_TagChanges_Before" xml:space="preserve">
+    <value>修改前</value>
+  </data>
+  <data name="SongInfo_Edit_TagChanges_After" xml:space="preserve">
+    <value>修改后</value>
+  </data>
+  <data name="SongInfo_Edit_TagChanges_Removed" xml:space="preserve">
+    <value>已移除</value>
+  </data>
+  <data name="SongInfo_Edit_TagChanges_NoValue" xml:space="preserve">
+    <value>无{0}</value>
+  </data>
+  <data name="WhatsNew_Dialog_Title" xml:space="preserve">
+    <value>v{0} 新变化</value>
+  </data>
+  <data name="WhatsNew_Dialog_Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Nav_Folders.Title" xml:space="preserve">
+    <value>文件夹</value>
+  </data>
+  <data name="Nav_Folders.Content" xml:space="preserve">
+    <value>文件夹</value>
+  </data>
+  <data name="Nav_CommunityTranslation.Title" xml:space="preserve">
+    <value>协助翻译</value>
+  </data>
+  <data name="Nav_CommunityTranslation.Content" xml:space="preserve">
+    <value>协助翻译</value>
+  </data>
+  <data name="FoldersView_Title.Text" xml:space="preserve">
+    <value>文件夹</value>
+  </data>
+  <data name="FoldersView_Title_ToolTip" xml:space="preserve">
+    <value>此处显示所有音乐文件夹</value>
+  </data>
+  <data name="FoldersView_EmptyState.ToolTipService.ToolTip" xml:space="preserve">
+    <value>未找到音乐文件夹。请检查设置，确认已添加媒体库并已扫描歌曲。</value>
+  </data>
+  <data name="FolderDetail_EmptyFolder.Text" xml:space="preserve">
+    <value>此文件夹中未找到歌曲。</value>
+  </data>
+  <data name="Tooltip_Path" xml:space="preserve">
+    <value>路径</value>
+  </data>
+  <data name="ViewMode_Label" xml:space="preserve">
+    <value>模式</value>
+  </data>
+  <data name="ViewMode_CurrentMode_Label" xml:space="preserve">
+    <value>当前模式</value>
+  </data>
+  <data name="ViewMode_AllMusicFolders.Text" xml:space="preserve">
+    <value>所有音乐文件夹</value>
+  </data>
+  <data name="ViewMode_FolderHierarchy.Text" xml:space="preserve">
+    <value>文件夹层级</value>
+  </data>
+  <data name="ViewStyle_Label" xml:space="preserve">
+    <value>视图</value>
+  </data>
+  <data name="ViewStyle_CurrentView_Label" xml:space="preserve">
+    <value>当前视图</value>
+  </data>
+  <data name="Notification_FolderSongsAddedToQueue_Singular" xml:space="preserve">
+    <value>已将文件夹「{1}」的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_FolderSongsAddedToQueue_Plural" xml:space="preserve">
+    <value>已将文件夹「{1}」的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_SelectedFoldersAddedToQueue_Singular" xml:space="preserve">
+    <value>已将所选文件夹的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="Notification_SelectedFoldersAddedToQueue_Plural" xml:space="preserve">
+    <value>已将所选文件夹的全部 {0} 首歌曲添加到播放队列。</value>
+  </data>
+  <data name="DeleteDialog_FolderSongs_Singular" xml:space="preserve">
+    <value>确定要从系统中删除文件夹「{1}」中的 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_FolderSongs_Plural" xml:space="preserve">
+    <value>确定要从系统中删除文件夹「{1}」中的 {0} 首歌曲吗？</value>
+  </data>
+  <data name="Notification_FolderSongsDeleted_Singular" xml:space="preserve">
+    <value>已从「{1}」中删除 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_FolderSongsDeleted_Plural" xml:space="preserve">
+    <value>已从「{1}」中删除 {0} 首歌曲。</value>
+  </data>
+  <data name="DeleteDialog_SelectedFolders_Singular" xml:space="preserve">
+    <value>确定要从系统中删除 {1} 个文件夹中的 {0} 首歌曲吗？</value>
+  </data>
+  <data name="DeleteDialog_SelectedFolders_Plural" xml:space="preserve">
+    <value>确定要从系统中删除 {1} 个文件夹中的 {0} 首歌曲吗？</value>
+  </data>
+  <data name="Notification_SelectedFoldersDeleted_Singular" xml:space="preserve">
+    <value>已删除 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_SelectedFoldersDeleted_Plural" xml:space="preserve">
+    <value>已删除 {0} 首歌曲。</value>
+  </data>
+  <data name="Notification_FolderSongsAddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将文件夹「{1}」的全部 {0} 首歌曲添加到播放列表「{2}」。</value>
+  </data>
+  <data name="Notification_FolderSongsAddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将文件夹「{1}」的全部 {0} 首歌曲添加到播放列表「{2}」。</value>
+  </data>
+  <data name="Notification_SelectedFoldersAddedToPlaylist_Singular" xml:space="preserve">
+    <value>已将所选文件夹的全部 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Notification_SelectedFoldersAddedToPlaylist_Plural" xml:space="preserve">
+    <value>已将所选文件夹的全部 {0} 首歌曲添加到播放列表「{1}」。</value>
+  </data>
+  <data name="Settings_CommunityTranslation.Header" xml:space="preserve">
+    <value>协助翻译</value>
+  </data>
+  <data name="Settings_CommunityTranslation.Description" xml:space="preserve">
+    <value>通过我们的社区翻译平台，帮助将 Tunetastic 翻译成你的母语。</value>
+  </data>
+  <data name="Settings_CommunityTranslationButton.Content" xml:space="preserve">
+    <value>协助翻译 Tunetastic ↗</value>
+  </data>
+  <data name="CommunityTranslation_DismissButton_ToolTip" xml:space="preserve">
+    <value>关闭提示，此后不再显示。</value>
+  </data>
+  <data name="CommunityTranslation_Dismissed_Notification" xml:space="preserve">
+    <value>你仍可随时在「设置 → 外观与个性化 → 界面语言」中进入社区本地化平台。</value>
+  </data>
 </root>
