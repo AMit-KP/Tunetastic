@@ -2405,13 +2405,13 @@ public partial class DatabaseHelper
 	public async Task<int> BackfillLyricsFlagsAsync()
 	{
 		var rows = await _database.QueryAsync<Song>("SELECT Path, Lyrics, LyricsFlags FROM Songs WHERE Path IS NOT NULL AND Path != ''");
-		var updates = new List<(string Path, int Flags)>();
+		var updates = new List<(string Path, int Flags, int OriginalFlags)>();
 
 		foreach (var row in rows)
 		{
 			int computed = (int)LrcParser.ComputeLyricsFlags(row.Lyrics, row.Path, (LyricsFlags)row.LyricsFlags);
 			if (computed != row.LyricsFlags)
-				updates.Add((row.Path, computed));
+				updates.Add((row.Path, computed, row.LyricsFlags));
 		}
 
 		int changed = 0;
@@ -2419,33 +2419,33 @@ public partial class DatabaseHelper
 		{
 			await _database.RunInTransactionAsync(conn =>
 			{
-				foreach (var (path, flags) in updates)
+				foreach (var (path, flags, originalFlags) in updates)
 				{
 					changed += conn.Execute(
-						"UPDATE Songs SET LyricsFlags = ? WHERE Path = ? AND LyricsFlags != ?",
-						flags, path, flags);
+						"UPDATE Songs SET LyricsFlags = ? WHERE Path = ? AND LyricsFlags = ?",
+						flags, path, originalFlags);
 				}
 			});
 		}
 
 		var extRows = await _database.QueryAsync<Song>("SELECT Path, Lyrics, LyricsFlags FROM ExternalSongs WHERE Path IS NOT NULL AND Path != ''");
-		var extUpdates = new List<(string Path, int Flags)>();
+		var extUpdates = new List<(string Path, int Flags, int OriginalFlags)>();
 		foreach (var row in extRows)
 		{
 			int computed = (int)LrcParser.ComputeLyricsFlags(row.Lyrics, row.Path, (LyricsFlags)row.LyricsFlags);
 			if (computed != row.LyricsFlags)
-				extUpdates.Add((row.Path, computed));
+				extUpdates.Add((row.Path, computed, row.LyricsFlags));
 		}
 
 		if (extUpdates.Count > 0)
 		{
 			await _database.RunInTransactionAsync(conn =>
 			{
-				foreach (var (path, flags) in extUpdates)
+				foreach (var (path, flags, originalFlags) in extUpdates)
 				{
 					conn.Execute(
-						"UPDATE ExternalSongs SET LyricsFlags = ? WHERE Path = ? AND LyricsFlags != ?",
-						flags, path, flags);
+						"UPDATE ExternalSongs SET LyricsFlags = ? WHERE Path = ? AND LyricsFlags = ?",
+						flags, path, originalFlags);
 				}
 			});
 		}
