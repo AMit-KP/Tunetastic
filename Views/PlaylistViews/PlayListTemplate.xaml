@@ -361,7 +361,7 @@
 				           Style="{ThemeResource SubtitleTextBlockStyle}"
 				           TextAlignment="Center"
 				           TextWrapping="WrapWholeWords" />
-				<Button x:Uid="EmptyState_OpenSettings" HorizontalAlignment="Center" VerticalAlignment="Center" Click="GotoSettigsButton_Click" Content="Open Settings" />
+				<Button x:Uid="EmptyState_OpenSettings" HorizontalAlignment="Center" VerticalAlignment="Center" Click="GotoSettigsButton_Click" Content="{services:Loc Key=EmptyState_OpenSettings.Content}" />
 			</StackPanel>
 			<Grid x:Name="NoResultsGrid"
 			      HorizontalAlignment="Center"
