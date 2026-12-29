@@ -50,6 +50,9 @@ public sealed partial class MainPlayerPage : Page
 	private long _lastKnownTicks = 0;
 	private bool _centeringPaddingSet = false;
 	private string? _externalLrcPath;
+	private bool _hasEmbeddedLyrics;
+	private bool _isCurrentSongExternal;
+	private string? _availableLrcPath; // non-null when any non-empty .lrc exists next to the song (synced or unsynced)
 	private const double SyncControlsGap = 30;
 
 
@@ -58,6 +61,22 @@ public sealed partial class MainPlayerPage : Page
 	/// Useful for hiding/showing menu buttons.
 	/// </summary>
 	public bool HasExternalLrcFile => !string.IsNullOrEmpty(_externalLrcPath);
+
+	private static string? TryReadLrcFile(string? lrcPath)
+	{
+		if (string.IsNullOrEmpty(lrcPath) || !File.Exists(lrcPath))
+			return null;
+
+		try
+		{
+			var content = File.ReadAllText(lrcPath);
+			return string.IsNullOrWhiteSpace(content) ? null : content;
+		}
+		catch
+		{
+			return null;
+		}
+	}
 
 	public MainPlayerPage()
 	{
