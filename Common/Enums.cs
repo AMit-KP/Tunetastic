@@ -401,3 +401,14 @@ public enum LyricsIndicatorStyle
 	Compact
 }
 
+/// <summary>
+/// Distinguishes confirmed absence/invalidity of an external <c>.lrc</c> sidecar file
+/// from a transient read error (such as an editor lock without read sharing).
+/// </summary>
+public enum ExternalLrcReadStatus
+{
+	AbsentOrInvalid,
+	Valid,
+	ReadFailed
+}
+

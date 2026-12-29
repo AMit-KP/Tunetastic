@@ -155,7 +155,14 @@ public static class AutoScanReconciler
 
 				if (lrcExists)
 				{
-					bool isValid = LrcParser.TryLoadExternalLrc(song.Path) != null;
+					LrcParser.TryLoadExternalLrc(song.Path, out var lrcStatus);
+					if (lrcStatus == ExternalLrcReadStatus.ReadFailed)
+					{
+						LibraryWatcherService.QueueExternalLrcRetry(Path.ChangeExtension(song.Path, ".lrc"));
+						continue;
+					}
+
+					bool isValid = lrcStatus == ExternalLrcReadStatus.Valid;
 					if (isValid != currentlyMarked)
 						lrcUpdates[song.Path] = isValid;
 				}

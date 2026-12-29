@@ -19,9 +19,17 @@ public static class LibraryWatcherService
 		public DateTime LastEventUtc;
 	}
 
+	private sealed class PendingLrcRefresh
+	{
+		public DateTime NextAttemptUtc;
+		public int RetryCount;
+	}
+
 	private static readonly Dictionary<string, FileSystemWatcher> _watchers = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly ConcurrentDictionary<string, PendingChange> _pending = new(StringComparer.OrdinalIgnoreCase);
-	private static readonly ConcurrentDictionary<string, DateTime> _pendingLrc = new(StringComparer.OrdinalIgnoreCase);
+	private static readonly ConcurrentDictionary<string, PendingLrcRefresh> _pendingLrc = new(StringComparer.OrdinalIgnoreCase);
+	private static readonly TimeSpan LrcRetryDelay = TimeSpan.FromSeconds(2);
+	private const int MaxLrcRetries = 10;
 	private static readonly ConcurrentDictionary<string, DateTime> _selfInitiatedPaths = new(StringComparer.OrdinalIgnoreCase);
 
 	// Deletions are held back for a short grace period, so a move that reaches us as a delete plus a
@@ -274,7 +282,27 @@ public static class LibraryWatcherService
 
 	private static void EnqueueLrcRefresh(string lrcPath)
 	{
-		_pendingLrc[lrcPath] = DateTime.UtcNow;
+		_pendingLrc[lrcPath] = new PendingLrcRefresh
+		{
+			NextAttemptUtc = DateTime.UtcNow + QuietWindow,
+			RetryCount = 0
+		};
+	}
+
+	/// <summary>
+	/// Queues a sidecar <c>.lrc</c> path for a delayed retry after a transient read failure,
+	/// resetting no fresh watcher event that may already be pending.
+	/// </summary>
+	public static void QueueExternalLrcRetry(string? lrcPath)
+	{
+		if (string.IsNullOrEmpty(lrcPath))
+			return;
+
+		_pendingLrc.TryAdd(lrcPath, new PendingLrcRefresh
+		{
+			NextAttemptUtc = DateTime.UtcNow + LrcRetryDelay,
+			RetryCount = 1
+		});
 	}
 
 	/// <summary>
@@ -377,7 +405,11 @@ public static class LibraryWatcherService
 			}
 
 			await Tunetastic.Common.Operations.FileChangeProcessor.ProcessFileChange(oldPath, FileChangeType.Renamed, newPath);
-			await DatabaseHelper.Instance.UpdateSongExternalLrcFlagAsync(newPath, LrcParser.TryLoadExternalLrc(newPath) != null);
+			LrcParser.TryLoadExternalLrc(newPath, out var lrcStatus);
+			if (lrcStatus == ExternalLrcReadStatus.ReadFailed)
+				QueueExternalLrcRetry(Path.ChangeExtension(newPath, ".lrc"));
+			else
+				await DatabaseHelper.Instance.UpdateSongExternalLrcFlagAsync(newPath, lrcStatus == ExternalLrcReadStatus.Valid);
 
 			// The old entry was repointed, so nothing is left to delete for it.
 			_pending.TryRemove(oldPath, out _);
@@ -668,20 +700,22 @@ public static class LibraryWatcherService
 
 		var now = DateTime.UtcNow;
 		var readyLrc = _pendingLrc
-			.Where(kv => forceAll || (now - kv.Value) >= QuietWindow)
+			.Where(kv => forceAll || now >= kv.Value.NextAttemptUtc)
 			.Select(kv => kv.Key)
 			.ToList();
 
 		if (readyLrc.Count == 0)
 			return false;
 
-		var affectedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var affectedKeys = new Dictionary<string, (string LrcPath, int RetryCount)>(StringComparer.OrdinalIgnoreCase);
 		foreach (var lrcPath in readyLrc)
 		{
-			_pendingLrc.TryRemove(lrcPath, out _);
+			if (!_pendingLrc.TryRemove(lrcPath, out var entry))
+				continue;
+
 			var stemPath = Path.ChangeExtension(lrcPath, null);
 			if (!string.IsNullOrEmpty(stemPath))
-				affectedKeys.Add(stemPath);
+				affectedKeys[stemPath] = (lrcPath, entry.RetryCount);
 		}
 
 		if (affectedKeys.Count == 0)
@@ -689,11 +723,30 @@ public static class LibraryWatcherService
 
 		var songs = await DatabaseHelper.Instance.GetSongPathsWithMetadataAsync();
 		var updates = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+		var retryEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
 		foreach (var song in songs)
 		{
 			var stemPath = Path.ChangeExtension(song.Path, null);
-			if (!string.IsNullOrEmpty(stemPath) && affectedKeys.Contains(stemPath))
-				updates[song.Path] = LrcParser.TryLoadExternalLrc(song.Path) != null;
+			if (string.IsNullOrEmpty(stemPath) || !affectedKeys.TryGetValue(stemPath, out var pending))
+				continue;
+
+			LrcParser.TryLoadExternalLrc(song.Path, out var status);
+			if (status == ExternalLrcReadStatus.ReadFailed)
+			{
+				// Preserve the stored ExternalLrc bit and retry later when the lock is released.
+				if (!forceAll && pending.RetryCount < MaxLrcRetries && retryEntries.Add(pending.LrcPath))
+				{
+					_pendingLrc.TryAdd(pending.LrcPath, new PendingLrcRefresh
+					{
+						NextAttemptUtc = DateTime.UtcNow + LrcRetryDelay,
+						RetryCount = pending.RetryCount + 1
+					});
+				}
+				continue;
+			}
+
+			updates[song.Path] = status == ExternalLrcReadStatus.Valid;
 		}
 
 		if (updates.Count == 0)

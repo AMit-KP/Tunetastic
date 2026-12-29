@@ -2401,7 +2401,7 @@ public partial class DatabaseHelper
 
 		foreach (var row in rows)
 		{
-			int computed = (int)LrcParser.ComputeLyricsFlags(row.Lyrics, row.Path);
+			int computed = (int)LrcParser.ComputeLyricsFlags(row.Lyrics, row.Path, (LyricsFlags)row.LyricsFlags);
 			if (computed != row.LyricsFlags)
 				updates.Add((row.Path, computed));
 		}
@@ -2424,7 +2424,7 @@ public partial class DatabaseHelper
 		var extUpdates = new List<(string Path, int Flags)>();
 		foreach (var row in extRows)
 		{
-			int computed = (int)LrcParser.ComputeLyricsFlags(row.Lyrics, row.Path);
+			int computed = (int)LrcParser.ComputeLyricsFlags(row.Lyrics, row.Path, (LyricsFlags)row.LyricsFlags);
 			if (computed != row.LyricsFlags)
 				extUpdates.Add((row.Path, computed));
 		}

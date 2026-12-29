@@ -196,27 +196,50 @@ public static partial class LrcParser
 	/// Tries to load an external <c>.lrc</c> file from the same directory as the audio file.
 	/// Returns the file content only if it exists and contains valid synced lyrics.
 	/// </summary>
-	public static string? TryLoadExternalLrc(string? songPath)
+	public static string? TryLoadExternalLrc(string? songPath) => TryLoadExternalLrc(songPath, out _);
+
+	/// <summary>
+	/// Tries to load an external <c>.lrc</c> file from the same directory as the audio file,
+	/// distinguishing a transient read error (<see cref="ExternalLrcReadStatus.ReadFailed"/>) from
+	/// confirmed absence or invalid/unsynced content (<see cref="ExternalLrcReadStatus.AbsentOrInvalid"/>).
+	/// </summary>
+	public static string? TryLoadExternalLrc(string? songPath, out ExternalLrcReadStatus status)
 	{
 		if (string.IsNullOrEmpty(songPath))
+		{
+			status = ExternalLrcReadStatus.AbsentOrInvalid;
 			return null;
+		}
 
 		try
 		{
 			var lrcPath = Path.ChangeExtension(songPath, ".lrc");
-			if (!string.IsNullOrEmpty(lrcPath) && File.Exists(lrcPath))
+			if (string.IsNullOrEmpty(lrcPath) || !File.Exists(lrcPath))
 			{
-				var content = File.ReadAllText(lrcPath);
-				if (IsSyncedLyrics(content))
-					return content;
+				status = ExternalLrcReadStatus.AbsentOrInvalid;
+				return null;
 			}
+
+			var content = File.ReadAllText(lrcPath);
+			if (IsSyncedLyrics(content))
+			{
+				status = ExternalLrcReadStatus.Valid;
+				return content;
+			}
+
+			status = ExternalLrcReadStatus.AbsentOrInvalid;
+			return null;
+		}
+		catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+		{
+			status = ExternalLrcReadStatus.AbsentOrInvalid;
+			return null;
 		}
 		catch
 		{
-			// File read error — silently ignore
+			status = ExternalLrcReadStatus.ReadFailed;
+			return null;
 		}
-
-		return null;
 	}
 
 	/// <summary>
@@ -234,12 +257,19 @@ public static partial class LrcParser
 	/// <summary>
 	/// Computes the combined <see cref="LyricsFlags"/> bitmask from embedded lyrics text and any
 	/// valid synced sidecar <c>.lrc</c> file next to <paramref name="songPath"/>.
+	/// When reading the sidecar fails, the existing <see cref="LyricsFlags.ExternalLrc"/> bit in
+	/// <paramref name="existingFlags"/> is preserved.
 	/// </summary>
-	public static LyricsFlags ComputeLyricsFlags(string? lyrics, string? songPath)
+	public static LyricsFlags ComputeLyricsFlags(string? lyrics, string? songPath, LyricsFlags existingFlags = LyricsFlags.None)
 	{
 		var flags = ComputeEmbeddedLyricsFlags(lyrics);
-		if (TryLoadExternalLrc(songPath) != null)
+		TryLoadExternalLrc(songPath, out var status);
+
+		if (status == ExternalLrcReadStatus.Valid ||
+			(status == ExternalLrcReadStatus.ReadFailed && existingFlags.HasFlag(LyricsFlags.ExternalLrc)))
+		{
 			flags |= LyricsFlags.ExternalLrc;
+		}
 
 		return flags;
 	}
