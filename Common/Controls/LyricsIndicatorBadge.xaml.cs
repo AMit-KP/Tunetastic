@@ -3,10 +3,10 @@ using Windows.Storage;
 namespace Tunetastic.Common.Controls;
 
 /// <summary>
-/// Displays a single monochrome vector path icon representing a song's winning lyrics source
-/// (S7 Mic + Live Waves for synced embedded, L2 File + Music Note for valid external <c>.lrc</c>,
-/// U11 Simple Lyrics Card for unsynced embedded), respecting the global
-/// <see cref="LocalSave.ShowLyricsIndicators"/> setting.
+/// Displays a monochrome micro-text pill badge representing a song's winning lyrics source
+/// (<c>SYNC</c> for synced embedded, <c>LRC</c> for valid external <c>.lrc</c>,
+/// <c>TEXT</c> for unsynced embedded), respecting the global
+/// <see cref="LocalSave.ShowLyricsIndicators"/> setting and updating automatically with theme changes.
 /// </summary>
 public sealed partial class LyricsIndicatorBadge : UserControl
 {
@@ -95,9 +95,9 @@ public sealed partial class LyricsIndicatorBadge : UserControl
 	{
 		var kind = IsFeatureEnabled ? LyricsKind : PrimaryLyricsKind.None;
 
-		SyncedIcon.Visibility = kind == PrimaryLyricsKind.Synced ? Visibility.Visible : Visibility.Collapsed;
-		ExternalLrcIcon.Visibility = kind == PrimaryLyricsKind.ExternalLrc ? Visibility.Visible : Visibility.Collapsed;
-		UnsyncedIcon.Visibility = kind == PrimaryLyricsKind.Unsynced ? Visibility.Visible : Visibility.Collapsed;
+		SyncedPill.Visibility = kind == PrimaryLyricsKind.Synced ? Visibility.Visible : Visibility.Collapsed;
+		ExternalLrcPill.Visibility = kind == PrimaryLyricsKind.ExternalLrc ? Visibility.Visible : Visibility.Collapsed;
+		UnsyncedPill.Visibility = kind == PrimaryLyricsKind.Unsynced ? Visibility.Visible : Visibility.Collapsed;
 
 		Visibility = kind == PrimaryLyricsKind.None ? Visibility.Collapsed : Visibility.Visible;
 

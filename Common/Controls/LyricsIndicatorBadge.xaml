@@ -4,8 +4,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             Width="{StaticResource LyricsIndicatorSize}"
-             Height="{StaticResource LyricsIndicatorSize}"
              VerticalAlignment="Center"
              IsHitTestVisible="True"
              Loaded="OnLoaded"
@@ -13,61 +11,56 @@
              Visibility="Collapsed"
              mc:Ignorable="d">
 
-	<Viewbox Stretch="Uniform">
-		<Canvas Width="24"
-		        Height="24">
-			<!--  S7: Mic + Live Waves (Synced embedded lyrics)  -->
-			<Canvas x:Name="SyncedIcon"
-			        Width="24"
-			        Height="24"
-			        Visibility="Collapsed">
-				<Path Data="M 12,4 A 3,3 0 0 1 15,7 L 15,11 A 3,3 0 0 1 12,14 A 3,3 0 0 1 9,11 L 9,7 A 3,3 0 0 1 12,4 Z M 6,11 A 6,6 0 0 0 18,11 M 12,17 L 12,20 M 9,20 L 15,20"
-				      Stroke="{ThemeResource TextFillColorSecondaryBrush}"
-				      StrokeEndLineCap="Round"
-				      StrokeLineJoin="Round"
-				      StrokeStartLineCap="Round"
-				      StrokeThickness="2" />
-				<Path Data="M 19.5,6.5 A 8.5,8.5 0 0 1 19.5,15.5 M 4.5,6.5 A 8.5,8.5 0 0 0 4.5,15.5"
-				      Opacity="0.75"
-				      Stroke="{ThemeResource TextFillColorSecondaryBrush}"
-				      StrokeEndLineCap="Round"
-				      StrokeStartLineCap="Round"
-				      StrokeThickness="2" />
-			</Canvas>
+	<Grid Margin="0,1,0,0">
+		<!--  SYNC: solid high-contrast monochrome pill  -->
+		<Border x:Name="SyncedPill"
+		        Padding="5,2"
+		        Background="{ThemeResource TextFillColorPrimaryBrush}"
+		        BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+		        BorderThickness="1"
+		        CornerRadius="4"
+		        Visibility="Collapsed">
+			<TextBlock FontFamily="Consolas"
+			           FontSize="{StaticResource LyricsIndicatorFontSize}"
+			           FontWeight="Bold"
+			           Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+			           LineHeight="11"
+			           LineStackingStrategy="BlockLineHeight"
+			           Text="SYNC" />
+		</Border>
 
-			<!--  L2: File + Music Note (Valid external .lrc file)  -->
-			<Canvas x:Name="ExternalLrcIcon"
-			        Width="24"
-			        Height="24"
-			        Visibility="Collapsed">
-				<Path Data="M 14,2 L 6,2 A 2,2 0 0 0 4,4 L 4,20 A 2,2 0 0 0 6,22 L 18,22 A 2,2 0 0 0 20,20 L 20,8 Z M 14,2 L 14,8 L 20,8"
-				      Stroke="{ThemeResource TextFillColorSecondaryBrush}"
-				      StrokeEndLineCap="Round"
-				      StrokeLineJoin="Round"
-				      StrokeStartLineCap="Round"
-				      StrokeThickness="2" />
-				<Path Data="M 12.5,16.5 L 12.5,11 L 15.5,10.25 L 15.5,15.5"
-				      Stroke="{ThemeResource TextFillColorSecondaryBrush}"
-				      StrokeEndLineCap="Round"
-				      StrokeLineJoin="Round"
-				      StrokeStartLineCap="Round"
-				      StrokeThickness="2" />
-				<Path Data="M 9.4,16.8 A 1.4,1.4 0 1 1 12.2,16.8 A 1.4,1.4 0 1 1 9.4,16.8 Z"
-				      Fill="{ThemeResource TextFillColorSecondaryBrush}" />
-			</Canvas>
+		<!--  LRC: outlined monochrome pill  -->
+		<Border x:Name="ExternalLrcPill"
+		        Padding="5,2"
+		        Background="Transparent"
+		        BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+		        BorderThickness="1.5"
+		        CornerRadius="4"
+		        Visibility="Collapsed">
+			<TextBlock FontFamily="Consolas"
+			           FontSize="{StaticResource LyricsIndicatorFontSize}"
+			           FontWeight="Bold"
+			           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+			           LineHeight="11"
+			           LineStackingStrategy="BlockLineHeight"
+			           Text="LRC" />
+		</Border>
 
-			<!--  U11: Simple Lyrics Card (Unsynced embedded lyrics)  -->
-			<Canvas x:Name="UnsyncedIcon"
-			        Width="24"
-			        Height="24"
-			        Visibility="Collapsed">
-				<Path Data="M 7,3 L 17,3 A 3,3 0 0 1 20,6 L 20,18 A 3,3 0 0 1 17,21 L 7,21 A 3,3 0 0 1 4,18 L 4,6 A 3,3 0 0 1 7,3 Z M 8,8 L 16,8 M 8,12 L 16,12 M 8,16 L 13,16"
-				      Stroke="{ThemeResource TextFillColorSecondaryBrush}"
-				      StrokeEndLineCap="Round"
-				      StrokeLineJoin="Round"
-				      StrokeStartLineCap="Round"
-				      StrokeThickness="2" />
-			</Canvas>
-		</Canvas>
-	</Viewbox>
+		<!--  TEXT: soft subtle monochrome pill  -->
+		<Border x:Name="UnsyncedPill"
+		        Padding="5,2"
+		        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+		        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+		        BorderThickness="1"
+		        CornerRadius="4"
+		        Visibility="Collapsed">
+			<TextBlock FontFamily="Consolas"
+			           FontSize="{StaticResource LyricsIndicatorFontSize}"
+			           FontWeight="Bold"
+			           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+			           LineHeight="11"
+			           LineStackingStrategy="BlockLineHeight"
+			           Text="TEXT" />
+		</Border>
+	</Grid>
 </UserControl>
