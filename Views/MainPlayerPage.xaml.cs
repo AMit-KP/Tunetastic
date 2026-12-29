@@ -206,8 +206,13 @@ public sealed partial class MainPlayerPage : Page
 						AddToPlaylistButton.Visibility = Visibility.Visible;
 						_ = PopulateAddToPlaylistMenu();
 						bool isExternal = await DatabaseHelper.Instance.IsExternalSongAsync(songPath);
-						ShowLyricsButton.Visibility = string.IsNullOrEmpty(track?.Lyrics) ? Visibility.Collapsed : Visibility.Visible;
-						LyricMenuOptions(embeddedLyrics: true, canEditLyrics: !isExternal);
+						_isCurrentSongExternal = isExternal;
+						_hasEmbeddedLyrics = !string.IsNullOrWhiteSpace(track?.Lyrics);
+
+						var lrcPath = Path.ChangeExtension(songPath, ".lrc");
+						_availableLrcPath = TryReadLrcFile(lrcPath) != null ? lrcPath : null;
+
+						ShowLyricsButton.Visibility = _hasEmbeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
 						lyricsText = track?.Lyrics;
 
 						if (!LrcParser.IsSyncedLyrics(lyricsText))
@@ -215,7 +220,7 @@ public sealed partial class MainPlayerPage : Page
 							var externalContent = LrcParser.TryLoadExternalLrc(songPath);
 							if (externalContent != null)
 							{
-								_externalLrcPath = Path.ChangeExtension(songPath, ".lrc");
+								_externalLrcPath = lrcPath;
 								lyricsText = externalContent;
 								ShowLyricsButton.Visibility = Visibility.Visible;
 								LyricMenuOptions(embeddedLyrics: false, canEditLyrics: !isExternal);
@@ -224,11 +229,13 @@ public sealed partial class MainPlayerPage : Page
 							else
 							{
 								_externalLrcPath = null;
+								LyricMenuOptions(embeddedLyrics: true, canEditLyrics: !isExternal);
 							}
 						}
 						else
 						{
 							_externalLrcPath = null;
+							LyricMenuOptions(embeddedLyrics: true, canEditLyrics: !isExternal);
 						}
 
 						return Task.CompletedTask;
@@ -273,6 +280,9 @@ public sealed partial class MainPlayerPage : Page
 		LyricsPanel.Children.Clear();
 		lyricsText = null;
 		_externalLrcPath = null;
+		_hasEmbeddedLyrics = false;
+		_isCurrentSongExternal = false;
+		_availableLrcPath = null;
 		App.TrayIcon?.Tooltip = "Tunetastic";
 		return Task.CompletedTask;
 	}
@@ -563,6 +573,7 @@ public sealed partial class MainPlayerPage : Page
 			await DatabaseHelper.Instance.AddSongToPlaylist(playlist, track.Path);
 			if (isExternal)
 			{
+				_isCurrentSongExternal = false;
 				LyricMenuOptions(embeddedLyrics: string.IsNullOrEmpty(_externalLrcPath), canEditLyrics: true);
 				var folderPath = Path.GetDirectoryName(track.Path);
 				MainPage.ShowExternalPlaylistAddedWarning(
