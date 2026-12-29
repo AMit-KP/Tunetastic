@@ -1115,8 +1115,11 @@ public sealed partial class MainPlayerPage : Page
 		var lrcContent = TryReadLrcFile(lrcPath);
 		if (lrcContent == null)
 		{
-			_availableLrcPath = null;
-			UpdateImportExportMenuState();
+			if (string.Equals(_musicPlayer.CurrentSong, songPath, StringComparison.OrdinalIgnoreCase))
+			{
+				_availableLrcPath = null;
+				UpdateImportExportMenuState();
+			}
 			GlobalNotification.Error("Could not find a valid non-empty .lrc file for this track.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
 			return;
 		}
@@ -1178,7 +1181,8 @@ public sealed partial class MainPlayerPage : Page
 			}
 		});
 
-		await UpdateUI();
+		if (string.Equals(_musicPlayer.CurrentSong, songPath, StringComparison.OrdinalIgnoreCase))
+			await UpdateUI();
 	}
 
 	private async void ExportLyricsButton_Click(object sender, RoutedEventArgs e)
@@ -1190,8 +1194,11 @@ public sealed partial class MainPlayerPage : Page
 		var track = await DatabaseHelper.Instance.GetSongByPath(songPath);
 		if (string.IsNullOrWhiteSpace(track?.Lyrics))
 		{
-			_hasEmbeddedLyrics = false;
-			UpdateImportExportMenuState();
+			if (string.Equals(_musicPlayer.CurrentSong, songPath, StringComparison.OrdinalIgnoreCase))
+			{
+				_hasEmbeddedLyrics = false;
+				UpdateImportExportMenuState();
+			}
 			GlobalNotification.Error("No embedded lyrics found to export.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
 			return;
 		}
@@ -1220,8 +1227,11 @@ public sealed partial class MainPlayerPage : Page
 
 			await File.WriteAllTextAsync(lrcPath, track.Lyrics, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 			await DatabaseHelper.Instance.UpdateSongExternalLrcFlagAsync(songPath, LrcParser.IsSyncedLyrics(track.Lyrics));
-			_availableLrcPath = lrcPath;
-			UpdateImportExportMenuState();
+			if (string.Equals(_musicPlayer.CurrentSong, songPath, StringComparison.OrdinalIgnoreCase))
+			{
+				_availableLrcPath = lrcPath;
+				UpdateImportExportMenuState();
+			}
 			GlobalNotification.Success($"Embedded lyrics exported to:\n{lrcPath}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(4.5), key: "lyrics-action");
 		}
 		catch (Exception ex)
