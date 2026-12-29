@@ -518,7 +518,9 @@
 			        Visibility="Collapsed">
 				<FontIcon Glyph="&#xE712;" />
 				<Button.Flyout>
-					<MenuFlyout dev:MenuFlyoutAttach.AutoCloseByClickOnSecondaryMenuItems="true"
+					<MenuFlyout x:Name="LyricsMenuFlyout"
+					            Opening="LyricsMenuFlyout_Opening"
+					            dev:MenuFlyoutAttach.AutoCloseByClickOnSecondaryMenuItems="true"
 					            dev:MenuFlyoutAttach.SecondaryMenuPlacement="Top">
 						<dev:MenuFlyoutAttach.SecondaryMenu>
 							<dev:MenuFlyoutSecondaryItems>
@@ -557,6 +559,27 @@
 								              Icon="Folder"
 								              Label="Open File"
 								              ToolTipService.ToolTip="Open the lrc file" />
+								<AppBarSeparator x:Name="Separator5" />
+								<AppBarElementContainer x:Name="ImportLyricsContainer"
+								                        Background="Transparent">
+									<AppBarButton x:Name="ImportLyricsButton"
+									              Click="ImportLyricsButton_Click"
+									              Label="Import">
+										<AppBarButton.Icon>
+											<FontIcon Glyph="&#xEA52;" />
+										</AppBarButton.Icon>
+									</AppBarButton>
+								</AppBarElementContainer>
+								<AppBarElementContainer x:Name="ExportLyricsContainer"
+								                        Background="Transparent">
+									<AppBarButton x:Name="ExportLyricsButton"
+									              Click="ExportLyricsButton_Click"
+									              Label="Export">
+										<AppBarButton.Icon>
+											<FontIcon Glyph="&#xEDE1;" />
+										</AppBarButton.Icon>
+									</AppBarButton>
+								</AppBarElementContainer>
 							</dev:MenuFlyoutSecondaryItems>
 						</dev:MenuFlyoutAttach.SecondaryMenu>
 					</MenuFlyout>
