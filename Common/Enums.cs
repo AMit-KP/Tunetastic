@@ -391,3 +391,13 @@ public enum PrimaryLyricsKind
 	Synced = 3
 }
 
+/// <summary>
+/// Display style for lyrics availability indicators shown in library and playlist views.
+/// </summary>
+public enum LyricsIndicatorStyle
+{
+	Off,
+	Full,
+	Compact
+}
+

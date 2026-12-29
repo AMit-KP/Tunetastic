@@ -3,44 +3,51 @@ using Windows.Storage;
 namespace Tunetastic.Common.Controls;
 
 /// <summary>
-/// Displays a monochrome micro-text pill badge representing a song's winning lyrics source
-/// (<c>SYNC</c> for synced embedded, <c>LRC</c> for valid external <c>.lrc</c>,
-/// <c>TEXT</c> for unsynced embedded), respecting the global
-/// <see cref="LocalSave.ShowLyricsIndicators"/> setting and updating automatically with theme changes.
+/// Displays a theme-reactive monochrome badge representing a song's winning lyrics source in either
+/// <see cref="LyricsIndicatorStyle.Full"/> micro-text pill mode (<c>SYNC</c> / <c>LRC</c> / <c>TEXT</c>)
+/// or <see cref="LyricsIndicatorStyle.Compact"/> letter monogram mode (<c>S</c> / <c>L</c> / <c>T</c>),
+/// respecting the global <see cref="LocalSave.ShowLyricsIndicators"/> setting.
 /// </summary>
 public sealed partial class LyricsIndicatorBadge : UserControl
 {
-	private static bool? _isFeatureEnabled;
+	private static LyricsIndicatorStyle? _currentStyle;
 
 	/// <summary>
 	/// Raised when <see cref="LocalSave.ShowLyricsIndicators"/> changes so mounted badges update immediately.
 	/// </summary>
-	public static event Action<bool>? FeatureEnabledChanged;
+	public static event Action<LyricsIndicatorStyle>? StyleChanged;
 
 	/// <summary>
-	/// Gets whether lyrics availability indicators are enabled in Settings (defaults to <see langword="true"/>).
+	/// Gets the active lyrics indicator display style (defaults to <see cref="LyricsIndicatorStyle.Full"/>).
 	/// </summary>
-	public static bool IsFeatureEnabled
+	public static LyricsIndicatorStyle CurrentStyle
 	{
 		get
 		{
-			if (_isFeatureEnabled.HasValue)
-				return _isFeatureEnabled.Value;
+			if (_currentStyle.HasValue)
+				return _currentStyle.Value;
 
 			var raw = ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowLyricsIndicators)]?.ToString();
-			bool enabled = !bool.TryParse(raw, out bool parsed) || parsed;
-			_isFeatureEnabled = enabled;
-			return enabled;
+			LyricsIndicatorStyle style;
+			if (Enum.TryParse<LyricsIndicatorStyle>(raw, ignoreCase: true, out var parsedStyle))
+				style = parsedStyle;
+			else if (bool.TryParse(raw, out bool legacyEnabled))
+				style = legacyEnabled ? LyricsIndicatorStyle.Full : LyricsIndicatorStyle.Off;
+			else
+				style = LyricsIndicatorStyle.Full;
+
+			_currentStyle = style;
+			return style;
 		}
 	}
 
 	/// <summary>
-	/// Updates the cached enabled state and notifies all mounted badges.
+	/// Updates the cached indicator style and notifies all mounted badges.
 	/// </summary>
-	public static void SetFeatureEnabled(bool enabled)
+	public static void SetStyle(LyricsIndicatorStyle style)
 	{
-		_isFeatureEnabled = enabled;
-		FeatureEnabledChanged?.Invoke(enabled);
+		_currentStyle = style;
+		StyleChanged?.Invoke(style);
 	}
 
 	/// <summary>
@@ -74,16 +81,16 @@ public sealed partial class LyricsIndicatorBadge : UserControl
 
 	private void OnLoaded(object sender, RoutedEventArgs e)
 	{
-		FeatureEnabledChanged += OnFeatureEnabledChanged;
+		StyleChanged += OnStyleChanged;
 		UpdateVisualState();
 	}
 
 	private void OnUnloaded(object sender, RoutedEventArgs e)
 	{
-		FeatureEnabledChanged -= OnFeatureEnabledChanged;
+		StyleChanged -= OnStyleChanged;
 	}
 
-	private void OnFeatureEnabledChanged(bool _)
+	private void OnStyleChanged(LyricsIndicatorStyle _)
 	{
 		if (DispatcherQueue.HasThreadAccess)
 			UpdateVisualState();
@@ -93,11 +100,19 @@ public sealed partial class LyricsIndicatorBadge : UserControl
 
 	private void UpdateVisualState()
 	{
-		var kind = IsFeatureEnabled ? LyricsKind : PrimaryLyricsKind.None;
+		var style = CurrentStyle;
+		var kind = style == LyricsIndicatorStyle.Off ? PrimaryLyricsKind.None : LyricsKind;
 
-		SyncedPill.Visibility = kind == PrimaryLyricsKind.Synced ? Visibility.Visible : Visibility.Collapsed;
-		ExternalLrcPill.Visibility = kind == PrimaryLyricsKind.ExternalLrc ? Visibility.Visible : Visibility.Collapsed;
-		UnsyncedPill.Visibility = kind == PrimaryLyricsKind.Unsynced ? Visibility.Visible : Visibility.Collapsed;
+		bool showFull = style == LyricsIndicatorStyle.Full;
+		bool showCompact = style == LyricsIndicatorStyle.Compact;
+
+		SyncedPill.Visibility = showFull && kind == PrimaryLyricsKind.Synced ? Visibility.Visible : Visibility.Collapsed;
+		ExternalLrcPill.Visibility = showFull && kind == PrimaryLyricsKind.ExternalLrc ? Visibility.Visible : Visibility.Collapsed;
+		UnsyncedPill.Visibility = showFull && kind == PrimaryLyricsKind.Unsynced ? Visibility.Visible : Visibility.Collapsed;
+
+		SyncedCircle.Visibility = showCompact && kind == PrimaryLyricsKind.Synced ? Visibility.Visible : Visibility.Collapsed;
+		ExternalLrcCircle.Visibility = showCompact && kind == PrimaryLyricsKind.ExternalLrc ? Visibility.Visible : Visibility.Collapsed;
+		UnsyncedCircle.Visibility = showCompact && kind == PrimaryLyricsKind.Unsynced ? Visibility.Visible : Visibility.Collapsed;
 
 		Visibility = kind == PrimaryLyricsKind.None ? Visibility.Collapsed : Visibility.Visible;
 

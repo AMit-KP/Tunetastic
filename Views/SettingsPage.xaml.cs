@@ -973,10 +973,11 @@ public sealed partial class SettingsPage : Page
 		var lrcOffsetStandard = bool.Parse(localSettings.Values[nameof(LocalSave.LRCOffsetSOfficialtandard)]?.ToString() ?? "false") ? "Official" : "Intuitive";
 		LRCOffsetStandard.SelectedItem = LRCOffsetStandard.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == lrcOffsetStandard);
 
-		ShowLyricsIndicatorsToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ShowLyricsIndicators)]?.ToString() ?? "true");
+		var currentLyricsIndicatorStyle = LyricsIndicatorBadge.CurrentStyle.ToString();
+		LyricsIndicatorStyleComboBox.SelectedItem = LyricsIndicatorStyleComboBox.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == currentLyricsIndicatorStyle);
 
 		LRCOffsetStandard.SelectionChanged += LRCOffsetStandard_SelectionChanged;
-		ShowLyricsIndicatorsToggle.Toggled += ShowLyricsIndicatorsToggle_Toggled;
+		LyricsIndicatorStyleComboBox.SelectionChanged += LyricsIndicatorStyleComboBox_SelectionChanged;
 		PlayPauseStopFadeSlider.ValueChanged += PlayPauseStopFadeSlider_OnValueChanged;
 
 		//NOTE Uncomment when crossfade is implemented properly
@@ -1756,11 +1757,14 @@ public sealed partial class SettingsPage : Page
 		}
 	}
 
-	private void ShowLyricsIndicatorsToggle_Toggled(object sender, RoutedEventArgs e)
+	private void LyricsIndicatorStyleComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
 	{
-		bool isOn = ShowLyricsIndicatorsToggle.IsOn;
-		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowLyricsIndicators)] = isOn;
-		LyricsIndicatorBadge.SetFeatureEnabled(isOn);
+		if (LyricsIndicatorStyleComboBox.SelectedItem is ComboBoxItem selectedItem &&
+			Enum.TryParse<LyricsIndicatorStyle>(selectedItem.Tag?.ToString(), ignoreCase: true, out var style))
+		{
+			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowLyricsIndicators)] = style.ToString();
+			LyricsIndicatorBadge.SetStyle(style);
+		}
 	}
 
 	private async void AutoSyncSwitch_Toggled(object sender, RoutedEventArgs e)
