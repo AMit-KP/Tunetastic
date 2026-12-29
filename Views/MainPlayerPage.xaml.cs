@@ -1121,6 +1121,7 @@ public sealed partial class MainPlayerPage : Page
 
 	private async void ImportLyricsButton_Click(object sender, RoutedEventArgs e)
 	{
+		LyricsMenuFlyout.Hide();
 		var songPath = _musicPlayer.CurrentSong;
 		if (string.IsNullOrEmpty(songPath))
 			return;
@@ -1218,6 +1219,7 @@ public sealed partial class MainPlayerPage : Page
 
 	private async void ExportLyricsButton_Click(object sender, RoutedEventArgs e)
 	{
+		LyricsMenuFlyout.Hide();
 		var songPath = _musicPlayer.CurrentSong;
 		if (string.IsNullOrEmpty(songPath))
 			return;
@@ -1369,7 +1371,7 @@ public sealed partial class MainPlayerPage : Page
 					: "Import lyrics from .lrc file into this music file",
 				_ => "No .lrc file found for this track"
 			};
-		ToolTipService.SetToolTip(ImportLyricsButton, importTooltip);
+		ToolTipService.SetToolTip(ImportLyricsContainer, importTooltip);
 
 		ExportLyricsButton.IsEnabled = _hasEmbeddedLyrics;
 		var songPath = _musicPlayer.CurrentSong;
@@ -1379,7 +1381,7 @@ public sealed partial class MainPlayerPage : Page
 			: lrcExists
 				? "Export embedded lyrics to .lrc file (will replace existing .lrc file)"
 				: "Export embedded lyrics to an .lrc file in the same folder";
-		ToolTipService.SetToolTip(ExportLyricsButton, exportTooltip);
+		ToolTipService.SetToolTip(ExportLyricsContainer, exportTooltip);
 	}
 
 	private void SyncLyricsButton_Click(object sender, RoutedEventArgs e)

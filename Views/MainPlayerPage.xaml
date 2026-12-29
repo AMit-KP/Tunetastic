@@ -560,22 +560,26 @@
 								              Label="Open File"
 								              ToolTipService.ToolTip="Open the lrc file" />
 								<AppBarSeparator x:Name="Separator5" />
-								<AppBarButton x:Name="ImportLyricsButton"
-								              Click="ImportLyricsButton_Click"
-								              Label="Import"
-								              ToolTipService.ToolTip="Import lyrics from .lrc file into this music file">
-									<AppBarButton.Icon>
-										<FontIcon Glyph="&#xE8B5;" />
-									</AppBarButton.Icon>
-								</AppBarButton>
-								<AppBarButton x:Name="ExportLyricsButton"
-								              Click="ExportLyricsButton_Click"
-								              Label="Export"
-								              ToolTipService.ToolTip="Export embedded lyrics to an .lrc file">
-									<AppBarButton.Icon>
-										<FontIcon Glyph="&#xEDE1;" />
-									</AppBarButton.Icon>
-								</AppBarButton>
+								<AppBarElementContainer x:Name="ImportLyricsContainer"
+								                        Background="Transparent">
+									<AppBarButton x:Name="ImportLyricsButton"
+									              Click="ImportLyricsButton_Click"
+									              Label="Import">
+										<AppBarButton.Icon>
+											<FontIcon Glyph="&#xE8B5;" />
+										</AppBarButton.Icon>
+									</AppBarButton>
+								</AppBarElementContainer>
+								<AppBarElementContainer x:Name="ExportLyricsContainer"
+								                        Background="Transparent">
+									<AppBarButton x:Name="ExportLyricsButton"
+									              Click="ExportLyricsButton_Click"
+									              Label="Export">
+										<AppBarButton.Icon>
+											<FontIcon Glyph="&#xEDE1;" />
+										</AppBarButton.Icon>
+									</AppBarButton>
+								</AppBarElementContainer>
 							</dev:MenuFlyoutSecondaryItems>
 						</dev:MenuFlyoutAttach.SecondaryMenu>
 					</MenuFlyout>
