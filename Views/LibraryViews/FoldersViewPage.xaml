@@ -164,8 +164,8 @@
 				<Button HorizontalAlignment="Center"
 				        VerticalAlignment="Center"
 				        Click="GotoSettigsButton_Click"
-				        x:Uid="EmptyState_OpenSettingsButton"
-				        Content="{services:Loc Key=EmptyState_OpenSettingsButton.Content}" />
+				        x:Uid="EmptyState_OpenSettings"
+				        Content="{services:Loc Key=EmptyState_OpenSettings.Content}" />
 			</StackPanel>
 			<StackPanel x:Name="LoadingProgress"
 			            HorizontalAlignment="Center"
