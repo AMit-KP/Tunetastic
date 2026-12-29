@@ -769,7 +769,7 @@
     <value>开启后，应用将显示快进和后退按钮。</value>
   </data>
   <data name="Settings_LrcOffsetStandard.Header" xml:space="preserve">
-    <value>LRC 偏移计算标准</value>
+    <value>LRC 偏移计算标准（歌词时间偏移规则）</value>
   </data>
   <data name="Settings_LrcOffsetStandard.Description" xml:space="preserve">
     <value>定义 [offset:] 计算的正负号规则。选择「官方标准」采用符合规范的减法（时间戳 - 偏移），选择「直观模式」采用直接加法（时间戳 + 偏移）。</value>
@@ -835,28 +835,28 @@
     <value>选择系统托盘图标的样式。</value>
   </data>
   <data name="Settings_TaskbarOverlayControls.Header" xml:space="preserve">
-    <value>任务栏浮层控件</value>
+    <value>任务栏悬浮控件</value>
   </data>
   <data name="Settings_TaskbarOverlayControls.Description" xml:space="preserve">
-    <value>开启后，应用会在任务栏显示浮层控件。点击浮层可打开应用，悬停可查看曲目信息。</value>
+    <value>开启后，应用会在任务栏显示悬浮控件。点击悬浮控件可打开应用，悬停可查看曲目信息。</value>
   </data>
   <data name="Settings_TaskbarOverlayDesign.Header" xml:space="preserve">
-    <value>任务栏浮层样式目录</value>
+    <value>任务栏悬浮控件样式目录</value>
   </data>
   <data name="Settings_TaskbarOverlayDesign.Description" xml:space="preserve">
-    <value>任务栏浮层控件的外观设计。如果你有想要的样式建议，请到「关于」分区创建 GitHub Issue 告诉我。</value>
+    <value>任务栏悬浮控件的外观设计。如果你有想要的样式建议，请到「关于」分区创建 GitHub Issue 告诉我。</value>
   </data>
   <data name="Settings_TaskbarOverlayTheme.Header" xml:space="preserve">
-    <value>任务栏浮层控件主题</value>
+    <value>任务栏悬浮控件主题</value>
   </data>
   <data name="Settings_TaskbarOverlayTheme.Description" xml:space="preserve">
-    <value>设置任务栏浮层控件的主题。</value>
+    <value>设置任务栏悬浮控件的主题。</value>
   </data>
   <data name="Settings_TaskbarOverlaySide.Header" xml:space="preserve">
-    <value>任务栏浮层控件位置</value>
+    <value>任务栏悬浮控件位置</value>
   </data>
   <data name="Settings_TaskbarOverlaySide.Description" xml:space="preserve">
-    <value>设置任务栏浮层控件在任务栏上的位置。</value>
+    <value>设置任务栏悬浮控件在任务栏上的位置。</value>
   </data>
   <data name="Settings_AboutTunetastic.Header" xml:space="preserve">
     <value>Tunetastic，作者 AMit-KP</value>
@@ -2239,7 +2239,7 @@
     <value>专辑色调</value>
   </data>
   <data name="OverlayLayout_AlbumTint_Desc" xml:space="preserve">
-    <value>整个浮层以专辑封面的主色调柔和着色。</value>
+    <value>整个悬浮控件以专辑封面的主色调柔和着色。</value>
   </data>
   <data name="OverlayLayout_AlbumTintProgress_Name" xml:space="preserve">
     <value>专辑色调 + 进度</value>
@@ -2259,25 +2259,25 @@
   <data name="OverlayLayout_QueuePreview_Desc" xml:space="preserve">
     <value>紧凑视图，显示播放队列中接下来的 2 首歌曲。</value>
   </data>
-  <data name="FormatCategory_Lossy_Desc" xml:space="preserve">
+    <data name="FormatCategory_Lossy_Desc" xml:space="preserve">
     <value>日常最常见的压缩音频格式</value>
   </data>
-  <data name="FormatCategory_Lossless_Desc" xml:space="preserve">
+    <data name="FormatCategory_Lossless_Desc" xml:space="preserve">
     <value>保留完整音频保真度的格式，常用于存档与发烧友聆听</value>
   </data>
-  <data name="FormatCategory_LosslessContainer_Desc" xml:space="preserve">
+    <data name="FormatCategory_LosslessContainer_Desc" xml:space="preserve">
     <value>封装在结构化容器中的未压缩音频</value>
   </data>
-  <data name="FormatCategory_LosslessLossyContainer_Desc" xml:space="preserve">
+    <data name="FormatCategory_LosslessLossyContainer_Desc" xml:space="preserve">
     <value>可容纳无损或有损编码音频的容器或格式</value>
   </data>
-  <data name="FormatCategory_LosslessLossy_Desc" xml:space="preserve">
+    <data name="FormatCategory_LosslessLossy_Desc" xml:space="preserve">
     <value>同时涵盖完全无损与压缩变体的单一格式</value>
   </data>
-  <data name="FormatCategory_LosslessLossyLegacy_Desc" xml:space="preserve">
+    <data name="FormatCategory_LosslessLossyLegacy_Desc" xml:space="preserve">
     <value>兼容有损与无损压缩以及早期电话编码的旧式格式</value>
   </data>
-  <data name="FormatCategory_Container_Desc" xml:space="preserve">
+    <data name="FormatCategory_Container_Desc" xml:space="preserve">
     <value>主要用于视频 / 音频分发的通用多媒体容器</value>
   </data>
   <data name="TaskbarOverlay_DefaultTitle" xml:space="preserve">
@@ -2642,5 +2642,317 @@
   </data>
   <data name="CommunityTranslation_Dismissed_Notification" xml:space="preserve">
     <value>你仍可随时在「设置 → 外观与个性化 → 界面语言」中进入社区本地化平台。</value>
+  </data>
+  <data name="FormatDesc_mp3" xml:space="preserve">
+    <value>采用心理声学掩蔽的有损音频压缩格式，能在大幅减小文件体积的同时保持可接受的音质。</value>
+  </data>
+  <data name="FormatDesc_aac" xml:space="preserve">
+    <value>基于 MDCT 有损压缩的原始高级音频编码（AAC）基本流，在相近码率下比 MP3 编码效率更高。</value>
+  </data>
+  <data name="FormatDesc_m4b" xml:space="preserve">
+    <value>MPEG-4 音频容器变体，支持书签和章节索引标记，常用于有声书。</value>
+  </data>
+  <data name="FormatDesc_m4r" xml:space="preserve">
+    <value>为手机自定义铃声循环播放而设计的 MPEG-4 音频容器变体。</value>
+  </data>
+  <data name="FormatDesc_opus" xml:space="preserve">
+    <value>IETF 标准化的低延迟有损音频编解码器，语音采用 SILK、音乐采用 CELT，可适应动态码率。</value>
+  </data>
+  <data name="FormatDesc_ac3" xml:space="preserve">
+    <value>感知音频编码格式，采用心理声学码率分配，可提供最多 5.1 声道独立环绕声，广泛用于影院与家庭影院。</value>
+  </data>
+  <data name="FormatDesc_eac3" xml:space="preserve">
+    <value>增强型 AC-3 码流格式，相比传统 Dolby Digital 提升声道数、编码效率与支持码率。</value>
+  </data>
+  <data name="FormatDesc_ec3" xml:space="preserve">
+    <value>增强型 AC-3 环绕声码流的备用扩展名。</value>
+  </data>
+  <data name="FormatDesc_a52" xml:space="preserve">
+    <value>原始 ATSC A/52 码流文件，包含未封装的 Dolby Digital 环绕声音频。</value>
+  </data>
+  <data name="FormatDesc_amr" xml:space="preserve">
+    <value>自适应多速率（AMR）语音码流，采用代数码激励线性预测（ACELP）编码，曾是 GSM 通话的语音编解码标准。</value>
+  </data>
+  <data name="FormatDesc_awb" xml:space="preserve">
+    <value>宽带自适应多速率（AMR-WB）语音码流，以更高采样率运行，改善语音清晰度。</value>
+  </data>
+  <data name="FormatDesc_evrc" xml:space="preserve">
+    <value>增强型可变速率编解码器格式，可根据背景噪声水平动态调整语音码率。</value>
+  </data>
+  <data name="FormatDesc_qcp" xml:space="preserve">
+    <value>高通码激励线性预测（QCELP）格式，把可变速率语音数据封装在 RIFF 块中。</value>
+  </data>
+  <data name="FormatDesc_gsm" xml:space="preserve">
+    <value>基于规则脉冲激励长期预测（RPE-LTP）的全速率语音编码文件，是最早的 GSM 移动语音编解码器之一。</value>
+  </data>
+  <data name="FormatDesc_spx" xml:space="preserve">
+    <value>基于 CELP 算法变体的免专利语音压缩编解码器，针对低延迟和语音处理特性优化。</value>
+  </data>
+  <data name="FormatDesc_ilbc" xml:space="preserve">
+    <value>互联网低码率编解码器（iLBC），面向 IP 语音传输，逐帧提供稳健的丢包隐藏能力。</value>
+  </data>
+  <data name="FormatDesc_ulaw" xml:space="preserve">
+    <value>采用北美及日本标准 ITU-T G.711 对数压扩的原始语音音频文件。</value>
+  </data>
+  <data name="FormatDesc_alaw" xml:space="preserve">
+    <value>采用欧洲标准 ITU-T G.711 对数压扩的原始语音数据文件。</value>
+  </data>
+  <data name="FormatDesc_g722" xml:space="preserve">
+    <value>标准化宽带语音编解码器，采用子带自适应差分脉冲编码调制（SB-ADPCM），采样率 16 kHz。</value>
+  </data>
+  <data name="FormatDesc_g726" xml:space="preserve">
+    <value>ADPCM 语音编码格式，把 PCM 音频压缩为低码率流，用于电信传输。</value>
+  </data>
+  <data name="FormatDesc_g729" xml:space="preserve">
+    <value>窄带语音编解码器，采用共轭结构代数码激励线性预测（CS-ACELP），以极低码率编码语音。</value>
+  </data>
+  <data name="FormatDesc_g723" xml:space="preserve">
+    <value>双速率语音编解码器，用于电信应用，采用多脉冲最大似然量化（MP-MLQ）与 CELP 算法。</value>
+  </data>
+  <data name="FormatDesc_silk" xml:space="preserve">
+    <value>可变码率语音压缩格式，采用线性预测编码传输语音，由 Skype 开发。</value>
+  </data>
+  <data name="FormatDesc_siren" xml:space="preserve">
+    <value>为电话会议系统开发的宽带音频编解码器，采用变换域加权交织矢量量化（TWINVQ）。</value>
+  </data>
+  <data name="FormatDesc_at3" xml:space="preserve">
+    <value>自适应变换声学编码（ATRAC）码流，采用子带编码与心理声学掩蔽，由 Sony 为 Walkman 和 MiniDisc 开发。</value>
+  </data>
+  <data name="FormatDesc_oma" xml:space="preserve">
+    <value>OpenMG Audio 容器格式，封装 ATRAC 压缩流并内嵌 DRM 保护机制。</value>
+  </data>
+  <data name="FormatDesc_aa3" xml:space="preserve">
+    <value>ATRAC3 音频文件变体，用于 Sony 软件及硬件播放系统。</value>
+  </data>
+  <data name="FormatDesc_mp2" xml:space="preserve">
+    <value>早期 MPEG 感知音频层，压缩效率低于 MP3，历史上用于广播与数字电台。</value>
+  </data>
+  <data name="FormatDesc_mp1" xml:space="preserve">
+    <value>最初的 MPEG 音频层，在三层中采用最简单的心理声学模型，现已基本被 Layer II 与 III 取代。</value>
+  </data>
+  <data name="FormatDesc_vqf" xml:space="preserve">
+    <value>由 NTT 与 Yamaha 联合开发的变换域音频格式，采用矢量量化以低码率压缩音频。</value>
+  </data>
+  <data name="FormatDesc_swf" xml:space="preserve">
+    <value>Shockwave Flash 矢量图形容器，封装以 Nellymoser 或类似低码率编解码器编码的音频资源。</value>
+  </data>
+  <data name="FormatDesc_mp4" xml:space="preserve">
+    <value>MPEG-4 Part 14 多媒体容器，在存储同步音频流的同时可包含元数据、菜单或视频轨。</value>
+  </data>
+  <data name="FormatDesc_ogg" xml:space="preserve">
+    <value>由 Xiph.Org 维护的开源多媒体容器，可把 Vorbis、Opus 等有损编码复用为可流式传输的数据包。</value>
+  </data>
+  <data name="FormatDesc_oga" xml:space="preserve">
+    <value>Xiph.Org 的官方扩展名，专门用于存放在 OGG 容器中的纯音频内容。</value>
+  </data>
+  <data name="FormatDesc_flv" xml:space="preserve">
+    <value>Flash Video 容器，使用 Nellymoser 或 AAC 等遗留码流协议封装音频帧。</value>
+  </data>
+  <data name="FormatDesc_rmvb" xml:space="preserve">
+    <value>RealMedia 可变码率容器，根据图像/声音复杂度动态调整压缩率。</value>
+  </data>
+  <data name="FormatDesc_flac" xml:space="preserve">
+    <value>免费无损音频编解码器格式，采用线性预测算法压缩数字音频，不丢失任何原始音频数据。</value>
+  </data>
+  <data name="FormatDesc_alac" xml:space="preserve">
+    <value>Apple 无损音频编解码器（ALAC）的缩写；编解码器即用于压缩与解压数据的程序代码。</value>
+  </data>
+  <data name="FormatDesc_caf" xml:space="preserve">
+    <value>Apple 设计的 Core Audio Format 容器，使用 64 位偏移突破 4GB 文件大小限制，可存储大容量音频。</value>
+  </data>
+  <data name="FormatDesc_ape" xml:space="preserve">
+    <value>高效率无损音频压缩格式，适合存档；以较高的编解码 CPU 开销换取大幅减小文件体积且不损失音质。</value>
+  </data>
+  <data name="FormatDesc_wv" xml:space="preserve">
+    <value>灵活的音频压缩格式，具备混合模式：可生成有损文件的同时附带校正文件，以还原无损原文件。</value>
+  </data>
+  <data name="FormatDesc_pcm" xml:space="preserve">
+    <value>无文件头的原始数字音频文件，由连续的二进制脉冲编码调制（PCM）采样数据组成。</value>
+  </data>
+  <data name="FormatDesc_raw" xml:space="preserve">
+    <value>无格式的原始采样文件，不含标准头信息，需手动指定采样率、位深和声道数。</value>
+  </data>
+  <data name="FormatDesc_bwf" xml:space="preserve">
+    <value>标准 WAV 格式的扩展，加入时间戳、来源标识等广播专用元数据块。</value>
+  </data>
+  <data name="FormatDesc_rf64" xml:space="preserve">
+    <value>RIFF/WAV 格式的 64 位扩展，用 64 位地址空间替代 4GB 文件大小上限，适合长时间多声道录音。</value>
+  </data>
+  <data name="FormatDesc_tta" xml:space="preserve">
+    <value>简单的实时无损音频压缩器，使用自适应预测滤波处理 8、16 和 24 位 PCM 数据。</value>
+  </data>
+  <data name="FormatDesc_shn" xml:space="preserve">
+    <value>早期无损压缩格式，采用波形差分预测编码，用于数字音频存档。</value>
+  </data>
+  <data name="FormatDesc_mlp" xml:space="preserve">
+    <value>专有无损编码系统，采用矩阵化与 Huffman 编码压缩多声道音频数据。</value>
+  </data>
+  <data name="FormatDesc_dtshd" xml:space="preserve">
+    <value>高清音频扩展，包含核心 DTS 码流与无损扩展数据，可完整逐位还原母带音质。</value>
+  </data>
+  <data name="FormatDesc_thd" xml:space="preserve">
+    <value>基于 Meridian 无损打包（MLP）技术的无损音频码流，提供高带宽多声道环绕声。</value>
+  </data>
+  <data name="FormatDesc_truehd" xml:space="preserve">
+    <value>基于 Meridian 无损打包的 Dolby TrueHD 多声道音轨的长扩展名。</value>
+  </data>
+  <data name="FormatDesc_aiff" xml:space="preserve">
+    <value>Apple 开发的音频交换文件格式，在 IFF 数据块中以大端字节序存储未压缩 PCM 采样数据。</value>
+  </data>
+  <data name="FormatDesc_aifc" xml:space="preserve">
+    <value>音频交换文件格式的压缩变体，可封装压缩或未压缩的音频数据块。</value>
+  </data>
+  <data name="FormatDesc_m4a" xml:space="preserve">
+    <value>MPEG-4 音频容器，把有损 AAC 流或无损 ALAC 流封装为轻量级文件结构。</value>
+  </data>
+  <data name="FormatDesc_wav" xml:space="preserve">
+    <value>基于资源交换文件格式（RIFF）的未压缩或原始音频格式，存储 PCM 数据，广泛用于录音棚与数字音频工作站。</value>
+  </data>
+  <data name="FormatDesc_wma" xml:space="preserve">
+    <value>Windows Media Audio 流，使用微软专有压缩算法，覆盖从低码率语音到完整无损的多种配置。</value>
+  </data>
+  <data name="FormatDesc_ra" xml:space="preserve">
+    <value>RealAudio 文件格式，可包含专有的有损或无损音频流，为低带宽拨号网络流媒体设计。</value>
+  </data>
+  <data name="FormatDesc_rm" xml:space="preserve">
+    <value>RealMedia 多媒体容器，封装 RealAudio 码流以及控制轨。</value>
+  </data>
+  <data name="FormatDesc_dts" xml:space="preserve">
+    <value>数字影院系统（DTS）码流，通过感知音频编码提供多声道环绕声，主要用于影院与家庭影院。</value>
+  </data>
+  <data name="FormatDesc_au" xml:space="preserve">
+    <value>Sun Microsystems 推出的带头部音频文件格式，可存储未压缩 PCM 或压扩 G.711 语音采样。</value>
+  </data>
+  <data name="FormatDesc_mov" xml:space="preserve">
+    <value>Apple QuickTime 多媒体容器，存储带时间码引用的结构化压缩或未压缩音频轨。</value>
+  </data>
+  <data name="FormatDesc_webm" xml:space="preserve">
+    <value>基于 Matroska 的免版税 HTML5 媒体容器，针对 Opus 或 Vorbis 编码音频的网页播放优化。</value>
+  </data>
+  <data name="FormatDesc_asf" xml:space="preserve">
+    <value>高级系统格式容器，以 GUID 标识对象组织，复用压缩音频流与元数据。</value>
+  </data>
+  <data name="FormatDesc_mka" xml:space="preserve">
+    <value>基于 EBML 的可扩展开放纯音频容器，可封装任意音频编解码器。</value>
+  </data>
+  <data name="FormatDesc_mxf" xml:space="preserve">
+    <value>素材交换格式（MXF）容器，存储音频主体与描述性结构元数据，用于专业制作流程。</value>
+  </data>
+  <data name="FormatDesc_ts" xml:space="preserve">
+    <value>MPEG-2 传输流容器，把分包音频流复用在一起，具备纠错能力，适合有噪声的传输信道。</value>
+  </data>
+  <data name="FormatDesc_mts" xml:space="preserve">
+    <value>高清 AVCHD 音视频文件格式，采用改进的 MPEG 传输流分包方式。</value>
+  </data>
+  <data name="FormatDesc_m2ts" xml:space="preserve">
+    <value>基于 MPEG-2 传输流的蓝光光盘音视频容器格式，对每个数据包增加了 4 字节时间戳前缀。</value>
+  </data>
+  <data name="FormatDesc_ogx" xml:space="preserve">
+    <value>Xiph.Org 容器扩展名，用于复用应用层流与复杂媒体会话。</value>
+  </data>
+  <data name="FormatDesc_f4a" xml:space="preserve">
+    <value>MPEG-4 音频文件变体，针对 Flash Player 媒体分发而组织。</value>
+  </data>
+  <data name="FormatDesc_3gp" xml:space="preserve">
+    <value>第三代合作伙伴计划（3GPP）定义的简化多媒体容器，用于低带宽移动传输。</value>
+  </data>
+  <data name="FormatDesc_3g2" xml:space="preserve">
+    <value>3GPP2 媒体容器，针对 CDMA 移动网络传输优化。</value>
+  </data>
+  <data name="FormatDesc_qt" xml:space="preserve">
+    <value>Apple QuickTime 影片与音频容器文件的备用扩展名。</value>
+  </data>
+  <data name="FormatDesc_aif" xml:space="preserve">
+    <value>未压缩音频交换文件格式（AIFF）的三字符扩展名。</value>
+  </data>
+  <data name="FormatDesc_mod" xml:space="preserve">
+    <value>模块音乐文件格式，把数字乐器采样与乐曲模式轨组合在一起。</value>
+  </data>
+  <data name="FormatDesc_xm" xml:space="preserve">
+    <value>FastTracker 2 模块格式，支持 16 位采样、多采样乐器、音量包络控制和效果轨。</value>
+  </data>
+  <data name="FormatDesc_it" xml:space="preserve">
+    <value>Impulse Tracker 模块文件，采用采样压缩、共振滤波器和乐器包络控制。</value>
+  </data>
+  <data name="FormatDesc_s3m" xml:space="preserve">
+    <value>Scream Tracker 3 模块格式，支持最多 16 个数字声道和自定义 Tracker 效果。</value>
+  </data>
+  <data name="FormatDesc_voc" xml:space="preserve">
+    <value>为早期 PC 声卡开发的带头部音频格式，可容纳 PCM、ADPCM 和静音标记。</value>
+  </data>
+  <data name="FormatDesc_snd" xml:space="preserve">
+    <value>Sun/NeXT 音频文件的备用扩展名，或旧式计算架构上的声音资源。</value>
+  </data>
+  <data name="FormatDesc_iff" xml:space="preserve">
+    <value>基于数据块交换文件格式（IFF）的结构，存储 8 位采样数据和音频元数据。</value>
+  </data>
+  <data name="FormatDesc_8svx" xml:space="preserve">
+    <value>IFF 标准中的 8 位采样语音子格式，用于 Amiga 系统的数字回放。</value>
+  </data>
+  <data name="FormatDesc_sd2" xml:space="preserve">
+    <value>单声道或立体声音频文件格式，同时存储波形数据和音频资源分支。</value>
+  </data>
+  <data name="FormatDesc_adx" xml:space="preserve">
+    <value>采用 ADPCM 编码并带循环点的音频格式，用于互动媒体与电子游戏声音驱动。</value>
+  </data>
+  <data name="FormatDesc_xa" xml:space="preserve">
+    <value>扩展架构（eXtended Architecture）音频流，包含多声道 ADPCM 数据，为硬件解码设计，用于初代 PlayStation。</value>
+  </data>
+  <data name="FormatDesc_xma" xml:space="preserve">
+    <value>基于 WMA Pro 的硬件加速有损音频格式，针对游戏主机播放优化。</value>
+  </data>
+  <data name="FormatDesc_xwma" xml:space="preserve">
+    <value>基于 WMA 的压缩音频结构，针对内存受限的游戏硬件缓冲区优化。</value>
+  </data>
+  <data name="FormatDesc_dsp" xml:space="preserve">
+    <value>游戏硬件音频格式，包含带自定义循环标记和系数的 ADPCM 采样，用于 Nintendo GameCube 和 Wii。</value>
+  </data>
+  <data name="FormatDesc_adp" xml:space="preserve">
+    <value>游戏系统 ADPCM 音频流的备用文件扩展名。</value>
+  </data>
+  <data name="FormatCategory_Lossy_Name" xml:space="preserve">
+    <value>有损压缩</value>
+  </data>
+  <data name="FormatCategory_LossyContainer_Name" xml:space="preserve">
+    <value>有损 / 容器</value>
+  </data>
+  <data name="FormatCategory_Lossless_Name" xml:space="preserve">
+    <value>无损</value>
+  </data>
+  <data name="FormatCategory_LosslessContainer_Name" xml:space="preserve">
+    <value>无损 / 容器</value>
+  </data>
+  <data name="FormatCategory_LosslessLossyContainer_Name" xml:space="preserve">
+    <value>无损 / 有损 / 容器</value>
+  </data>
+  <data name="FormatCategory_LosslessLossy_Name" xml:space="preserve">
+    <value>无损 / 有损</value>
+  </data>
+  <data name="FormatCategory_LosslessLossyLegacy_Name" xml:space="preserve">
+    <value>无损 / 有损 / 旧式格式</value>
+  </data>
+  <data name="FormatCategory_Container_Name" xml:space="preserve">
+    <value>容器</value>
+  </data>
+  <data name="FormatCategory_LegacyTracker_Name" xml:space="preserve">
+    <value>旧式 / 音轨模块</value>
+  </data>
+  <data name="FormatCategory_LegacySoundCard_Name" xml:space="preserve">
+    <value>旧式 / 声卡</value>
+  </data>
+  <data name="FormatCategory_GameConsole_Name" xml:space="preserve">
+    <value>游戏 / 主机</value>
+  </data>
+  <data name="FormatCategory_LossyContainer_Desc" xml:space="preserve">
+    <value>封装在通用多媒体容器中的有损压缩音频</value>
+  </data>
+  <data name="FormatCategory_LegacyTracker_Desc" xml:space="preserve">
+    <value>经典的音轨模块（Tracker）音乐格式</value>
+  </data>
+  <data name="FormatCategory_LegacySoundCard_Desc" xml:space="preserve">
+    <value>早期电脑与声卡的原生音频格式</value>
+  </data>
+  <data name="FormatCategory_GameConsole_Desc" xml:space="preserve">
+    <value>为视频游戏主机设计的专用格式</value>
   </data>
 </root>
