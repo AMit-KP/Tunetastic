@@ -2480,6 +2480,12 @@ public partial class DatabaseHelper
 		int updated = await _database.ExecuteAsync(
 			"UPDATE Songs SET LyricsFlags = (LyricsFlags & ~4) | ? WHERE Path = ? COLLATE NOCASE AND (LyricsFlags & 4) != ?",
 			bit, songPath, bit);
+		if (updated == 0)
+		{
+			updated = await _database.ExecuteAsync(
+				"UPDATE ExternalSongs SET LyricsFlags = (LyricsFlags & ~4) | ? WHERE Path = ? COLLATE NOCASE AND (LyricsFlags & 4) != ?",
+				bit, songPath, bit);
+		}
 		return updated > 0;
 	}
 
