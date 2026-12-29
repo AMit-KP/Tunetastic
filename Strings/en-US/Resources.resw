@@ -3490,4 +3490,316 @@
     <value>You can still access Community Localization anytime from Settings → Appearance &amp; Behavior → App language.</value>
     <comment>Toasts &amp; Notifications -&gt; In-App Toast -&gt; Community Translation Dismissed Notice</comment>
   </data>
-  </root>
+    <data name="FormatDesc_mp3" xml:space="preserve">
+    <value>Perceptual lossy audio compression format using psychoacoustic masking to reduce file sizes significantly while maintaining acceptable sound quality.</value>
+  </data>
+  <data name="FormatDesc_aac" xml:space="preserve">
+    <value>Raw Advanced Audio Coding elementary stream utilizing MDCT-based lossy compression for improved coding efficiency compared to MP3 at similar bitrates.</value>
+  </data>
+  <data name="FormatDesc_m4b" xml:space="preserve">
+    <value>MPEG-4 audio container variation with support for bookmarking points and chapter index markers, commonly used for audiobooks.</value>
+  </data>
+  <data name="FormatDesc_m4r" xml:space="preserve">
+    <value>MPEG-4 audio container variation formatted for customizable mobile device ringtone loops.</value>
+  </data>
+  <data name="FormatDesc_opus" xml:space="preserve">
+    <value>IETF-standardized low-delay lossy codec utilizing SILK for speech coding and CELT for music delivery across dynamic bitrates.</value>
+  </data>
+  <data name="FormatDesc_ac3" xml:space="preserve">
+    <value>Perceptual audio coding format delivering up to 5.1 discrete surround sound channels using psychoacoustic bitrate allocation, widely used for cinema and home theater.</value>
+  </data>
+  <data name="FormatDesc_eac3" xml:space="preserve">
+    <value>Enhanced AC-3 bitstream format increasing channel counts, efficiency, and supported bitrates over traditional Dolby Digital streams.</value>
+  </data>
+  <data name="FormatDesc_ec3" xml:space="preserve">
+    <value>Alternative extension for Enhanced AC-3 surround sound bitstreams.</value>
+  </data>
+  <data name="FormatDesc_a52" xml:space="preserve">
+    <value>Raw ATSC A/52 bitstream file containing unencapsulated Dolby Digital surround audio.</value>
+  </data>
+  <data name="FormatDesc_amr" xml:space="preserve">
+    <value>Adaptive Multi-Rate audio bitstream designed for speech coding using Algebraic Code-Excited Linear Prediction algorithms, historically the standard voice codec for GSM phones.</value>
+  </data>
+  <data name="FormatDesc_awb" xml:space="preserve">
+    <value>Wideband Adaptive Multi-Rate speech stream operating at higher sample rates to improve voice clarity.</value>
+  </data>
+  <data name="FormatDesc_evrc" xml:space="preserve">
+    <value>Enhanced Variable Rate Codec format dynamically adjusting speech bitrate according to background noise levels.</value>
+  </data>
+  <data name="FormatDesc_qcp" xml:space="preserve">
+    <value>Qualcomm Code Excited Linear Prediction format wrapping variable-rate speech data into RIFF chunks.</value>
+  </data>
+  <data name="FormatDesc_gsm" xml:space="preserve">
+    <value>Full Rate speech coding audio file format based on Regular Pulse Excitation - Long Term Prediction algorithms, one of the original GSM cellular voice codecs.</value>
+  </data>
+  <data name="FormatDesc_spx" xml:space="preserve">
+    <value>Patent-free speech compression codec based on CELP algorithm variations, optimized for low latency and voice processing features.</value>
+  </data>
+  <data name="FormatDesc_ilbc" xml:space="preserve">
+    <value>Internet Low Bitrate Codec designed for speech over IP networks, offering robust packet-loss concealment per frame.</value>
+  </data>
+  <data name="FormatDesc_ulaw" xml:space="preserve">
+    <value>Raw audio file encoded with North American and Japanese standard ITU-T G.711 logarithmic companding for speech compression.</value>
+  </data>
+  <data name="FormatDesc_alaw" xml:space="preserve">
+    <value>Raw audio file encoded with European standard ITU-T G.711 logarithmic companding for voice data.</value>
+  </data>
+  <data name="FormatDesc_g722" xml:space="preserve">
+    <value>Standardized wideband speech codec utilizing Sub-band Adaptive Differential Pulse Code Modulation operating at a 16 kHz sample rate.</value>
+  </data>
+  <data name="FormatDesc_g726" xml:space="preserve">
+    <value>ADPCM speech coding format compressing PCM audio into low-bitrate streams for telecommunications.</value>
+  </data>
+  <data name="FormatDesc_g729" xml:space="preserve">
+    <value>Narrowband speech codec utilizing Conjugate-Structure Algebraic-Code-Excited Linear-Prediction to encode voice at very low bitrates.</value>
+  </data>
+  <data name="FormatDesc_g723" xml:space="preserve">
+    <value>Dual-rate speech codec utilizing multipulse Maximum Likelihood Quantization and CELP algorithms for telecom applications.</value>
+  </data>
+  <data name="FormatDesc_silk" xml:space="preserve">
+    <value>Variable bitrate audio compression format utilizing linear predictive coding for speech transmission, developed for Skype.</value>
+  </data>
+  <data name="FormatDesc_siren" xml:space="preserve">
+    <value>Wideband audio codec developed for teleconferencing systems using Transform-domain Weighted Interleave Vector Quantization.</value>
+  </data>
+  <data name="FormatDesc_at3" xml:space="preserve">
+    <value>Adaptive Transform Acoustic Coding bitstream using sub-band coding and psychoacoustic masking, developed by Sony for Walkman and MiniDisc devices.</value>
+  </data>
+  <data name="FormatDesc_oma" xml:space="preserve">
+    <value>OpenMG Audio container format wrapping ATRAC-compressed streams with embedded DRM protection frameworks.</value>
+  </data>
+  <data name="FormatDesc_aa3" xml:space="preserve">
+    <value>ATRAC3 audio file variant used within Sony software and hardware playback systems.</value>
+  </data>
+  <data name="FormatDesc_mp2" xml:space="preserve">
+    <value>Earlier MPEG perceptual audio layer offering less compression efficiency than MP3, historically used in broadcast and digital radio.</value>
+  </data>
+  <data name="FormatDesc_mp1" xml:space="preserve">
+    <value>Original MPEG audio layer with the simplest psychoacoustic model of the three, largely superseded by Layer II and III.</value>
+  </data>
+  <data name="FormatDesc_vqf" xml:space="preserve">
+    <value>Transform-domain audio format co-developed by NTT and Yamaha, utilizing Vector Quantization to compress audio at low bitrates.</value>
+  </data>
+  <data name="FormatDesc_swf" xml:space="preserve">
+    <value>Shockwave Flash vector graphic container packaging sound assets encoded in Nellymoser or similar low-bitrate codecs.</value>
+  </data>
+  <data name="FormatDesc_mp4" xml:space="preserve">
+    <value>MPEG-4 Part 14 multimedia container storing synchronized audio bitstreams alongside metadata, menus, or video tracks.</value>
+  </data>
+  <data name="FormatDesc_ogg" xml:space="preserve">
+    <value>Open-source multimedia container managed by Xiph.Org designed to multiplex lossy codecs like Vorbis or Opus into streamable packets.</value>
+  </data>
+  <data name="FormatDesc_oga" xml:space="preserve">
+    <value>Official Xiph.Org file extension designated specifically for audio-only content stored inside an OGG container.</value>
+  </data>
+  <data name="FormatDesc_flv" xml:space="preserve">
+    <value>Flash Video container encoding audio frames using legacy bitstream protocols like Nellymoser or AAC.</value>
+  </data>
+  <data name="FormatDesc_rmvb" xml:space="preserve">
+    <value>RealMedia Variable Bitrate container varying compression dynamically according to image/sound complexity.</value>
+  </data>
+  <data name="FormatDesc_flac" xml:space="preserve">
+    <value>Free Lossless Audio Codec format using linear prediction algorithms to compress digital audio without removing any original acoustic data.</value>
+  </data>
+  <data name="FormatDesc_alac" xml:space="preserve">
+    <value>ALAC stands for Apple Lossless Audio Codec. A codec is a piece of computer code or a program that compresses (shrinks) and decompresses data.</value>
+  </data>
+  <data name="FormatDesc_caf" xml:space="preserve">
+    <value>Core Audio Format container designed by Apple to break 4GB file boundaries using 64-bit offsets for high-capacity audio storage.</value>
+  </data>
+  <data name="FormatDesc_ape" xml:space="preserve">
+    <value>Highly efficient lossless audio compression format popular for archiving, trading complex encode/decode CPU cost for strong file-size reduction with no quality loss.</value>
+  </data>
+  <data name="FormatDesc_wv" xml:space="preserve">
+    <value>Flexible audio compression format featuring a hybrid mode that generates a lossy file alongside a correction file to restore the lossless original.</value>
+  </data>
+  <data name="FormatDesc_pcm" xml:space="preserve">
+    <value>Raw headerless digital audio file consisting of sequential binary pulse-code modulation signal samples.</value>
+  </data>
+  <data name="FormatDesc_raw" xml:space="preserve">
+    <value>Unformatted binary sample file lacking standard header information, requiring manual specification of sampling rate, bit depth, and channels.</value>
+  </data>
+  <data name="FormatDesc_bwf" xml:space="preserve">
+    <value>Extension of the standard WAV format incorporating broadcast-specific metadata chunks like timestamping and origin identifiers.</value>
+  </data>
+  <data name="FormatDesc_rf64" xml:space="preserve">
+    <value>64-bit extension of the RIFF/WAV format replacing the 4GB file size limit with a 64-bit address space for long multi-channel recordings.</value>
+  </data>
+  <data name="FormatDesc_tta" xml:space="preserve">
+    <value>Simple real-time lossless audio compressor operating on 8, 16, and 24-bit PCM data using adaptive predictive filtering.</value>
+  </data>
+  <data name="FormatDesc_shn" xml:space="preserve">
+    <value>Early lossless compression format utilizing waveform differential predictive coding for archiving digital audio files.</value>
+  </data>
+  <data name="FormatDesc_mlp" xml:space="preserve">
+    <value>Proprietary lossless coding system applying matrixing and Huffman coding to compress multi-channel audio data.</value>
+  </data>
+  <data name="FormatDesc_dtshd" xml:space="preserve">
+    <value>High-definition audio extension containing a core DTS bitstream alongside lossless extension data for full bit-for-bit master reproduction.</value>
+  </data>
+  <data name="FormatDesc_thd" xml:space="preserve">
+    <value>Lossless audio bitstream format built on Meridian Lossless Packing technology to deliver high-bandwidth, multi-channel surround sound.</value>
+  </data>
+  <data name="FormatDesc_truehd" xml:space="preserve">
+    <value>Alternative long extension for Meridian Lossless Packing-based Dolby TrueHD multi-channel audio tracks.</value>
+  </data>
+  <data name="FormatDesc_aiff" xml:space="preserve">
+    <value>Audio Interchange File Format developed by Apple, storing uncompressed PCM sample data in big-endian byte order inside IFF chunk structures.</value>
+  </data>
+  <data name="FormatDesc_aifc" xml:space="preserve">
+    <value>Compressed variant of the Audio Interchange File Format capable of wrapping both compressed and uncompressed audio chunks.</value>
+  </data>
+  <data name="FormatDesc_m4a" xml:space="preserve">
+    <value>MPEG-4 audio container designed to wrap lossy Advanced Audio Coding streams or lossless Apple Lossless streams into a lightweight file structure.</value>
+  </data>
+  <data name="FormatDesc_wav" xml:space="preserve">
+    <value>Uncompressed or raw audio format based on the Resource Interchange File Format structure, storing pulse-code modulation data across studios and digital audio workstations.</value>
+  </data>
+  <data name="FormatDesc_wma" xml:space="preserve">
+    <value>Windows Media Audio stream compressed using Microsoft's proprietary compression algorithms ranging from low-bitrate voice to full lossless configurations.</value>
+  </data>
+  <data name="FormatDesc_ra" xml:space="preserve">
+    <value>RealAudio file format housing proprietary lossy or lossless audio streams designed for streaming over low-bandwidth dial-up connections.</value>
+  </data>
+  <data name="FormatDesc_rm" xml:space="preserve">
+    <value>RealMedia multimedia container packaging RealAudio bitstreams alongside control tracks.</value>
+  </data>
+  <data name="FormatDesc_dts" xml:space="preserve">
+    <value>Digital Theater Systems bitstream delivering multi-channel surround sound via perceptual audio coding, used primarily in cinema and home theater systems.</value>
+  </data>
+  <data name="FormatDesc_au" xml:space="preserve">
+    <value>Header-based audio file format introduced by Sun Microsystems, capable of storing uncompressed PCM or companded G.711 speech samples.</value>
+  </data>
+  <data name="FormatDesc_mov" xml:space="preserve">
+    <value>Apple QuickTime multimedia container storing structured tracks of compressed or uncompressed audio with timecode references.</value>
+  </data>
+  <data name="FormatDesc_webm" xml:space="preserve">
+    <value>Royalty-free HTML5-focused media container based on Matroska, optimized for web playback of audio encoded in Opus or Vorbis.</value>
+  </data>
+  <data name="FormatDesc_asf" xml:space="preserve">
+    <value>Advanced Systems Format container structured around GUID-identified objects to multiplex compressed audio streams and metadata.</value>
+  </data>
+  <data name="FormatDesc_mka" xml:space="preserve">
+    <value>Extensible open-standard audio-only container based on EBML (Extensible Binary Meta Language) housing arbitrary audio codecs.</value>
+  </data>
+  <data name="FormatDesc_mxf" xml:space="preserve">
+    <value>Material Exchange Format container storing audio essence with associated descriptive structural metadata for professional production workflows.</value>
+  </data>
+  <data name="FormatDesc_ts" xml:space="preserve">
+    <value>MPEG-2 Transport Stream container multiplexing packetized audio streams with error-correction capabilities for noisy communication channels.</value>
+  </data>
+  <data name="FormatDesc_mts" xml:space="preserve">
+    <value>High-definition AVCHD video and audio file format utilizing modified MPEG transport stream packetizing.</value>
+  </data>
+  <data name="FormatDesc_m2ts" xml:space="preserve">
+    <value>Blu-ray Disc audio/video container format based on the MPEG-2 transport stream, modified with a 4-byte timestamp prefix per packet.</value>
+  </data>
+  <data name="FormatDesc_ogx" xml:space="preserve">
+    <value>Xiph.Org container extension used for multiplexed application-level streams and complex media sessions.</value>
+  </data>
+  <data name="FormatDesc_f4a" xml:space="preserve">
+    <value>MPEG-4 audio file variant structured for Flash Player media distribution.</value>
+  </data>
+  <data name="FormatDesc_3gp" xml:space="preserve">
+    <value>Simplified multimedia container format defined by the 3rd Generation Partnership Project for low-bandwidth mobile transmission.</value>
+  </data>
+  <data name="FormatDesc_3g2" xml:space="preserve">
+    <value>3GPP2 media container optimized for CDMA-based cellular network delivery.</value>
+  </data>
+  <data name="FormatDesc_qt" xml:space="preserve">
+    <value>Alternative extension for Apple QuickTime movie and audio container files.</value>
+  </data>
+  <data name="FormatDesc_aif" xml:space="preserve">
+    <value>Three-character extension variation for uncompressed Audio Interchange File Format audio files.</value>
+  </data>
+  <data name="FormatDesc_mod" xml:space="preserve">
+    <value>Module file format combining digital instrument sound samples with musical score pattern tracks.</value>
+  </data>
+  <data name="FormatDesc_xm" xml:space="preserve">
+    <value>FastTracker 2 module format supporting 16-bit sound samples, multi-sample instruments, volume envelope controls, and effects tracks.</value>
+  </data>
+  <data name="FormatDesc_it" xml:space="preserve">
+    <value>Impulse Tracker module file utilizing sample compression, resonant filters, and instrument envelope controls.</value>
+  </data>
+  <data name="FormatDesc_s3m" xml:space="preserve">
+    <value>Scream Tracker 3 module format supporting up to 16 digital audio channels and custom tracker effects.</value>
+  </data>
+  <data name="FormatDesc_voc" xml:space="preserve">
+    <value>Headered audio format developed for early PC sound cards, capable of housing PCM, ADPCM, and silence markers.</value>
+  </data>
+  <data name="FormatDesc_snd" xml:space="preserve">
+    <value>Alternative extension for Sun/NeXT audio files or sound resources on legacy computing architectures.</value>
+  </data>
+  <data name="FormatDesc_iff" xml:space="preserve">
+    <value>Interchange File Format chunk-based structure housing 8-bit sample data and audio metadata.</value>
+  </data>
+  <data name="FormatDesc_8svx" xml:space="preserve">
+    <value>8-Bit Sampled Voice sub-format within the IFF standard designed for digital playback on Amiga systems.</value>
+  </data>
+  <data name="FormatDesc_sd2" xml:space="preserve">
+    <value>Monophonic or stereophonic audio file format storing waveform data alongside audio resource forks.</value>
+  </data>
+  <data name="FormatDesc_adx" xml:space="preserve">
+    <value>Audio file format utilizing ADPCM encoding with looping points for interactive media and video game sound drivers.</value>
+  </data>
+  <data name="FormatDesc_xa" xml:space="preserve">
+    <value>eXtended Architecture audio stream containing multi-channel ADPCM data designed for hardware decoding, used on the original PlayStation.</value>
+  </data>
+  <data name="FormatDesc_xma" xml:space="preserve">
+    <value>Hardware-accelerated lossy audio format based on WMA Pro, optimized for video game console playback.</value>
+  </data>
+  <data name="FormatDesc_xwma" xml:space="preserve">
+    <value>Compressed WMA-based audio structure optimized for memory-constrained game hardware buffers.</value>
+  </data>
+  <data name="FormatDesc_dsp" xml:space="preserve">
+    <value>Game hardware audio format containing ADPCM sound samples with custom looping flags and coefficients, used on Nintendo GameCube and Wii.</value>
+  </data>
+  <data name="FormatDesc_adp" xml:space="preserve">
+    <value>Alternative file extension for game system ADPCM audio streams.</value>
+  </data>
+  <data name="FormatCategory_Lossy_Name" xml:space="preserve">
+    <value>Lossy</value>
+  </data>
+  <data name="FormatCategory_LossyContainer_Name" xml:space="preserve">
+    <value>Lossy / Container</value>
+  </data>
+  <data name="FormatCategory_LossyContainer_Desc" xml:space="preserve">
+    <value>Lossy-encoded audio wrapped inside a general multimedia container</value>
+  </data>
+  <data name="FormatCategory_Lossless_Name" xml:space="preserve">
+    <value>Lossless</value>
+  </data>
+  <data name="FormatCategory_LosslessContainer_Name" xml:space="preserve">
+    <value>Lossless / Container</value>
+  </data>
+  <data name="FormatCategory_LosslessLossyContainer_Name" xml:space="preserve">
+    <value>Lossless / Lossy / Container</value>
+  </data>
+  <data name="FormatCategory_LosslessLossy_Name" xml:space="preserve">
+    <value>Lossless / Lossy</value>
+  </data>
+  <data name="FormatCategory_LosslessLossyLegacy_Name" xml:space="preserve">
+    <value>Lossless / Lossy / Legacy</value>
+  </data>
+  <data name="FormatCategory_Container_Name" xml:space="preserve">
+    <value>Container</value>
+  </data>
+  <data name="FormatCategory_LegacyTracker_Name" xml:space="preserve">
+    <value>Legacy / Tracker</value>
+  </data>
+  <data name="FormatCategory_LegacyTracker_Desc" xml:space="preserve">
+    <value>Old-school module/tracker music formats</value>
+  </data>
+  <data name="FormatCategory_LegacySoundCard_Name" xml:space="preserve">
+    <value>Legacy / Sound Card</value>
+  </data>
+  <data name="FormatCategory_LegacySoundCard_Desc" xml:space="preserve">
+    <value>Vintage computer and sound-card-native audio formats</value>
+  </data>
+  <data name="FormatCategory_GameConsole_Name" xml:space="preserve">
+    <value>Game / Console</value>
+  </data>
+  <data name="FormatCategory_GameConsole_Desc" xml:space="preserve">
+    <value>Platform-specific formats designed for video game consoles</value>
+  </data>
+</root>
