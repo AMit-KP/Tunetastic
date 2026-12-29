@@ -1181,8 +1181,53 @@ public sealed partial class MainPlayerPage : Page
 		await UpdateUI();
 	}
 
-	private void ExportLyricsButton_Click(object sender, RoutedEventArgs e)
+	private async void ExportLyricsButton_Click(object sender, RoutedEventArgs e)
 	{
+		var songPath = _musicPlayer.CurrentSong;
+		if (string.IsNullOrEmpty(songPath))
+			return;
+
+		var track = await DatabaseHelper.Instance.GetSongByPath(songPath);
+		if (string.IsNullOrWhiteSpace(track?.Lyrics))
+		{
+			_hasEmbeddedLyrics = false;
+			UpdateImportExportMenuState();
+			GlobalNotification.Error("No embedded lyrics found to export.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+			return;
+		}
+
+		var lrcPath = Path.ChangeExtension(songPath, ".lrc");
+		if (File.Exists(lrcPath))
+		{
+			var existingLrcContent = TryReadLrcFile(lrcPath);
+			bool confirmed = await ConfirmOverwriteLyricsAsync(
+				sourceLyrics: track.Lyrics,
+				destLyrics: existingLrcContent,
+				overwriteTitle: "Replace existing .lrc file?",
+				overwriteMessage: $"An .lrc file already exists:\n{lrcPath}\n\nDo you want to delete it and create a new one with the embedded lyrics?",
+				overwriteButtonText: "Replace",
+				downgradeMessage: "The embedded lyrics are unsynced, while the existing .lrc file contains synced (timestamped) lyrics.\n\nReplacing it will lose the timestamp syncing. Are you sure you want to continue?",
+				downgradeButtonText: "Replace Anyway");
+
+			if (!confirmed)
+				return;
+		}
+
+		try
+		{
+			if (File.Exists(lrcPath))
+				File.Delete(lrcPath);
+
+			await File.WriteAllTextAsync(lrcPath, track.Lyrics, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			await DatabaseHelper.Instance.UpdateSongExternalLrcFlagAsync(songPath, LrcParser.IsSyncedLyrics(track.Lyrics));
+			_availableLrcPath = lrcPath;
+			UpdateImportExportMenuState();
+			GlobalNotification.Success($"Embedded lyrics exported to:\n{lrcPath}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(4.5), key: "lyrics-action");
+		}
+		catch (Exception ex)
+		{
+			GlobalNotification.Error($"Could not export lyrics: {ex.Message}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
+		}
 	}
 
 	private async Task<bool> ConfirmLyricsActionAsync(string title, string message, string primaryButtonText)
