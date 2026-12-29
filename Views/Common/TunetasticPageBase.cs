@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.WinUI;
+using CommunityToolkit.WinUI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
@@ -208,28 +208,33 @@ public abstract partial class TunetasticPageBase : Page
 	protected abstract Task OnLibraryReadyAsync();
 
 	/// <summary>Displays a random empty-library quip from <see cref="EmptyLibraryMessages"/> next to the settings prompt.</summary>
-	protected void AddGoToSettingsMessage()
-	{
-		var messages = EmptyLibraryMessages;
-		if (messages.Count == 0) return;
-
-		string message = messages[Random.Shared.Next(messages.Count)];
-		var lines = message.Split('\n');
-
-		var textBlock = RequiredControl<TextBlock>("GoToSettingsTextBlock");
-		textBlock.Inlines.Clear();
-		textBlock.Inlines.Add(new Run
-		{
-			Text = lines[0],
-			FontStyle = Windows.UI.Text.FontStyle.Italic
-		});
-
-		textBlock.Inlines.Add(new LineBreak());
-
-		textBlock.Inlines.Add(new Run
-		{
-			Text = lines[1]
-		});
+	protected void AddGoToSettingsMessage()
+	{
+		var messages = EmptyLibraryMessages;
+		if (messages.Count == 0) return;
+
+		var lines = LocalizationService.GetRandomEmptyLibraryQuote();
+		if (string.IsNullOrEmpty(lines.Line1))
+		{
+			string message = messages[Random.Shared.Next(messages.Count)];
+			var fallback = message.Split('\n');
+			lines = (fallback[0], fallback.Length > 1 ? fallback[1] : string.Empty);
+		}
+
+		var textBlock = RequiredControl<TextBlock>("GoToSettingsTextBlock");
+		textBlock.Inlines.Clear();
+		textBlock.Inlines.Add(new Run
+		{
+			Text = lines.Line1,
+			FontStyle = Windows.UI.Text.FontStyle.Italic
+		});
+
+		textBlock.Inlines.Add(new LineBreak());
+
+		textBlock.Inlines.Add(new Run
+		{
+			Text = lines.Line2
+		});
 	}
 
 	/// <summary>The witty empty-library messages shown by <see cref="AddGoToSettingsMessage"/>. Empty by default.</summary>
