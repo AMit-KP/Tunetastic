@@ -50,10 +50,13 @@ public sealed partial class MainPlayerPage : Page
 	private DispatcherTimer? _lrcTimer;
 	private long _lastKnownTicks = 0;
 	private bool _centeringPaddingSet = false;
+	private enum LrcFileReadStatus { Absent, Empty, ReadFailed, Valid }
+
 	private string? _externalLrcPath;
 	private bool _hasEmbeddedLyrics;
 	private bool _isCurrentSongExternal;
 	private string? _availableLrcPath; // non-null when any non-empty .lrc exists next to the song (synced or unsynced)
+	private LrcFileReadStatus _availableLrcStatus = LrcFileReadStatus.Absent;
 	private const double SyncControlsGap = 30;
 
 
@@ -63,18 +66,36 @@ public sealed partial class MainPlayerPage : Page
 	/// </summary>
 	public bool HasExternalLrcFile => !string.IsNullOrEmpty(_externalLrcPath);
 
-	private static string? TryReadLrcFile(string? lrcPath)
+	private static string? TryReadLrcFile(string? lrcPath) => TryReadLrcFile(lrcPath, out _);
+
+	private static string? TryReadLrcFile(string? lrcPath, out LrcFileReadStatus status)
 	{
 		if (string.IsNullOrEmpty(lrcPath) || !File.Exists(lrcPath))
+		{
+			status = LrcFileReadStatus.Absent;
 			return null;
+		}
 
 		try
 		{
 			var content = File.ReadAllText(lrcPath);
-			return string.IsNullOrWhiteSpace(content) ? null : content;
+			if (string.IsNullOrWhiteSpace(content))
+			{
+				status = LrcFileReadStatus.Empty;
+				return null;
+			}
+
+			status = LrcFileReadStatus.Valid;
+			return content;
+		}
+		catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+		{
+			status = LrcFileReadStatus.Absent;
+			return null;
 		}
 		catch
 		{
+			status = LrcFileReadStatus.ReadFailed;
 			return null;
 		}
 	}
@@ -211,7 +232,7 @@ public sealed partial class MainPlayerPage : Page
 						_hasEmbeddedLyrics = !string.IsNullOrWhiteSpace(track?.Lyrics);
 
 						var lrcPath = Path.ChangeExtension(songPath, ".lrc");
-						_availableLrcPath = TryReadLrcFile(lrcPath) != null ? lrcPath : null;
+						_availableLrcPath = TryReadLrcFile(lrcPath, out _availableLrcStatus) != null ? lrcPath : null;
 
 						ShowLyricsButton.Visibility = _hasEmbeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
 						lyricsText = track?.Lyrics;
@@ -284,6 +305,7 @@ public sealed partial class MainPlayerPage : Page
 		_hasEmbeddedLyrics = false;
 		_isCurrentSongExternal = false;
 		_availableLrcPath = null;
+		_availableLrcStatus = LrcFileReadStatus.Absent;
 		App.TrayIcon?.Tooltip = "Tunetastic";
 		return Task.CompletedTask;
 	}
@@ -1086,11 +1108,12 @@ public sealed partial class MainPlayerPage : Page
 		if (!string.IsNullOrEmpty(songPath))
 		{
 			var lrcPath = Path.ChangeExtension(songPath, ".lrc");
-			_availableLrcPath = TryReadLrcFile(lrcPath) != null ? lrcPath : null;
+			_availableLrcPath = TryReadLrcFile(lrcPath, out _availableLrcStatus) != null ? lrcPath : null;
 		}
 		else
 		{
 			_availableLrcPath = null;
+			_availableLrcStatus = LrcFileReadStatus.Absent;
 		}
 
 		UpdateImportExportMenuState();
@@ -1113,15 +1136,22 @@ public sealed partial class MainPlayerPage : Page
 			return;
 
 		var lrcPath = Path.ChangeExtension(songPath, ".lrc");
-		var lrcContent = TryReadLrcFile(lrcPath);
+		var lrcContent = TryReadLrcFile(lrcPath, out var lrcStatus);
 		if (lrcContent == null)
 		{
 			if (string.Equals(_musicPlayer.CurrentSong, songPath, StringComparison.OrdinalIgnoreCase))
 			{
 				_availableLrcPath = null;
+				_availableLrcStatus = lrcStatus;
 				UpdateImportExportMenuState();
 			}
-			GlobalNotification.Error("Could not find a valid non-empty .lrc file for this track.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+			string message = lrcStatus switch
+			{
+				LrcFileReadStatus.Empty => "The .lrc file is empty and cannot be imported.",
+				LrcFileReadStatus.ReadFailed => "Could not read the .lrc file. It may be locked or inaccessible.",
+				_ => "Could not find an .lrc file for this track."
+			};
+			GlobalNotification.Error(message, subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
 			return;
 		}
 
@@ -1237,6 +1267,7 @@ public sealed partial class MainPlayerPage : Page
 			if (string.Equals(_musicPlayer.CurrentSong, songPath, StringComparison.OrdinalIgnoreCase))
 			{
 				_availableLrcPath = lrcPath;
+				_availableLrcStatus = LrcFileReadStatus.Valid;
 				UpdateImportExportMenuState();
 			}
 			GlobalNotification.Success($"Embedded lyrics exported to:\n{lrcPath}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(4.5), key: "lyrics-action");
@@ -1329,11 +1360,15 @@ public sealed partial class MainPlayerPage : Page
 		ImportLyricsButton.IsEnabled = canImport;
 		string importTooltip = _isCurrentSongExternal
 			? "Import is disabled for tracks outside your library"
-			: string.IsNullOrEmpty(_availableLrcPath)
-				? "No .lrc file found for this track"
-				: _hasEmbeddedLyrics
+			: _availableLrcStatus switch
+			{
+				LrcFileReadStatus.Empty => "The .lrc file is empty and cannot be imported",
+				LrcFileReadStatus.ReadFailed => "The .lrc file is locked or unreadable",
+				LrcFileReadStatus.Valid => _hasEmbeddedLyrics
 					? "Import lyrics from .lrc file (will overwrite embedded lyrics)"
-					: "Import lyrics from .lrc file into this music file";
+					: "Import lyrics from .lrc file into this music file",
+				_ => "No .lrc file found for this track"
+			};
 		ToolTipService.SetToolTip(ImportLyricsButton, importTooltip);
 
 		ExportLyricsButton.IsEnabled = _hasEmbeddedLyrics;
