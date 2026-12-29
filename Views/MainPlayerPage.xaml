@@ -566,7 +566,7 @@
 									              Click="ImportLyricsButton_Click"
 									              Label="Import">
 										<AppBarButton.Icon>
-											<FontIcon Glyph="&#xE8B5;" />
+											<FontIcon Glyph="&#xEA52;" />
 										</AppBarButton.Icon>
 									</AppBarButton>
 								</AppBarElementContainer>
