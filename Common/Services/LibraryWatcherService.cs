@@ -108,7 +108,7 @@ public static class LibraryWatcherService
 	/// <returns>A task that represents the asynchronous operation of creating the watchers and the debounce timer.</returns>
 	public static async Task StartWatching()
 	{
-		await StopWatching(drainPending: false);
+		await StopWatching(drainPending: false, clearLrcRetries: false);
 
 		var libraries = new List<string>();
 		foreach (var lib in await DatabaseHelper.Instance.GetAllLibraries())
@@ -152,7 +152,7 @@ public static class LibraryWatcherService
 	/// The pending queue is cleared in either case. A drain that exceeds <see cref="BulkChangeThreshold"/>
 	/// raises <see cref="BulkChangeDetected"/> instead of applying the changes itself.
 	/// </remarks>
-	public static async Task StopWatching(bool drainPending = true)
+	public static async Task StopWatching(bool drainPending = true, bool clearLrcRetries = true)
 	{
 		_debounceTimer?.Dispose();
 		_debounceTimer = null;
@@ -173,7 +173,8 @@ public static class LibraryWatcherService
 			await DrainPendingImmediately();
 
 		_pending.Clear();
-		_pendingLrc.Clear();
+		if (clearLrcRetries)
+			_pendingLrc.Clear();
 	}
 
 	/// <summary>
