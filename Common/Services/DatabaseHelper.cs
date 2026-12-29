@@ -209,9 +209,11 @@ public partial class DatabaseHelper
 	/// <c>idx_ArtistSplitRules_*</c>) and rebuilds both FTS tables.
 	/// </summary>
 	/// <returns>A <see cref="Task"/> that completes once schema creation, migration, and seeding have finished.</returns>
+	private const string LyricsFlagsBackfillKey = "LyricsFlagsBackfillV1";
+
 	/// <summary>
-	/// Set during <see cref="InitializeDatabase"/> when the <c>LyricsFlags</c> column is newly added
-	/// (or existing rows still have uncomputed embedded lyrics flags) so a background backfill runs once.
+	/// Set during <see cref="InitializeDatabase"/> when the <c>LyricsFlags</c> column is newly added,
+	/// the durable completion marker is absent, or existing rows still have uncomputed embedded lyrics flags.
 	/// </summary>
 	public bool NeedsLyricsFlagsBackfill { get; private set; }
 
@@ -283,9 +285,15 @@ public partial class DatabaseHelper
 									   PlayerType TEXT NOT NULL DEFAULT 'Flyleaf',
 									   Track INTEGER)");
 
+		await _database.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS SchemaMigrations (
+									   Key TEXT PRIMARY KEY,
+									   CompletedUtc TEXT NOT NULL)");
+
 		await AddColumnIfMissing("Songs", "Track", "INTEGER");
 		bool addedLyricsFlags = await AddColumnIfMissing("Songs", "LyricsFlags", "INTEGER NOT NULL DEFAULT 0");
-		if (addedLyricsFlags)
+		bool backfillMarkedDone = await _database.ExecuteScalarAsync<int>(
+			"SELECT COUNT(*) FROM SchemaMigrations WHERE Key = ?", LyricsFlagsBackfillKey) > 0;
+		if (addedLyricsFlags || !backfillMarkedDone)
 		{
 			NeedsLyricsFlagsBackfill = true;
 		}
@@ -2442,6 +2450,10 @@ public partial class DatabaseHelper
 			});
 		}
 
+		// Persist completion only after both Songs and ExternalSongs updates finish cleanly.
+		await _database.ExecuteAsync(
+			"INSERT OR REPLACE INTO SchemaMigrations (Key, CompletedUtc) VALUES (?, ?)",
+			LyricsFlagsBackfillKey, DateTime.UtcNow.ToString("O"));
 		NeedsLyricsFlagsBackfill = false;
 		return changed;
 	}
