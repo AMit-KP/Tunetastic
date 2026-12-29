@@ -29,6 +29,33 @@ namespace Tunetastic.Views;
 /// </summary>
 public sealed partial class MainPage : Page
 {
+	/// <summary>Runs a UI action on the page's dispatcher thread and awaits its completion.</summary>
+	private Task RunOnUiThreadAsync(Action action)
+	{
+		if (DispatcherQueue.HasThreadAccess)
+		{
+			action();
+			return Task.CompletedTask;
+		}
+
+		var tcs = new TaskCompletionSource<object?>();
+		if (!DispatcherQueue.TryEnqueue(() =>
+		{
+			try
+			{
+				action();
+				tcs.SetResult(null);
+			}
+			catch (Exception ex)
+			{
+				tcs.SetException(ex);
+			}
+		}))
+		{
+			tcs.SetException(new InvalidOperationException("Unable to enqueue UI action."));
+		}
+		return tcs.Task;
+	}
 	public static MainPage? _instance;
 	private bool _isUpdatingSlider = false;
 	private bool _pausedByMute = false;
@@ -483,10 +510,12 @@ public sealed partial class MainPage : Page
 		ResetDropZoneVisual();
 		playLists = await DatabaseHelper.Instance.GetAllPlaylistNames();
 
-		AddPlaylistSongsNote.Visibility = songsToAddAfterCreate ? Visibility.Visible : Visibility.Collapsed;
-
-		MainWindow._instance.WindowResizePermission(false);
-		PlaylistNameBox.Focus(FocusState.Programmatic);
+		await RunOnUiThreadAsync(() =>
+		{
+			AddPlaylistSongsNote.Visibility = songsToAddAfterCreate ? Visibility.Visible : Visibility.Collapsed;
+			MainWindow._instance.WindowResizePermission(false);
+			PlaylistNameBox.Focus(FocusState.Programmatic);
+		});
 
 		return await _addPlaylistTcs.Task;
 	}
@@ -504,24 +533,25 @@ public sealed partial class MainPage : Page
 	{
 		var outcome = AddPlaylistResult.Cancelled;
 		var name = PlaylistNameBox.Text.Trim();   // capture before closing/clearing
+		var pendingSongs = PlaylistFileSongs.ToList();
 
 		if (CreateNewPlaylist(name))
 		{
 			await DatabaseHelper.Instance.CreatePlaylist(name);
-			GlobalNotification.Info(LocalizationService.FormatString("Notification_PlaylistCreated", name));
+			await RunOnUiThreadAsync(() => GlobalNotification.Info(LocalizationService.FormatString("Notification_PlaylistCreated", name)));
 			outcome = AddPlaylistResult.Created;
 		}
 
-		if (PlaylistFileSongs.Count > 0)
+		if (pendingSongs.Count > 0)
 		{
-			await DatabaseHelper.Instance.AddSongsToPlaylist(name, PlaylistFileSongs);
-			GlobalNotification.Success(LocalizationService.FormatPluralString("Notification_PlaylistAddedWithSongs", PlaylistFileSongs.Count, name));
+			await DatabaseHelper.Instance.AddSongsToPlaylist(name, pendingSongs);
+			await RunOnUiThreadAsync(() => GlobalNotification.Success(LocalizationService.FormatPluralString("Notification_PlaylistAddedWithSongs", pendingSongs.Count, name)));
 			outcome = AddPlaylistResult.Created;
 		}
 
-		CloseAddPlaylistOverlay(new AddPlaylistDialogResult(
+		await RunOnUiThreadAsync(() => CloseAddPlaylistOverlay(new AddPlaylistDialogResult(
 			outcome,
-			outcome == AddPlaylistResult.Cancelled ? null : name));
+			outcome == AddPlaylistResult.Cancelled ? null : name)));
 	}
 
 	/// <summary>
