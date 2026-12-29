@@ -465,6 +465,7 @@ public class LibraryScanner
 				Year = "Unknown Year",
 				Genre = "Unknown Genre",
 				Cover = CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300),
+				LyricsFlags = (int)LrcParser.ComputeLyricsFlags(null, filePath),
 				DateAdded = fileInfo.LastWriteTime,
 				Extension = fileInfo.Extension,
 				ExtractedFileSizeBytes = fileInfo.Exists ? fileInfo.Length : 0,
