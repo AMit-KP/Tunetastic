@@ -1079,6 +1079,18 @@ public sealed partial class MainPlayerPage : Page
 			GlobalNotification.Error("Could not find external .lrc file.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(12), key: "lyrics-action");
 	}
 
+	private void LyricsMenuFlyout_Opening(object? sender, object e)
+	{
+	}
+
+	private void ImportLyricsButton_Click(object sender, RoutedEventArgs e)
+	{
+	}
+
+	private void ExportLyricsButton_Click(object sender, RoutedEventArgs e)
+	{
+	}
+
 	private void LyricMenuOptions(bool embeddedLyrics, bool canEditLyrics = true)
 	{
 		bool showEditOptions = embeddedLyrics && canEditLyrics;
