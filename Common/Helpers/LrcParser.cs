@@ -261,9 +261,17 @@ public static partial class LrcParser
 	/// <paramref name="existingFlags"/> is preserved.
 	/// </summary>
 	public static LyricsFlags ComputeLyricsFlags(string? lyrics, string? songPath, LyricsFlags existingFlags = LyricsFlags.None)
+		=> ComputeLyricsFlags(lyrics, songPath, out _, existingFlags);
+
+	/// <summary>
+	/// Computes the combined <see cref="LyricsFlags"/> bitmask and returns the sidecar read status
+	/// so persistence callers can preserve the existing <see cref="LyricsFlags.ExternalLrc"/> bit
+	/// on <see cref="ExternalLrcReadStatus.ReadFailed"/>.
+	/// </summary>
+	public static LyricsFlags ComputeLyricsFlags(string? lyrics, string? songPath, out ExternalLrcReadStatus status, LyricsFlags existingFlags = LyricsFlags.None)
 	{
 		var flags = ComputeEmbeddedLyricsFlags(lyrics);
-		TryLoadExternalLrc(songPath, out var status);
+		TryLoadExternalLrc(songPath, out status);
 
 		if (status == ExternalLrcReadStatus.Valid ||
 			(status == ExternalLrcReadStatus.ReadFailed && existingFlags.HasFlag(LyricsFlags.ExternalLrc)))

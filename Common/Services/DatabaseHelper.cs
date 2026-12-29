@@ -878,7 +878,11 @@ public partial class DatabaseHelper
 	/// </returns>
 	private static void UpsertSongCore(SQLiteConnection conn, Song song)
 	{
-		conn.Execute(@"INSERT OR REPLACE INTO Songs
+		string lyricsFlagsConflictExpr = song.ExternalLrcReadFailed
+			? "(Songs.LyricsFlags & 4) | (excluded.LyricsFlags & ~4)"
+			: "excluded.LyricsFlags";
+
+		conn.Execute($@"INSERT OR REPLACE INTO Songs
 					   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioCodecDescription, AudioSampleRate, Lyrics, LyricsFlags, FileSize, PlayerType, Track)
 					   VALUES
 					   (?,	  ?,	 ?,		  ?,	 ?,		?,	  ?,		 ?,		?,		  ?,		 ?,				 ?,			?,			  ?,			 ?,						?,				 ?,		 ?,			  ?,		 ?,		   ?)
@@ -899,7 +903,7 @@ public partial class DatabaseHelper
 					   AudioCodecDescription = excluded.AudioCodecDescription,
 					   AudioSampleRate = excluded.AudioSampleRate,
 					   Lyrics = excluded.Lyrics,
-					   LyricsFlags = excluded.LyricsFlags,
+					   LyricsFlags = {lyricsFlagsConflictExpr},
 					   FileSize = excluded.FileSize,
 					   PlayerType = excluded.PlayerType,
 					   Track = excluded.Track;",
@@ -1571,7 +1575,11 @@ public partial class DatabaseHelper
 						continue;
 					}
 
-					conn.Execute(@"INSERT INTO ExternalSongs
+					string extLyricsFlagsConflictExpr = song.ExternalLrcReadFailed
+						? "(ExternalSongs.LyricsFlags & 4) | (excluded.LyricsFlags & ~4)"
+						: "excluded.LyricsFlags";
+
+					conn.Execute($@"INSERT INTO ExternalSongs
 								   (Path, Title, Artists, Album, Genre, Year, PlayCount, Cover, Duration, DateAdded, DateLastPlayed, Extension, AudioBitrate, AudioChannels, AudioSampleRate, AudioCodecDescription, FileSize, Lyrics, LyricsFlags, PlayerType, Track, InPlaySession, PlayOrder)
 								   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 								   ON CONFLICT(Path) DO UPDATE SET
@@ -1589,7 +1597,7 @@ public partial class DatabaseHelper
 								   AudioCodecDescription = excluded.AudioCodecDescription,
 								   FileSize = excluded.FileSize,
 								   Lyrics = excluded.Lyrics,
-								   LyricsFlags = excluded.LyricsFlags,
+								   LyricsFlags = {extLyricsFlagsConflictExpr},
 								   PlayerType = excluded.PlayerType,
 								   Track = excluded.Track,
 								   InPlaySession = CASE WHEN excluded.InPlaySession = 1 THEN 1 ELSE ExternalSongs.InPlaySession END,
@@ -2177,7 +2185,11 @@ public partial class DatabaseHelper
 		target.AudioSampleRate = source.AudioSampleRate;
 		target.AudioCodecDescription = source.AudioCodecDescription;
 		target.Lyrics = source.Lyrics;
-		target.LyricsFlags = source.LyricsFlags;
+		target.LyricsFlags = source.ExternalLrcReadFailed
+			? (target.LyricsFlags & (int)LyricsFlags.ExternalLrc) | (source.LyricsFlags & ~(int)LyricsFlags.ExternalLrc)
+			: source.LyricsFlags;
+		if (source.ExternalLrcReadFailed)
+			target.ExternalLrcReadFailed = true;
 		target.FileSize = source.FileSize;
 		target.PlayerType = source.PlayerType;
 		target.Track = source.Track;

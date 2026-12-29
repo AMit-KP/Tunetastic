@@ -385,6 +385,10 @@ public class LibraryScanner
 			long extractedLastWriteUtcTicks = fileInfo.Exists ? fileInfo.LastWriteTimeUtc.Ticks : 0;
 			using var audioModel = TagLib.File.Create(filePath);
 
+			var lyricsFlags = LrcParser.ComputeLyricsFlags(audioModel.Tag.Lyrics, filePath, out var lrcStatus);
+			if (lrcStatus == ExternalLrcReadStatus.ReadFailed)
+				LibraryWatcherService.QueueExternalLrcRetry(Path.ChangeExtension(filePath, ".lrc"));
+
 			var song = new Song
 			{
 				Title = audioModel.Tag.Title ?? Path.GetFileNameWithoutExtension(filePath),
@@ -399,7 +403,8 @@ public class LibraryScanner
 					? CoverArtHelper.CreateThumbnailImage(ThumbnailFolder.AllSongView, audioModel.Tag.Pictures, 300)
 					: CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300),
 				Lyrics = audioModel.Tag.Lyrics,
-				LyricsFlags = (int)LrcParser.ComputeLyricsFlags(audioModel.Tag.Lyrics, filePath),
+				LyricsFlags = (int)lyricsFlags,
+				ExternalLrcReadFailed = lrcStatus == ExternalLrcReadStatus.ReadFailed,
 				DateAdded = fileInfo.LastWriteTime,
 				Extension = fileInfo.Extension,
 				AudioCodecDescription = audioModel.Properties.Description,
@@ -454,6 +459,10 @@ public class LibraryScanner
 			{
 				duration = 0;
 			}
+			var fallbackLyricsFlags = LrcParser.ComputeLyricsFlags(null, filePath, out var fallbackLrcStatus);
+			if (fallbackLrcStatus == ExternalLrcReadStatus.ReadFailed)
+				LibraryWatcherService.QueueExternalLrcRetry(Path.ChangeExtension(filePath, ".lrc"));
+
 			var fileInfo = new FileInfo(filePath);
 			var song = new Song
 			{
@@ -465,7 +474,8 @@ public class LibraryScanner
 				Year = "Unknown Year",
 				Genre = "Unknown Genre",
 				Cover = CoverArtHelper.GetOrCreateDefaultCover(ThumbnailFolder.AllSongView, 300),
-				LyricsFlags = (int)LrcParser.ComputeLyricsFlags(null, filePath),
+				LyricsFlags = (int)fallbackLyricsFlags,
+				ExternalLrcReadFailed = fallbackLrcStatus == ExternalLrcReadStatus.ReadFailed,
 				DateAdded = fileInfo.LastWriteTime,
 				Extension = fileInfo.Extension,
 				ExtractedFileSizeBytes = fileInfo.Exists ? fileInfo.Length : 0,

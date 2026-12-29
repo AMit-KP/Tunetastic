@@ -50,6 +50,9 @@ public class Song
 	public long? ExtractedFileSizeBytes { get; set; }
 
 	[Ignore]
+	public bool ExternalLrcReadFailed { get; set; }
+
+	[Ignore]
 	public long? ExtractedLastWriteTimeUtcTicks { get; set; }
 }
 
