@@ -1103,6 +1103,29 @@ public sealed partial class MainPlayerPage : Page
 	{
 	}
 
+	private async Task<bool> ConfirmLyricsActionAsync(string title, string message, string primaryButtonText)
+	{
+		MainWindow._instance.WindowResizePermission(false);
+		try
+		{
+			var dialog = new ContentDialog
+			{
+				Title = title,
+				Content = message,
+				PrimaryButtonText = primaryButtonText,
+				CloseButtonText = "Cancel",
+				DefaultButton = ContentDialogButton.Close,
+				XamlRoot = this.XamlRoot
+			};
+
+			return await dialog.ShowAsync() == ContentDialogResult.Primary;
+		}
+		finally
+		{
+			MainWindow._instance.WindowResizePermission(true);
+		}
+	}
+
 	private void LyricMenuOptions(bool embeddedLyrics, bool canEditLyrics = true)
 	{
 		bool showEditOptions = embeddedLyrics && canEditLyrics;
