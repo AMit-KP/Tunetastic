@@ -23,6 +23,34 @@ namespace Tunetastic.Views;
 /// </remarks>
 public sealed partial class SettingsPage : Page
 {
+	/// <summary>Runs a UI action on this page's dispatcher thread and awaits its completion.</summary>
+	private Task RunOnUiThreadAsync(Action action)
+	{
+		if (DispatcherQueue.HasThreadAccess)
+		{
+			action();
+			return Task.CompletedTask;
+		}
+
+		var completion = new TaskCompletionSource<object?>();
+		if (!DispatcherQueue.TryEnqueue(() =>
+		{
+			try
+			{
+				action();
+				completion.SetResult(null);
+			}
+			catch (Exception ex)
+			{
+				completion.SetException(ex);
+			}
+		}))
+		{
+			completion.SetException(new InvalidOperationException("Unable to enqueue UI action."));
+		}
+		return completion.Task;
+	}
+
 	public ObservableCollection<LibraryModel> Libraries
 	{
 		get; set;
@@ -327,12 +355,15 @@ public sealed partial class SettingsPage : Page
 	{
 		var formatList = await DatabaseHelper.Instance.GetAllMusicFormats();
 
-		AllFormats.Clear();
-		AllFormats.AddRange(formatList);
+		DispatcherQueue.TryEnqueue(() =>
+		{
+			AllFormats.Clear();
+			AllFormats.AddRange(formatList);
 
-		RebuildCategorizedFormats();
+			RebuildCategorizedFormats();
 
-		ExtensionDescription();
+			ExtensionDescription();
+		});
 	}
 
 	private static string GetLocalizedCategoryDescription(string category, string fallback)
@@ -384,7 +415,7 @@ public sealed partial class SettingsPage : Page
 
 		await VerifyToggleStatusAgainstDB();
 
-		ExtensionDescription();
+		await RunOnUiThreadAsync(ExtensionDescription);
 	}
 
 	/// <summary>
@@ -404,7 +435,7 @@ public sealed partial class SettingsPage : Page
 		var inSync = formatListFromDB.Zip(AllFormats, (db, ui) => db.Extension == ui.Extension && db.Enabled == ui.Enabled)
 									 .All(match => match);
 
-		ExtensionConfirmButton.Visibility = inSync ? Visibility.Collapsed : Visibility.Visible;
+		await RunOnUiThreadAsync(() => ExtensionConfirmButton.Visibility = inSync ? Visibility.Collapsed : Visibility.Visible);
 	}
 
 	private void ExtensionDescription()
@@ -427,11 +458,13 @@ public sealed partial class SettingsPage : Page
 		foreach (var format in AllFormats)
 			await DatabaseHelper.Instance.SetMusicFormatEnabled(extension: format.Extension, enabled: format.Enabled);
 
-		ExtensionConfirmButton.Visibility = Visibility.Collapsed;
-
-		GlobalNotification.Info(LocalizationService.GetString("Settings_Notify_PleaseFullScan"));
+		await RunOnUiThreadAsync(() =>
+		{
+			ExtensionConfirmButton.Visibility = Visibility.Collapsed;
+			GlobalNotification.Info(LocalizationService.GetString("Settings_Notify_PleaseFullScan"));
+		});
 		await Task.Delay(300);
-		FullScanButton.HighlightAndBringIntoView(pulses: 3, pulseDurationMs: 1000);
+		await RunOnUiThreadAsync(() => FullScanButton.HighlightAndBringIntoView(pulses: 3, pulseDurationMs: 1000));
 	}
 
 	private async void ConfigureCategoryButton_Click(object sender, RoutedEventArgs e)
@@ -461,20 +494,23 @@ public sealed partial class SettingsPage : Page
 
 		MainWindow._instance?.WindowResizePermission(false);
 		await ExtensionsDialog.ShowAsync();
-		MainWindow._instance?.WindowResizePermission(true);
-
-		bool allEnabled = category.Items!.All(i => i.Enabled);
-		category.CategoryEnabled = allEnabled;
-		category.RefreshCount();
-
-		var parentPanel = (StackPanel)button.Parent;
-		var categoryToggle = parentPanel.Children.OfType<ToggleSwitch>().FirstOrDefault();
-		if (categoryToggle != null)
+		await RunOnUiThreadAsync(() =>
 		{
-			categoryToggle.Toggled -= ExtCatToggleSwitch_Toggled;
-			categoryToggle.IsOn = allEnabled;
-			categoryToggle.Toggled += ExtCatToggleSwitch_Toggled;
-		}
+			MainWindow._instance?.WindowResizePermission(true);
+
+			bool allEnabled = category.Items!.All(i => i.Enabled);
+			category.CategoryEnabled = allEnabled;
+			category.RefreshCount();
+
+			var parentPanel = (StackPanel)button.Parent;
+			var categoryToggle = parentPanel.Children.OfType<ToggleSwitch>().FirstOrDefault();
+			if (categoryToggle != null)
+			{
+				categoryToggle.Toggled -= ExtCatToggleSwitch_Toggled;
+				categoryToggle.IsOn = allEnabled;
+				categoryToggle.Toggled += ExtCatToggleSwitch_Toggled;
+			}
+		});
 	}
 
 	private async void ExtCatToggleSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -492,7 +528,7 @@ public sealed partial class SettingsPage : Page
 
 		await VerifyToggleStatusAgainstDB();
 
-		ExtensionDescription();
+		await RunOnUiThreadAsync(ExtensionDescription);
 	}
 
 	/// <summary>
