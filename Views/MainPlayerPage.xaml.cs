@@ -1081,6 +1081,18 @@ public sealed partial class MainPlayerPage : Page
 
 	private void LyricsMenuFlyout_Opening(object? sender, object e)
 	{
+		var songPath = _musicPlayer.CurrentSong;
+		if (!string.IsNullOrEmpty(songPath))
+		{
+			var lrcPath = Path.ChangeExtension(songPath, ".lrc");
+			_availableLrcPath = TryReadLrcFile(lrcPath) != null ? lrcPath : null;
+		}
+		else
+		{
+			_availableLrcPath = null;
+		}
+
+		UpdateImportExportMenuState();
 	}
 
 	private void ImportLyricsButton_Click(object sender, RoutedEventArgs e)
@@ -1106,6 +1118,31 @@ public sealed partial class MainPlayerPage : Page
 		ClearLyricsButton.Visibility = showEditOptions ? Visibility.Visible : Visibility.Collapsed;
 
 		OpenLyricsButton.Visibility = embeddedLyrics ? Visibility.Collapsed : Visibility.Visible;
+		UpdateImportExportMenuState();
+	}
+
+	private void UpdateImportExportMenuState()
+	{
+		bool canImport = !_isCurrentSongExternal && !string.IsNullOrEmpty(_availableLrcPath);
+		ImportLyricsButton.IsEnabled = canImport;
+		string importTooltip = _isCurrentSongExternal
+			? "Import is disabled for tracks outside your library"
+			: string.IsNullOrEmpty(_availableLrcPath)
+				? "No .lrc file found for this track"
+				: _hasEmbeddedLyrics
+					? "Import lyrics from .lrc file (will overwrite embedded lyrics)"
+					: "Import lyrics from .lrc file into this music file";
+		ToolTipService.SetToolTip(ImportLyricsButton, importTooltip);
+
+		ExportLyricsButton.IsEnabled = _hasEmbeddedLyrics;
+		var songPath = _musicPlayer.CurrentSong;
+		bool lrcExists = !string.IsNullOrEmpty(songPath) && File.Exists(Path.ChangeExtension(songPath, ".lrc"));
+		string exportTooltip = !_hasEmbeddedLyrics
+			? "No embedded lyrics to export"
+			: lrcExists
+				? "Export embedded lyrics to .lrc file (will replace existing .lrc file)"
+				: "Export embedded lyrics to an .lrc file in the same folder";
+		ToolTipService.SetToolTip(ExportLyricsButton, exportTooltip);
 	}
 
 	private void SyncLyricsButton_Click(object sender, RoutedEventArgs e)
