@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
@@ -1220,12 +1221,18 @@ public sealed partial class MainPlayerPage : Page
 				return;
 		}
 
+		string? tempPath = null;
 		try
 		{
-			if (File.Exists(lrcPath))
-				File.Delete(lrcPath);
+			var directory = Path.GetDirectoryName(lrcPath);
+			if (string.IsNullOrEmpty(directory))
+				throw new IOException("Could not determine destination folder for .lrc file.");
 
-			await File.WriteAllTextAsync(lrcPath, track.Lyrics, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			tempPath = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
+			await File.WriteAllTextAsync(tempPath, track.Lyrics, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			File.Move(tempPath, lrcPath, overwrite: true);
+			tempPath = null;
+
 			await DatabaseHelper.Instance.UpdateSongExternalLrcFlagAsync(songPath, LrcParser.IsSyncedLyrics(track.Lyrics));
 			if (string.Equals(_musicPlayer.CurrentSong, songPath, StringComparison.OrdinalIgnoreCase))
 			{
@@ -1236,6 +1243,18 @@ public sealed partial class MainPlayerPage : Page
 		}
 		catch (Exception ex)
 		{
+			if (tempPath != null)
+			{
+				try
+				{
+					if (File.Exists(tempPath))
+						File.Delete(tempPath);
+				}
+				catch
+				{
+					// Best-effort temp cleanup
+				}
+			}
 			GlobalNotification.Error($"Could not export lyrics: {ex.Message}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(15), key: "lyrics-action");
 		}
 	}
