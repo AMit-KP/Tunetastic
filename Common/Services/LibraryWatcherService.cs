@@ -405,11 +405,6 @@ public static class LibraryWatcherService
 			}
 
 			await Tunetastic.Common.Operations.FileChangeProcessor.ProcessFileChange(oldPath, FileChangeType.Renamed, newPath);
-			LrcParser.TryLoadExternalLrc(newPath, out var lrcStatus);
-			if (lrcStatus == ExternalLrcReadStatus.ReadFailed)
-				QueueExternalLrcRetry(Path.ChangeExtension(newPath, ".lrc"));
-			else
-				await DatabaseHelper.Instance.UpdateSongExternalLrcFlagAsync(newPath, lrcStatus == ExternalLrcReadStatus.Valid);
 
 			// The old entry was repointed, so nothing is left to delete for it.
 			_pending.TryRemove(oldPath, out _);
