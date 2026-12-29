@@ -1095,8 +1095,53 @@ public sealed partial class MainPlayerPage : Page
 		UpdateImportExportMenuState();
 	}
 
-	private void ImportLyricsButton_Click(object sender, RoutedEventArgs e)
+	private async void ImportLyricsButton_Click(object sender, RoutedEventArgs e)
 	{
+		var songPath = _musicPlayer.CurrentSong;
+		if (string.IsNullOrEmpty(songPath))
+			return;
+
+		if (await DatabaseHelper.Instance.IsExternalSongAsync(songPath))
+		{
+			GlobalNotification.Info("Tag and lyrics editing is disabled for external tracks. Add this track to a library or playlist to edit it.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(5), key: "lyrics-action");
+			return;
+		}
+
+		var track = await DatabaseHelper.Instance.GetSongByPath(songPath);
+		if (track == null || !File.Exists(track.Path))
+			return;
+
+		var lrcPath = Path.ChangeExtension(songPath, ".lrc");
+		var lrcContent = TryReadLrcFile(lrcPath);
+		if (lrcContent == null)
+		{
+			_availableLrcPath = null;
+			UpdateImportExportMenuState();
+			GlobalNotification.Error("Could not find a valid non-empty .lrc file for this track.", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(8), key: "lyrics-action");
+			return;
+		}
+
+		if (!string.IsNullOrWhiteSpace(track.Lyrics))
+		{
+			bool confirmed = await ConfirmOverwriteLyricsAsync(
+				sourceLyrics: lrcContent,
+				destLyrics: track.Lyrics,
+				overwriteTitle: "Overwrite embedded lyrics?",
+				overwriteMessage: $"This track already has embedded lyrics.\n\nDo you want to overwrite them with the contents of:\n{lrcPath}",
+				overwriteButtonText: "Overwrite",
+				downgradeMessage: "The .lrc file contains unsynced lyrics, while the music file currently has synced (timestamped) lyrics.\n\nOverwriting will lose the timestamp syncing. Are you sure you want to continue?",
+				downgradeButtonText: "Overwrite Anyway");
+
+			if (!confirmed)
+				return;
+		}
+
+		await WriteImportedLyricsAsync(songPath, lrcContent);
+	}
+
+	private Task WriteImportedLyricsAsync(string songPath, string lrcContent)
+	{
+		return Task.CompletedTask;
 	}
 
 	private void ExportLyricsButton_Click(object sender, RoutedEventArgs e)
