@@ -1126,6 +1126,29 @@ public sealed partial class MainPlayerPage : Page
 		}
 	}
 
+	private async Task<bool> ConfirmOverwriteLyricsAsync(
+		string? sourceLyrics,
+		string? destLyrics,
+		string overwriteTitle,
+		string overwriteMessage,
+		string overwriteButtonText,
+		string downgradeMessage,
+		string downgradeButtonText)
+	{
+		if (!await ConfirmLyricsActionAsync(overwriteTitle, overwriteMessage, overwriteButtonText))
+			return false;
+
+		if (!LrcParser.IsSyncedLyrics(sourceLyrics) && LrcParser.IsSyncedLyrics(destLyrics))
+		{
+			return await ConfirmLyricsActionAsync(
+				"Replace synced lyrics with unsynced lyrics?",
+				downgradeMessage,
+				downgradeButtonText);
+		}
+
+		return true;
+	}
+
 	private void LyricMenuOptions(bool embeddedLyrics, bool canEditLyrics = true)
 	{
 		bool showEditOptions = embeddedLyrics && canEditLyrics;
