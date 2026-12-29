@@ -232,7 +232,8 @@ public sealed partial class MainPlayerPage : Page
 						_hasEmbeddedLyrics = !string.IsNullOrWhiteSpace(track?.Lyrics);
 
 						var lrcPath = Path.ChangeExtension(songPath, ".lrc");
-						_availableLrcPath = TryReadLrcFile(lrcPath, out _availableLrcStatus) != null ? lrcPath : null;
+						var availableLrcContent = TryReadLrcFile(lrcPath, out _availableLrcStatus);
+						_availableLrcPath = availableLrcContent != null ? lrcPath : null;
 
 						ShowLyricsButton.Visibility = _hasEmbeddedLyrics ? Visibility.Visible : Visibility.Collapsed;
 						lyricsText = track?.Lyrics;
@@ -247,6 +248,13 @@ public sealed partial class MainPlayerPage : Page
 								ShowLyricsButton.Visibility = Visibility.Visible;
 								LyricMenuOptions(embeddedLyrics: false, canEditLyrics: !isExternal);
 								GlobalNotification.Info("Discovered external .lrc file:\n" + _externalLrcPath);
+							}
+							else if (!_hasEmbeddedLyrics && availableLrcContent != null)
+							{
+								_externalLrcPath = lrcPath;
+								lyricsText = availableLrcContent;
+								ShowLyricsButton.Visibility = Visibility.Visible;
+								LyricMenuOptions(embeddedLyrics: false, canEditLyrics: !isExternal);
 							}
 							else
 							{
