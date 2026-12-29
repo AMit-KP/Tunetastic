@@ -335,19 +335,18 @@ public sealed partial class SettingsPage : Page
 		ExtensionDescription();
 	}
 
+	private static string GetLocalizedCategoryName(string category, string fallback)
+	{
+		string lookup = "FormatCategory_" + category.Replace(" ", "").Replace("/", "") + "_Name";
+		string localized = LocalizationService.GetString(lookup);
+		return !string.IsNullOrEmpty(localized) && localized != lookup ? localized : fallback;
+	}
+
 	private static string GetLocalizedCategoryDescription(string category, string fallback)
 	{
-		return category switch
-		{
-			"Lossy" => LocalizationService.GetString("FormatCategory_Lossy_Desc"),
-			"Lossless" => LocalizationService.GetString("FormatCategory_Lossless_Desc"),
-			"Lossless / Container" => LocalizationService.GetString("FormatCategory_LosslessContainer_Desc"),
-			"Lossless / Lossy / Container" => LocalizationService.GetString("FormatCategory_LosslessLossyContainer_Desc"),
-			"Lossless / Lossy" => LocalizationService.GetString("FormatCategory_LosslessLossy_Desc"),
-			"Lossless / Lossy / Legacy" => LocalizationService.GetString("FormatCategory_LosslessLossyLegacy_Desc"),
-			"Container" => LocalizationService.GetString("FormatCategory_Container_Desc"),
-			_ => fallback
-		};
+		string lookup = "FormatCategory_" + category.Replace(" ", "").Replace("/", "") + "_Desc";
+		string localized = LocalizationService.GetString(lookup);
+		return !string.IsNullOrEmpty(localized) && localized != lookup ? localized : fallback;
 	}
 
 	private void RebuildCategorizedFormats()
@@ -356,7 +355,7 @@ public sealed partial class SettingsPage : Page
 			.GroupBy(f => f.Category)
 			.Select(g => new MusicFormatCategoryModel
 			{
-				Category = g.Key,
+				Category = GetLocalizedCategoryName(g.Key, g.Key),
 				CategoryDescription = GetLocalizedCategoryDescription(g.Key, g.First().CategoryDescription),
 				Items = new ObservableCollection<MusicFormatModel>(g)
 			}).ToList();
