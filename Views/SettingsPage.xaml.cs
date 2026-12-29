@@ -207,67 +207,86 @@ public sealed partial class SettingsPage : Page
 	{
 		if (LibraryScanner.IsScanning)
 		{
-			CustomProgressBar.Visibility = Visibility.Visible;
-			FullScan.IsEnabled = false;
+			await RunOnUiThreadAsync(() =>
+			{
+				CustomProgressBar.Visibility = Visibility.Visible;
+				FullScan.IsEnabled = false;
+			});
 
 			while (LibraryScanner.IsScanning)
 			{
-				ProgressFill.Width = LibraryScanner.ScanProgress * 2;
-				ProgressFillText.Text = $"{LibraryScanner.ScanProgress.ToString()}%";
-				await Task.Delay(1);
+				await RunOnUiThreadAsync(() =>
+				{
+					ProgressFill.Width = LibraryScanner.ScanProgress * 2;
+					ProgressFillText.Text = $"{LibraryScanner.ScanProgress}%";
+				});
+				await Task.Delay(10);
 			}
 
 			for (double i = 1; i >= 0; i -= 0.02)
 			{
-				CustomProgressBar.Opacity = i;
-				ProgressFillText.Opacity = i;
+				double opacity = i;
+				await RunOnUiThreadAsync(() =>
+				{
+					CustomProgressBar.Opacity = opacity;
+					ProgressFillText.Opacity = opacity;
+				});
 				await Task.Delay(1);
 			}
-			CustomProgressBar.Visibility = Visibility.Collapsed;
-			FullScan.IsEnabled = true;
+			await RunOnUiThreadAsync(() =>
+			{
+				CustomProgressBar.Visibility = Visibility.Collapsed;
+				FullScan.IsEnabled = true;
+			});
 			return;
 		}
+
 		var pendingTasks = await DatabaseHelper.Instance.GetAllPendingTagWrites();
 		if (pendingTasks.Count > 0)
 		{
-			var dialog = new ContentDialog
+			Windows.Foundation.IAsyncOperation<ContentDialogResult>? showOperation = null;
+			await RunOnUiThreadAsync(() =>
 			{
-				Title = LocalizationService.GetString("Settings_Dialog_ScanPendingWrites_Title"),
-				PrimaryButtonText = LocalizationService.GetString("Settings_Dialog_ScanPendingWrites_Continue"),
-				SecondaryButtonText = LocalizationService.GetString("Settings_Dialog_ScanPendingWrites_Cancel"),
-				RequestedTheme = App.Current.ThemeService.ActualTheme,
-				DefaultButton = ContentDialogButton.Primary,
-
-				Content = new Grid
+				var dialog = new ContentDialog
 				{
-					Children =
+					Title = LocalizationService.GetString("Settings_Dialog_ScanPendingWrites_Title"),
+					PrimaryButtonText = LocalizationService.GetString("Settings_Dialog_ScanPendingWrites_Continue"),
+					SecondaryButtonText = LocalizationService.GetString("Settings_Dialog_ScanPendingWrites_Cancel"),
+					RequestedTheme = App.Current.ThemeService.ActualTheme,
+					DefaultButton = ContentDialogButton.Primary,
+					Content = new Grid
 					{
-						new TextBlock
+						Children =
 						{
-							Text = $"{LocalizationService.FormatPluralString("Settings_Dialog_ScanPendingWrites_Message", pendingTasks.Count)}\n\n{LocalizationService.GetString("Common_DoYouWantToContinue")}",
-							TextWrapping = TextWrapping.WrapWholeWords
+							new TextBlock
+							{
+								Text = $"{LocalizationService.FormatPluralString("Settings_Dialog_ScanPendingWrites_Message", pendingTasks.Count)}\n\n{LocalizationService.GetString("Common_DoYouWantToContinue")}",
+								TextWrapping = TextWrapping.WrapWholeWords
+							}
 						}
-					}
-				},
-				XamlRoot = this.Content.XamlRoot
-			};
-			MainWindow._instance?.WindowResizePermission(false);
-			var result = await dialog.ShowAsync();
-			MainWindow._instance?.WindowResizePermission(true);
-
+					},
+					XamlRoot = this.Content.XamlRoot
+				};
+				MainWindow._instance?.WindowResizePermission(false);
+				showOperation = dialog.ShowAsync();
+			});
+			var result = await showOperation!;
+			await RunOnUiThreadAsync(() => MainWindow._instance?.WindowResizePermission(true));
 			if (result != ContentDialogResult.Primary)
 			{
 				return;
 			}
 		}
 
-		FullScan.IsEnabled = false;
-		await Task.Delay(2);
-		ProgressFill.Width = 0;
-		CustomProgressBar.Opacity = 0;
-		ProgressFillText.Opacity = 0;
-		ProgressFillText.Text = "0%";
-		CustomProgressBar.Visibility = Visibility.Visible;
+		await RunOnUiThreadAsync(() =>
+		{
+			FullScan.IsEnabled = false;
+			ProgressFill.Width = 0;
+			CustomProgressBar.Opacity = 0;
+			ProgressFillText.Opacity = 0;
+			ProgressFillText.Text = "0%";
+			CustomProgressBar.Visibility = Visibility.Visible;
+		});
 		await Task.Delay(2);
 
 		await LibraryWatcherService.StopWatching(drainPending: false);
@@ -276,31 +295,44 @@ public sealed partial class SettingsPage : Page
 
 		for (double i = 0; i <= 1; i += 0.1)
 		{
-			CustomProgressBar.Opacity = i;
-			ProgressFillText.Opacity = i;
+			double opacity = i;
+			await RunOnUiThreadAsync(() =>
+			{
+				CustomProgressBar.Opacity = opacity;
+				ProgressFillText.Opacity = opacity;
+			});
 			await Task.Delay(1);
 		}
 
 		while (LibraryScanner.IsScanning)
 		{
-			ProgressFill.Width = LibraryScanner.ScanProgress * 2;
-			ProgressFillText.Text = $"{LibraryScanner.ScanProgress.ToString()}%";
-			await Task.Delay(1);
+			await RunOnUiThreadAsync(() =>
+			{
+				ProgressFill.Width = LibraryScanner.ScanProgress * 2;
+				ProgressFillText.Text = $"{LibraryScanner.ScanProgress}%";
+			});
+			await Task.Delay(10);
 		}
 
 		for (double i = 1; i >= 0; i -= 0.02)
 		{
-			CustomProgressBar.Opacity = i;
-			ProgressFillText.Opacity = i;
+			double opacity = i;
+			await RunOnUiThreadAsync(() =>
+			{
+				CustomProgressBar.Opacity = opacity;
+				ProgressFillText.Opacity = opacity;
+			});
 			await Task.Delay(1);
 		}
-		CustomProgressBar.Visibility = Visibility.Collapsed;
-		FullScan.IsEnabled = true;
+		await RunOnUiThreadAsync(() =>
+		{
+			CustomProgressBar.Visibility = Visibility.Collapsed;
+			FullScan.IsEnabled = true;
+		});
 		await AutoScanService.ResumeIfEnabled();
 	}
 
-	/// <summary>
-	/// Handles the toggled event for the "Ignore Duplicate Tracks" setting.
+	/// <summary>	/// Handles the toggled event for the "Ignore Duplicate Tracks" setting.
 	/// This method updates the application's settings to enable or disable
 	/// ignoring duplicate tracks based on the user's choice.
 	/// </summary>
