@@ -1309,7 +1309,19 @@ public sealed partial class MainPlayerPage : Page
 			{
 				_availableLrcPath = lrcPath;
 				_availableLrcStatus = LrcFileReadStatus.Valid;
-				UpdateImportExportMenuState();
+				if (!string.IsNullOrEmpty(_externalLrcPath))
+				{
+					_externalLrcPath = null;
+					lyricsText = track.Lyrics;
+					SyncControls.Visibility = Visibility.Collapsed;
+					LyricMenuOptions(embeddedLyrics: true, canEditLyrics: !_isCurrentSongExternal);
+					if (lyricsVisible)
+						DisplayLyrics();
+				}
+				else
+				{
+					UpdateImportExportMenuState();
+				}
 			}
 			GlobalNotification.Success($"Embedded lyrics exported to:\n{lrcPath}", subTitle: "Lyrics", duration: TimeSpan.FromSeconds(4.5), key: "lyrics-action");
 		}
