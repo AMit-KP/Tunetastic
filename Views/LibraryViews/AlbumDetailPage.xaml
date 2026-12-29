@@ -232,7 +232,7 @@
 				<TextBlock x:Uid="EmptyState_NoSongs" HorizontalAlignment="Center" VerticalAlignment="Center" HorizontalTextAlignment="Center" Style="{ThemeResource SubtitleTextBlockStyle}" Text="No songs or tracks found. Please, check your settings to ensure your libraries are added and songs/tracks have been scanned."
 				           TextAlignment="Center"
 				           TextWrapping="WrapWholeWords" />
-				<Button x:Uid="EmptyState_OpenSettings" HorizontalAlignment="Center" VerticalAlignment="Center" Click="GotoSettigsButton_Click" Content="Open Settings" />
+				<Button x:Uid="EmptyState_OpenSettings" HorizontalAlignment="Center" VerticalAlignment="Center" Click="GotoSettigsButton_Click" Content="{services:Loc Key=EmptyState_OpenSettings.Content}" />
 			</StackPanel>
 			<StackPanel x:Name="LoadingProgress"
 			            HorizontalAlignment="Center"
