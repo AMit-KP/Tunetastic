@@ -44,9 +44,10 @@ public static class AutoScanReconciler
 
 		var onDisk = new Dictionary<string, (long FileSizeBytes, long LastModifiedUtc, long CreationTimeUtc)>(StringComparer.OrdinalIgnoreCase);
 		var lrcStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		List<string> effectiveRoots;
 		try
 		{
-			var effectiveRoots = LibraryScanner.ComputeEffectiveRoots(libraries);
+			effectiveRoots = LibraryScanner.ComputeEffectiveRoots(libraries);
 			var extensions = await LibraryScanner.GetEnabledExtensions();
 
 			var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, MaxRecursionDepth = 128 };
@@ -149,11 +150,14 @@ public static class AutoScanReconciler
 			var songs = await DatabaseHelper.Instance.LoadSongsFromDB();
 			foreach (var song in songs)
 			{
+				var songDir = Path.GetDirectoryName(song.Path);
+				bool insideEnumeratedRoot = !string.IsNullOrEmpty(songDir) &&
+					effectiveRoots.Any(root => LibraryScanner.IsSameOrNestedPath(songDir, root));
 				var stem = Path.ChangeExtension(song.Path, null);
 				bool lrcExists = !string.IsNullOrEmpty(stem) && lrcStems.Contains(stem);
 				bool currentlyMarked = ((LyricsFlags)song.LyricsFlags).HasFlag(LyricsFlags.ExternalLrc);
 
-				if (lrcExists)
+				if (lrcExists || !insideEnumeratedRoot)
 				{
 					LrcParser.TryLoadExternalLrc(song.Path, out var lrcStatus);
 					if (lrcStatus == ExternalLrcReadStatus.ReadFailed)
