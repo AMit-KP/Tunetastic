@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Media;
@@ -119,7 +119,7 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 			ReadLong(values, nameof(LocalSave.ScanResult_LibraryCount)),
 			ReadLong(values, nameof(LocalSave.ScanResult_SongsCount)),
 			ReadLong(values, nameof(LocalSave.ScanResult_FolderCount)),
-			ReadString(values, nameof(LocalSave.ScanResult_Time)) ?? "Never",
+			ReadString(values, nameof(LocalSave.ScanResult_Time)) ?? LocalizationService.GetString("SongInfo_LastPlayed_Never"),
 			ReadString(values, nameof(LocalSave.ScanResult_Message)));
 	}
 
