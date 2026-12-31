@@ -47,32 +47,45 @@ public sealed partial class SettingsPage : Page
 	private bool _confirmedStopSleepTimer;
 	private bool _isSleepTimerConfirmFlyoutOpen;
 	private bool _isLoadingSettings;
+	private bool _hasInitialized;
+	private bool _aboutSectionInitialized;
 
 	public SettingsPage()
 	{
 		ViewModel = App.GetService<SettingViewModel>();
 		this.InitializeComponent();
 		this.NavigationCacheMode = NavigationCacheMode.Required;
+		this.Loaded += SettingsPage_Loaded;
 		this.Unloaded += (_, _) => UnsubscribeSleepTimerConfirmUpdates();
+
+		clickCounter = 5;
+	}
+
+	private void SettingsPage_Loaded(object sender, RoutedEventArgs e)
+	{
+		if (_hasInitialized)
+		{
+			if (LibraryScanner.IsScanning && FullScan.IsEnabled)
+				ScanButton_Click(null, null);
+			return;
+		}
+
+		_hasInitialized = true;
 
 		var values = Windows.Storage.ApplicationData.Current.LocalSettings.Values;
 
 		LoadAppearanceAndBehaviourSettings(values);
-
-		_ = LoadLibrarySettings(values);
-
 		LoadAudioAndPlayBackSettings(values);
-
-		UpdateExtentionListOnUI();
-
-		LoadAboutSectionSettings(values);
-
 		LoadDataManagementSettings();
 
-		if (LibraryScanner.IsScanning) ScanButton_Click(null, null);
-		Page_ActualThemeChanged(null, null);
+		DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+		{
+			_ = LoadLibrarySettings(values);
+			UpdateExtentionListOnUI();
 
-		clickCounter = 5;
+			if (LibraryScanner.IsScanning && FullScan.IsEnabled)
+				ScanButton_Click(null, null);
+		});
 	}
 
 	/// <summary>
@@ -1631,10 +1644,27 @@ public sealed partial class SettingsPage : Page
 		}
 	}
 
+	private void AboutExpander_Expanded(object? sender, EventArgs e)
+	{
+		if (_aboutSectionInitialized)
+			return;
+
+		_aboutSectionInitialized = true;
+		LoadAboutSectionSettings(Windows.Storage.ApplicationData.Current.LocalSettings.Values);
+		UpdateAboutImages();
+	}
+
+	private void UpdateAboutImages()
+	{
+		var isDark = App.Current.ThemeService.IsDark;
+		SourceCodeImage.Source = new BitmapImage(new Uri(isDark ? "ms-appx:///Assets/Store/GitHub_Invertocat_White.png" : "ms-appx:///Assets/Store/GitHub_Invertocat_Black.png"));
+		MicrosoftStoreImage.Source = new BitmapImage(new Uri(isDark ? "ms-appx:///Assets/Store/MS_Dark.png" : "ms-appx:///Assets/Store/MS_Light.png"));
+	}
+
 	private void Page_ActualThemeChanged(FrameworkElement? sender, object? args)
 	{
-		SourceCodeImage.Source = new BitmapImage(new Uri(App.Current.ThemeService.IsDark ? "ms-appx:///Assets/Store/GitHub_Invertocat_White.png" : "ms-appx:///Assets/Store/GitHub_Invertocat_Black.png"));
-		MicrosoftStoreImage.Source = new BitmapImage(new Uri(App.Current.ThemeService.IsDark ? "ms-appx:///Assets/Store/MS_Dark.png" : "ms-appx:///Assets/Store/MS_Light.png"));
+		if (_aboutSectionInitialized)
+			UpdateAboutImages();
 	}
 
 	private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)

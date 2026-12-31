@@ -629,7 +629,9 @@
 					           Text="About" />
 				</StackPanel>
 
-				<dev:SettingsExpander Description="Tunetastic is a next gen music player for Windows 11 that blends sleek design and deep personalization, turning your library into an experience that’s as unique, expressive and captivating as the music you love. 🎶"
+				<dev:SettingsExpander x:Name="AboutExpander"
+				                      Description="Tunetastic is a next gen music player for Windows 11 that blends sleek design and deep personalization, turning your library into an experience that’s as unique, expressive and captivating as the music you love. 🎶"
+				                      Expanded="AboutExpander_Expanded"
 				                      Header="Tunetastic by AMit-KP"
 				                      HeaderIcon="{dev:BitmapIcon Source=Assets/AppIcon.png}"
 				                      IsExpanded="False">
