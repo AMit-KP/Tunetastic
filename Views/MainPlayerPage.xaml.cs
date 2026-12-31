@@ -37,8 +37,9 @@ public sealed partial class MainPlayerPage : Page
 	private Storyboard? _bgTransitionStoryboard;
 	private int _bgTransitionVersion = 0;
 	private string? _lastCoverArtPath;
-	private Storyboard? _coverTransitionStoryboard;
+	private bool _coverTransitionActive = false;
 	private int _coverTransitionVersion = 0;
+	private bool _isPrimaryCoverTileActive = true;
 
 	private double pageHeight = 0;
 	private double pageWidth = 0;
@@ -116,6 +117,14 @@ public sealed partial class MainPlayerPage : Page
 	{
 		this.InitializeComponent();
 		this.NavigationCacheMode = NavigationCacheMode.Required;
+
+		// Drive cover art Lift & drop exclusively via Composition so XAML never contends for Opacity/Transform.
+		ElementCompositionPreview.SetIsTranslationEnabled(CoverArtTile, true);
+		ElementCompositionPreview.SetIsTranslationEnabled(CoverArtTileNext, true);
+		CoverArtTile.Opacity = 1;
+		CoverArtTileNext.Opacity = 1;
+		ElementCompositionPreview.GetElementVisual(CoverArtTile).Opacity = 1f;
+		ElementCompositionPreview.GetElementVisual(CoverArtTileNext).Opacity = 0f;
 
 		_dispatcherQueue = DispatcherQueue.GetForCurrentThread();
 		_musicPlayer.CurrentSongChanged -= OnCurrentSongChanged;
@@ -213,7 +222,6 @@ public sealed partial class MainPlayerPage : Page
 							if (!string.Equals(_lastCoverArtPath, thumbnailFilePath, StringComparison.OrdinalIgnoreCase))
 							{
 								_lastCoverArtPath = thumbnailFilePath;
-								UpdateCoverArtSize();
 								TransitionCoverArtTo(bitmapImage);
 							}
 							await blurTask;
@@ -238,7 +246,8 @@ public sealed partial class MainPlayerPage : Page
 							updater.Update();
 						}
 
-						UpdateCoverArtSize();
+						if (!_coverTransitionActive)
+							UpdateCoverArtSize();
 						MusicInfoButton.Visibility = Visibility.Visible;
 						AddToPlaylistButton.Visibility = Visibility.Visible;
 						_ = PopulateAddToPlaylistMenu();
@@ -311,11 +320,14 @@ public sealed partial class MainPlayerPage : Page
 		coverArtAspectRatio = 1.0;
 		coverArtImagePixelWidth = 500;
 		coverArtImagePixelHeight = 500;
-		UpdateCoverArtSize();
 		if (!string.Equals(_lastCoverArtPath, appIconPath, StringComparison.OrdinalIgnoreCase))
 		{
 			_lastCoverArtPath = appIconPath;
 			TransitionCoverArtTo(new BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png")));
+		}
+		else
+		{
+			UpdateCoverArtSize();
 		}
 		Title.Text = "Please select a song";
 		ToolTipService.SetToolTip(Title, null);
@@ -341,22 +353,43 @@ public sealed partial class MainPlayerPage : Page
 	/// Updates the dimensions of the cover art on the main player page.
 	/// This method adjusts the width, height, and corner radius of the cover art based on the current page height and the aspect ratio of the cover art.
 	/// </summary>
-	private void UpdateCoverArtSize()
+	private void ApplyTileDimensions(Border tile, double width, double height, CornerRadius cornerRadius)
+	{
+		tile.Width = width;
+		tile.Height = height;
+		tile.CornerRadius = cornerRadius;
+		ElementCompositionPreview.GetElementVisual(tile).CenterPoint =
+			new System.Numerics.Vector3((float)(width / 2), (float)(height / 2), 0f);
+	}
+
+	private (double Width, double Height, CornerRadius CornerRadius) GetTargetCoverArtDimensions()
 	{
 		double availableHeight = pageHeight == 0 ? 500 : pageHeight;
 		double targetHeight = availableHeight * 0.55;
 		double targetWidth = coverArtAspectRatio * targetHeight;
+		return (targetWidth, targetHeight, new CornerRadius(targetHeight / 8));
+	}
+
+	private void UpdateCoverArtSize()
+	{
+		var (targetWidth, targetHeight, cornerRadius) = GetTargetCoverArtDimensions();
 
 		CoverArt.Width = targetWidth;
 		CoverArt.Height = targetHeight;
-		CoverArt.CornerRadius = new CornerRadius(targetHeight / 8);
+		CoverArt.CornerRadius = cornerRadius;
 
-		if (CoverArtImageHost.Clip != null && targetWidth > 0 && targetHeight > 0)
+		if (_coverTransitionActive)
 		{
-			CoverArtImageHost.Clip = new RectangleGeometry
-			{
-				Rect = new Windows.Foundation.Rect(0, 0, targetWidth, targetHeight)
-			};
+			var incoming = GetCoverTile(!_isPrimaryCoverTileActive);
+			ApplyTileDimensions(incoming.Tile, targetWidth, targetHeight, cornerRadius);
+			var outgoing = GetCoverTile(_isPrimaryCoverTileActive);
+			if (!double.IsNaN(outgoing.Tile.Width))
+				CoverArt.Width = Math.Max(outgoing.Tile.Width, targetWidth);
+		}
+		else
+		{
+			var active = GetCoverTile(_isPrimaryCoverTileActive);
+			ApplyTileDimensions(active.Tile, targetWidth, targetHeight, cornerRadius);
 		}
 	}
 
@@ -510,93 +543,151 @@ public sealed partial class MainPlayerPage : Page
 		storyboard.Begin();
 	}
 
-	private void ResetCoverArtTransitionState(bool promotePending)
+	private (Border Tile, ImageBrush Brush) GetCoverTile(bool primary)
+		=> primary
+			? (CoverArtTile, CoverArtImageBrush)
+			: (CoverArtTileNext, CoverArtImageBrushNext);
+
+	private static void StopCoverVisualAnimations(Microsoft.UI.Composition.Visual visual)
 	{
-		if (_coverTransitionStoryboard != null)
-		{
-			if (promotePending && CoverArtImageNext.Source != null && CoverArtImageNext.Opacity >= 0.35)
-				CoverArtImage.Source = CoverArtImageNext.Source;
+		visual.StopAnimation("Opacity");
+		visual.StopAnimation("Scale");
+		visual.StopAnimation("Translation.Y");
+	}
 
-			_coverTransitionStoryboard.Stop();
-			_coverTransitionStoryboard = null;
-		}
+	private void StopCoverArtTransitionAndSettle()
+	{
+		if (!_coverTransitionActive)
+			return;
 
-		CoverArtImage.Opacity = 1;
-		CoverArtImageTransform.ScaleX = 1;
-		CoverArtImageTransform.ScaleY = 1;
+		var outgoing = GetCoverTile(_isPrimaryCoverTileActive);
+		var incoming = GetCoverTile(!_isPrimaryCoverTileActive);
+		var outgoingVisual = ElementCompositionPreview.GetElementVisual(outgoing.Tile);
+		var incomingVisual = ElementCompositionPreview.GetElementVisual(incoming.Tile);
 
-		CoverArtImageNext.Source = null;
-		CoverArtImageNext.Opacity = 0;
-		CoverArtImageNextTransform.TranslateY = 0;
-		CoverArtImageNextTransform.ScaleX = 1;
-		CoverArtImageNextTransform.ScaleY = 1;
+		// A started transition always targets incoming; promote it cleanly when interrupted.
+		bool promoteIncoming = incoming.Brush.ImageSource != null;
+		var winner = promoteIncoming ? incoming : outgoing;
+		var loser = promoteIncoming ? outgoing : incoming;
+		var winnerVisual = promoteIncoming ? incomingVisual : outgoingVisual;
+		var loserVisual = promoteIncoming ? outgoingVisual : incomingVisual;
 
-		CoverArtImageHost.Clip = null;
+		winnerVisual.Opacity = 1f;
+		winnerVisual.Scale = System.Numerics.Vector3.One;
+		winnerVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+
+		loserVisual.Opacity = 0f;
+		loserVisual.Scale = System.Numerics.Vector3.One;
+		loserVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+
+		StopCoverVisualAnimations(winnerVisual);
+		StopCoverVisualAnimations(loserVisual);
+		loser.Brush.ImageSource = null;
+
+		_coverTransitionActive = false;
+		if (promoteIncoming)
+			_isPrimaryCoverTileActive = !_isPrimaryCoverTileActive;
 	}
 
 	private void TransitionCoverArtTo(BitmapImage newBitmap)
 	{
 		var transitionVersion = ++_coverTransitionVersion;
-		ResetCoverArtTransitionState(promotePending: true);
+		StopCoverArtTransitionAndSettle();
 
-		if (CoverArtImage.Source == null)
+		var outgoing = GetCoverTile(_isPrimaryCoverTileActive);
+		var incoming = GetCoverTile(!_isPrimaryCoverTileActive);
+		var outgoingVisual = ElementCompositionPreview.GetElementVisual(outgoing.Tile);
+		var incomingVisual = ElementCompositionPreview.GetElementVisual(incoming.Tile);
+
+		var (targetWidth, targetHeight, cornerRadius) = GetTargetCoverArtDimensions();
+
+		if (outgoing.Brush.ImageSource == null)
 		{
-			CoverArtImage.Source = newBitmap;
+			CoverArt.Width = targetWidth;
+			CoverArt.Height = targetHeight;
+			CoverArt.CornerRadius = cornerRadius;
+			ApplyTileDimensions(outgoing.Tile, targetWidth, targetHeight, cornerRadius);
+			outgoing.Brush.ImageSource = newBitmap;
+			outgoingVisual.Opacity = 1f;
+			outgoingVisual.Scale = System.Numerics.Vector3.One;
+			outgoingVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
 			return;
 		}
 
-		var duration = new Duration(TimeSpan.FromMilliseconds(400));
-		var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-		var storyboard = new Storyboard();
+		// Ensure CoverArt is wide/tall enough for both tiles without shrinking during transitions,
+		// so neither tile is re-arranged or forced to re-rasterize its ImageBrush.
+		double outgoingWidth = !double.IsNaN(outgoing.Tile.Width) && outgoing.Tile.Width > 0 ? outgoing.Tile.Width : targetWidth;
+		double outgoingHeight = !double.IsNaN(outgoing.Tile.Height) && outgoing.Tile.Height > 0 ? outgoing.Tile.Height : targetHeight;
+		double requiredWidth = Math.Max(outgoingWidth, targetWidth);
+		double requiredHeight = Math.Max(outgoingHeight, targetHeight);
+		if (double.IsNaN(CoverArt.Width) || CoverArt.Width < requiredWidth)
+			CoverArt.Width = requiredWidth;
+		if (double.IsNaN(CoverArt.Height) || CoverArt.Height < requiredHeight)
+			CoverArt.Height = requiredHeight;
 
-		if (CoverArt.Width > 0 && CoverArt.Height > 0)
-		{
-			CoverArtImageHost.Clip = new RectangleGeometry
-			{
-				Rect = new Windows.Foundation.Rect(0, 0, CoverArt.Width, CoverArt.Height)
-			};
-		}
+		ApplyTileDimensions(incoming.Tile, targetWidth, targetHeight, cornerRadius);
 
-		CoverArtImageNext.Source = newBitmap;
-		CoverArtImageNext.Opacity = 0;
-		CoverArtImageNextTransform.TranslateY = 18;
-		CoverArtImageNextTransform.ScaleX = 0.97;
-		CoverArtImageNextTransform.ScaleY = 0.97;
+		var duration = TimeSpan.FromMilliseconds(400);
+		var ease = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.16f, 1f), new System.Numerics.Vector2(0.3f, 1f));
 
-		AddDoubleAnimation(storyboard, CoverArtImage, "Opacity", 1, 0, duration, easing);
-		AddDoubleAnimation(storyboard, CoverArtImageTransform, "ScaleX", 1, 0.96, duration, easing);
-		AddDoubleAnimation(storyboard, CoverArtImageTransform, "ScaleY", 1, 0.96, duration, easing);
+		incoming.Brush.ImageSource = newBitmap;
 
-		AddDoubleAnimation(storyboard, CoverArtImageNext, "Opacity", 0, 1, duration, easing);
-		AddDoubleAnimation(storyboard, CoverArtImageNextTransform, "TranslateY", 18, 0, duration, easing);
-		AddDoubleAnimation(storyboard, CoverArtImageNextTransform, "ScaleX", 0.97, 1, duration, easing);
-		AddDoubleAnimation(storyboard, CoverArtImageNextTransform, "ScaleY", 0.97, 1, duration, easing);
+		// Set base values to the final end states BEFORE starting animations so
+		// StopAnimation on completion can never revert outgoing back to Opacity=1
+		// or incoming back to Opacity=0 for a frame.
+		outgoingVisual.Opacity = 0f;
+		outgoingVisual.Scale = System.Numerics.Vector3.One;
+		outgoingVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
 
-		storyboard.Completed += (_, _) =>
+		incomingVisual.Opacity = 1f;
+		incomingVisual.Scale = System.Numerics.Vector3.One;
+		incomingVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+
+		var outOpacity = compositor.CreateScalarKeyFrameAnimation();
+		outOpacity.InsertKeyFrame(0f, 1f);
+		outOpacity.InsertKeyFrame(1f, 0f, ease);
+		outOpacity.Duration = duration;
+
+		var outScale = compositor.CreateVector3KeyFrameAnimation();
+		outScale.InsertKeyFrame(0f, System.Numerics.Vector3.One);
+		outScale.InsertKeyFrame(1f, new System.Numerics.Vector3(0.96f, 0.96f, 1f), ease);
+		outScale.Duration = duration;
+
+		var inOpacity = compositor.CreateScalarKeyFrameAnimation();
+		inOpacity.InsertKeyFrame(0f, 0f);
+		inOpacity.InsertKeyFrame(1f, 1f, ease);
+		inOpacity.Duration = duration;
+
+		var inScale = compositor.CreateVector3KeyFrameAnimation();
+		inScale.InsertKeyFrame(0f, new System.Numerics.Vector3(0.97f, 0.97f, 1f));
+		inScale.InsertKeyFrame(1f, System.Numerics.Vector3.One, ease);
+		inScale.Duration = duration;
+
+		var inTranslateY = compositor.CreateScalarKeyFrameAnimation();
+		inTranslateY.InsertKeyFrame(0f, 18f);
+		inTranslateY.InsertKeyFrame(1f, 0f, ease);
+		inTranslateY.Duration = duration;
+
+		_coverTransitionActive = true;
+		var batch = compositor.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
+		outgoingVisual.StartAnimation("Opacity", outOpacity);
+		outgoingVisual.StartAnimation("Scale", outScale);
+		incomingVisual.StartAnimation("Opacity", inOpacity);
+		incomingVisual.StartAnimation("Scale", inScale);
+		incomingVisual.StartAnimation("Translation.Y", inTranslateY);
+		batch.End();
+
+		batch.Completed += (_, _) =>
 		{
 			if (transitionVersion != _coverTransitionVersion)
 				return;
 
-			CoverArtImage.Source = newBitmap;
-			ResetCoverArtTransitionState(promotePending: false);
+			// Leave incoming visual and outer CoverArt bounds completely untouched on completion
+			// so WinUI triggers zero layout/brush invalidation pass on the visible tile.
+			outgoing.Brush.ImageSource = null;
+			_coverTransitionActive = false;
+			_isPrimaryCoverTileActive = !_isPrimaryCoverTileActive;
 		};
-
-		_coverTransitionStoryboard = storyboard;
-		storyboard.Begin();
-	}
-
-	private static void AddDoubleAnimation(Storyboard storyboard, DependencyObject target, string property, double from, double to, Duration duration, EasingFunctionBase easing)
-	{
-		var anim = new DoubleAnimation
-		{
-			From = from,
-			To = to,
-			Duration = duration,
-			EasingFunction = easing
-		};
-		Storyboard.SetTarget(anim, target);
-		Storyboard.SetTargetProperty(anim, property);
-		storyboard.Children.Add(anim);
 	}
 
 	/// <summary>
@@ -868,6 +959,14 @@ public sealed partial class MainPlayerPage : Page
 	{
 		if (_isTilted) return;
 		_isTilted = true;
+
+		if (!_coverTransitionActive)
+		{
+			var (finalWidth, finalHeight, finalRadius) = GetTargetCoverArtDimensions();
+			CoverArt.Width = finalWidth;
+			CoverArt.Height = finalHeight;
+			CoverArt.CornerRadius = finalRadius;
+		}
 
 		CalculateLyricsLayout(out double left, out double top, out double width, out double height);
 		lyricsTargetWidth = width;

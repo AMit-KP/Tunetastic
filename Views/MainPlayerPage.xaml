@@ -263,27 +263,37 @@
 			</Grid.RenderTransform>
 
 			<Grid x:Name="CoverArtImageHost">
-				<Image x:Name="CoverArtImage"
-				       RenderTransformOrigin="0.5,0.5"
-				       Stretch="Fill">
-					<Image.RenderTransform>
-						<CompositeTransform x:Name="CoverArtImageTransform"
+				<Border x:Name="CoverArtTile"
+				        HorizontalAlignment="Center"
+				        VerticalAlignment="Center"
+				        RenderTransformOrigin="0.5,0.5">
+					<Border.RenderTransform>
+						<CompositeTransform x:Name="CoverArtTileTransform"
 						                    ScaleX="1"
 						                    ScaleY="1" />
-					</Image.RenderTransform>
-				</Image>
+					</Border.RenderTransform>
+					<Border.Background>
+						<ImageBrush x:Name="CoverArtImageBrush"
+						            Stretch="Fill" />
+					</Border.Background>
+				</Border>
 
-				<Image x:Name="CoverArtImageNext"
-				       Opacity="0"
-				       RenderTransformOrigin="0.5,0.5"
-				       Stretch="Fill">
-					<Image.RenderTransform>
-						<CompositeTransform x:Name="CoverArtImageNextTransform"
+				<Border x:Name="CoverArtTileNext"
+				        HorizontalAlignment="Center"
+				        VerticalAlignment="Center"
+				        Opacity="0"
+				        RenderTransformOrigin="0.5,0.5">
+					<Border.RenderTransform>
+						<CompositeTransform x:Name="CoverArtTileNextTransform"
 						                    ScaleX="1"
 						                    ScaleY="1"
 						                    TranslateY="0" />
-					</Image.RenderTransform>
-				</Image>
+					</Border.RenderTransform>
+					<Border.Background>
+						<ImageBrush x:Name="CoverArtImageBrushNext"
+						            Stretch="Fill" />
+					</Border.Background>
+				</Border>
 			</Grid>
 
 			<Border x:Name="LeftEdge"
