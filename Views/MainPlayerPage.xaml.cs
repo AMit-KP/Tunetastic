@@ -1,10 +1,13 @@
-﻿using System.Text;
+﻿using System.Runtime.InteropServices.WindowsRuntime;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 using Tunetastic.Views.LibraryViews;
 using Windows.Media;
 using Windows.Storage;
@@ -26,7 +29,10 @@ public sealed partial class MainPlayerPage : Page
 	private readonly MusicPlayer _musicPlayer = MusicPlayer.Instance;
 	private readonly DispatcherQueue _dispatcherQueue;
 
-	BitmapImage? BGbitmapImage = null;
+	private string? _lastBackgroundImagePath;
+	private double _lastBackgroundBlurAmount = -1;
+	private WriteableBitmap? _cachedBackgroundBitmap;
+	private int _backgroundLoadVersion = 0;
 	private int _navigationGeneration = 0;
 
 	private double pageHeight = 0;
@@ -106,7 +112,6 @@ public sealed partial class MainPlayerPage : Page
 		this.InitializeComponent();
 		this.NavigationCacheMode = NavigationCacheMode.Required;
 
-		BlurEffect.Amount = 50 + (double.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MainPlayerBGBlurValue)]?.ToString() ?? "5") * 10);
 		_dispatcherQueue = DispatcherQueue.GetForCurrentThread();
 		_musicPlayer.CurrentSongChanged -= OnCurrentSongChanged;
 		_musicPlayer.CurrentSongChanged += OnCurrentSongChanged;
@@ -189,19 +194,19 @@ public sealed partial class MainPlayerPage : Page
 
 						if (File.Exists(thumbnailFilePath))
 						{
+							var blurTask = UpdateBackgroundBlurAsync(thumbnailFilePath, GetMainPlayerBlurAmount());
+
 							StorageFile file = await StorageFile.GetFileFromPathAsync(thumbnailFilePath);
 							using IRandomAccessStream stream = await file.OpenAsync(FileAccessMode.Read);
 							BitmapImage bitmapImage = new BitmapImage();
 							await bitmapImage.SetSourceAsync(stream);
-
-							BGbitmapImage = bitmapImage;
-							BackgroundImage.Source = bitmapImage;
 
 							coverArtImagePixelWidth = bitmapImage.PixelWidth;
 							coverArtImagePixelHeight = bitmapImage.PixelHeight;
 							coverArtAspectRatio = coverArtImagePixelWidth > 0 && coverArtImagePixelHeight > 0 ? (double)coverArtImagePixelWidth / coverArtImagePixelHeight : 1.0;
 
 							CoverArtImage.Source = bitmapImage;
+							await blurTask;
 						}
 
 						if ((Title.Text + "\n" + Artist.Text).Length > 128)
@@ -291,13 +296,13 @@ public sealed partial class MainPlayerPage : Page
 
 		if (MusicPlayer.Instance.SMTC != null)
 			MusicPlayer.Instance.SMTC.DisplayUpdater.ClearAll();
-		BGbitmapImage = new BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png"));
-		BackgroundImage.Source = BGbitmapImage;
+		var appIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png");
+		_ = UpdateBackgroundBlurAsync(appIconPath, GetMainPlayerBlurAmount());
 		coverArtAspectRatio = 1.0;
 		coverArtImagePixelWidth = 500;
 		coverArtImagePixelHeight = 500;
 		UpdateCoverArtSize();
-		CoverArtImage.Source = BGbitmapImage;
+		CoverArtImage.Source = new BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png"));
 		Title.Text = "Please select a song";
 		ToolTipService.SetToolTip(Title, null);
 		Artist.Text = string.Empty;
@@ -352,6 +357,86 @@ public sealed partial class MainPlayerPage : Page
 	}
 
 
+	private static double GetMainPlayerBlurAmount()
+	{
+		var raw = Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MainPlayerBGBlurValue)]?.ToString();
+		double sliderValue = double.TryParse(raw, out var parsed) ? parsed : 5;
+		sliderValue = Math.Clamp(sliderValue, 1, 10);
+		return 85 + (sliderValue * 15);
+	}
+
+	private static (int Width, int Height, byte[] Pixels)? CreateBlurredBackgroundPixels(string filePath, double blurAmount)
+	{
+		if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+			return null;
+
+		const int maxDimension = 96;
+		using var image = SixLabors.ImageSharp.Image.Load<Bgra32>(filePath);
+		image.Mutate(x =>
+		{
+			x.Resize(new ResizeOptions
+			{
+				Size = new SixLabors.ImageSharp.Size(maxDimension, maxDimension),
+				Mode = ResizeMode.Max
+			});
+			float sigma = (float)Math.Clamp(blurAmount * maxDimension / 1000.0, 2.0, 24.0);
+			x.GaussianBlur(sigma);
+		});
+
+		var pixels = new byte[image.Width * image.Height * 4];
+		image.CopyPixelDataTo(pixels);
+
+		// WriteableBitmap expects premultiplied BGRA pixels.
+		for (int i = 0; i < pixels.Length; i += 4)
+		{
+			byte a = pixels[i + 3];
+			if (a < 255)
+			{
+				pixels[i] = (byte)((pixels[i] * a + 127) / 255);
+				pixels[i + 1] = (byte)((pixels[i + 1] * a + 127) / 255);
+				pixels[i + 2] = (byte)((pixels[i + 2] * a + 127) / 255);
+			}
+		}
+
+		return (image.Width, image.Height, pixels);
+	}
+
+	private async Task UpdateBackgroundBlurAsync(string filePath, double blurAmount)
+	{
+		if (_cachedBackgroundBitmap != null &&
+			string.Equals(_lastBackgroundImagePath, filePath, StringComparison.OrdinalIgnoreCase) &&
+			Math.Abs(_lastBackgroundBlurAmount - blurAmount) <= double.Epsilon)
+		{
+			if (!ReferenceEquals(BackgroundImage.Source, _cachedBackgroundBitmap))
+				BackgroundImage.Source = _cachedBackgroundBitmap;
+			return;
+		}
+
+		var loadVersion = ++_backgroundLoadVersion;
+		try
+		{
+			var result = await Task.Run(() => CreateBlurredBackgroundPixels(filePath, blurAmount));
+			if (loadVersion != _backgroundLoadVersion || result is not var (width, height, pixels))
+				return;
+
+			var bitmap = new WriteableBitmap(width, height);
+			using (var stream = bitmap.PixelBuffer.AsStream())
+			{
+				stream.Write(pixels, 0, pixels.Length);
+			}
+			bitmap.Invalidate();
+
+			_cachedBackgroundBitmap = bitmap;
+			_lastBackgroundImagePath = filePath;
+			_lastBackgroundBlurAmount = blurAmount;
+			BackgroundImage.Source = bitmap;
+		}
+		catch
+		{
+			// Leave the existing background intact if loading or blurring fails.
+		}
+	}
+
 	/// <summary>
 	/// Executes tasks when navigation to the MainPlayerPage occurs.
 	/// This method ensures the page's UI components and data are initialized or updated appropriately based on the navigation event context.
@@ -361,27 +446,28 @@ public sealed partial class MainPlayerPage : Page
 	{
 		base.OnNavigatedTo(e);
 		var navigationGeneration = ++_navigationGeneration;
-		BlurEffect.Amount = 50 + (double.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MainPlayerBGBlurValue)]?.ToString() ?? "5") * 10);
-		BackgroundImage.Opacity = 0;
+		var blurAmount = GetMainPlayerBlurAmount();
+
+		if (!string.IsNullOrEmpty(_lastBackgroundImagePath) &&
+			Math.Abs(blurAmount - _lastBackgroundBlurAmount) > double.Epsilon)
+		{
+			_ = UpdateBackgroundBlurAsync(_lastBackgroundImagePath, blurAmount);
+		}
+
 		await UpdateUI();
 		if (navigationGeneration != _navigationGeneration)
 			return;
-
-		BackgroundImage.Source = BGbitmapImage;
-		BackgroundImage.Opacity = 1;
 	}
 
 	/// <summary>
 	/// Executes tasks when navigation away from the MainPlayerPage occurs.
-	/// This method clears resources and resets the page state to improve performance and free up memory.
+	/// Keeps the tiny pre-blurred background bitmap cached so returning displays it on the first frame.
 	/// </summary>
 	/// <param name="e">Provides data for the navigation event, including mode and parameters associated with the navigation request.</param>
 	protected override void OnNavigatedFrom(NavigationEventArgs e)
 	{
 		base.OnNavigatedFrom(e);
 		_navigationGeneration++;
-		BGbitmapImage = null;
-		BackgroundImage.Source = null;
 	}
 
 	/// <summary>

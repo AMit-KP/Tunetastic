@@ -6,7 +6,6 @@
       xmlns:dev="using:DevWinUI"
       xmlns:local="using:Tunetastic"
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-      xmlns:media="using:CommunityToolkit.WinUI.Media"
       SizeChanged="Page_SizeChanged"
       mc:Ignorable="d">
 
@@ -222,17 +221,7 @@
 		<Grid HorizontalAlignment="Stretch"
 		      VerticalAlignment="Stretch">
 			<Image x:Name="BackgroundImage"
-			       Opacity="0"
 			       Stretch="Fill" />
-			<Border x:Name="BlurBorder"
-			        HorizontalAlignment="Stretch"
-			        VerticalAlignment="Stretch"
-			        BorderBrush="Transparent"
-			        BorderThickness="0">
-				<Border.Background>
-					<media:BackdropBlurBrush x:Name="BlurEffect" />
-				</Border.Background>
-			</Border>
 		</Grid>
 
 		<Border x:Name="ShadowLayer"
