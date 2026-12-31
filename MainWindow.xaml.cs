@@ -9,8 +9,7 @@ namespace Tunetastic.Views;
 
 public sealed partial class MainWindow : WindowEx
 {
-	private DevWinUI.SnowFlakeEffect? _snowFlakeOverlay;
-	private bool _snowFlakeStarted;
+	private SnowFlakeOverlay? _snowFlakeOverlay;
 
 	private OverlappedPresenter overlappedPresenter;
 	public AppWindow CurrentAppWindow { get; }
@@ -31,6 +30,7 @@ public sealed partial class MainWindow : WindowEx
 		UpdateSeasonalSnowFlakeEffect();
 
 		CurrentAppWindow = this.AppWindow;
+		CurrentAppWindow.Changed += MainWindow_AppWindowChanged;
 		ExtendsContentIntoTitleBar = true;
 		modernSystemMenu = new ModernSystemMenu(this, TitlebarMenuFlyout);
 		overlappedPresenter = ((OverlappedPresenter)AppWindow.Presenter);
@@ -165,6 +165,7 @@ public sealed partial class MainWindow : WindowEx
 	public async void MinimizeToTray()
 	{
 		this.Hide();
+		UpdateSnowFlakePauseState();
 		var handle = await GlobalNotification.InfoAsync(
 			"Minimized to system tray.",
 			subTitle: "System Tray",
@@ -200,6 +201,7 @@ public sealed partial class MainWindow : WindowEx
 		_trayMinimizedNotificationHandle?.Close();
 		_trayMinimizedNotificationHandle = null;
 		this.Show();
+		UpdateSnowFlakePauseState();
 		this.Activate();
 		this.BringToFront();
 	}
@@ -214,6 +216,8 @@ public sealed partial class MainWindow : WindowEx
 	{
 		this.Closed -= MainWindowClose;
 		this.Closed -= MinimizeToTray;
+		CurrentAppWindow.Changed -= MainWindow_AppWindowChanged;
+		DisposeSnowFlakeOverlay();
 		SleepTimerService.Instance.ExitRequested -= OnSleepTimerExitRequested;
 		RemoveTrayIcon();
 		await Task.Delay(100);
@@ -263,12 +267,28 @@ public sealed partial class MainWindow : WindowEx
 		}
 
 		UpdateSeasonalSnowFlakeEffect();
+		UpdateSnowFlakePauseState();
 	}
 
 	private static bool IsSnowSeason()
 	{
 		var today = DateTime.Today;
 		return (today.Month == 12 && today.Day >= 25) || (today.Month == 1 && today.Day <= 15);
+	}
+
+	private void MainWindow_AppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+	{
+		if (args.DidPresenterChange || args.DidVisibilityChange)
+			UpdateSnowFlakePauseState();
+	}
+
+	private void UpdateSnowFlakePauseState()
+	{
+		if (_snowFlakeOverlay is null)
+			return;
+
+		bool isMinimized = overlappedPresenter?.State == OverlappedPresenterState.Minimized;
+		_snowFlakeOverlay.IsPaused = isMinimized || !Visible;
 	}
 
 	private void UpdateSeasonalSnowFlakeEffect()
@@ -278,15 +298,7 @@ public sealed partial class MainWindow : WindowEx
 			if (_snowFlakeOverlay is not null)
 				return;
 
-			_snowFlakeOverlay = new DevWinUI.SnowFlakeEffect
-			{
-				FlakeCount = 200,
-				IsHitTestVisible = false,
-				AutoStart = false
-			};
-			_snowFlakeStarted = false;
-			_snowFlakeOverlay.Loaded += OnSnowFlakeOverlayLoaded;
-			_snowFlakeOverlay.SizeChanged += OnSnowFlakeOverlaySizeChanged;
+			_snowFlakeOverlay = new SnowFlakeOverlay();
 
 			int insertIndex = RootGrid.Children.IndexOf(CaptionToolTip);
 			if (insertIndex >= 0)
@@ -294,42 +306,22 @@ public sealed partial class MainWindow : WindowEx
 			else
 				RootGrid.Children.Add(_snowFlakeOverlay);
 
-			TryStartSnowFlakeOverlay();
+			UpdateSnowFlakePauseState();
 		}
-		else if (_snowFlakeOverlay is not null)
+		else
 		{
-			_snowFlakeOverlay.Loaded -= OnSnowFlakeOverlayLoaded;
-			_snowFlakeOverlay.SizeChanged -= OnSnowFlakeOverlaySizeChanged;
-			_snowFlakeOverlay.Stop();
-			RootGrid.Children.Remove(_snowFlakeOverlay);
-			_snowFlakeOverlay = null;
-			_snowFlakeStarted = false;
+			DisposeSnowFlakeOverlay();
 		}
 	}
 
-	private void OnSnowFlakeOverlayLoaded(object sender, RoutedEventArgs e)
+	private void DisposeSnowFlakeOverlay()
 	{
-		TryStartSnowFlakeOverlay();
-	}
-
-	private void OnSnowFlakeOverlaySizeChanged(object sender, SizeChangedEventArgs e)
-	{
-		TryStartSnowFlakeOverlay();
-	}
-
-	private void TryStartSnowFlakeOverlay()
-	{
-		if (_snowFlakeStarted || _snowFlakeOverlay is null)
+		if (_snowFlakeOverlay is null)
 			return;
 
-		if (!_snowFlakeOverlay.IsLoaded || _snowFlakeOverlay.ActualWidth <= 0 || _snowFlakeOverlay.ActualHeight <= 0)
-			return;
-
-		_snowFlakeOverlay.ApplyTemplate();
-		_snowFlakeStarted = true;
-		_snowFlakeOverlay.Loaded -= OnSnowFlakeOverlayLoaded;
-		_snowFlakeOverlay.SizeChanged -= OnSnowFlakeOverlaySizeChanged;
-		_snowFlakeOverlay.Start();
+		RootGrid.Children.Remove(_snowFlakeOverlay);
+		_snowFlakeOverlay.Dispose();
+		_snowFlakeOverlay = null;
 	}
 
 	/// <summary>
