@@ -226,6 +226,9 @@
 
 				<!--  Audio & Playback  -->
 
+				<StackPanel x:Name="AudioSection"
+				            x:Load="False"
+				            Spacing="15">
 				<StackPanel Orientation="Horizontal"
 				            Spacing="10">
 					<FontIcon FontSize="{Binding ElementName=AudioTextBlock, Path=FontSize}"
@@ -401,9 +404,13 @@
 						              ToolTipService.ToolTip="Show letter monograms (S, L, T)." />
 					</ComboBox>
 				</dev:SettingsCard>
+				</StackPanel>
 
 				<!--  Appearance & behavior  -->
 
+				<StackPanel x:Name="AppearanceSection"
+				            x:Load="False"
+				            Spacing="15">
 				<StackPanel Orientation="Horizontal"
 				            Spacing="10">
 					<FontIcon FontSize="{Binding ElementName=AppearanceTextBlock, Path=FontSize}"
@@ -618,9 +625,13 @@
 						</dev:SettingsCard>
 					</dev:SettingsExpander.Items>
 				</dev:SettingsExpander>
+				</StackPanel>
 
 				<!--  About  -->
 
+				<StackPanel x:Name="AboutSection"
+				            x:Load="False"
+				            Spacing="15">
 				<StackPanel Orientation="Horizontal"
 				            Spacing="10">
 					<FontIcon FontSize="{Binding ElementName=AboutTextBlock, Path=FontSize}"
@@ -744,9 +755,13 @@
 					                 NavigateUri="https://t.me/MusicsHuntersbot?start=_tgr_qQ7b1WQ1NmM1"
 					                 Visibility="Collapsed" />
 				</dev:SettingsCard>
+				</StackPanel>
 
 				<!--  Data Management  -->
 
+				<StackPanel x:Name="DataManagementSection"
+				            x:Load="False"
+				            Spacing="15">
 				<StackPanel Orientation="Horizontal"
 				            Spacing="10">
 					<FontIcon FontSize="{Binding ElementName=DataManagementTextBlock, Path=FontSize}"
@@ -820,6 +835,7 @@
 						</Button.Flyout>
 					</Button>
 				</dev:SettingsCard>
+				</StackPanel>
 			</StackPanel>
 		</ScrollView>
 		<controls:CustomScrollbar x:Name="SettingsScrollbar"

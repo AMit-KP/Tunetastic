@@ -50,6 +50,8 @@ public sealed partial class SettingsPage : Page
 	private bool _hasInitialized;
 	private bool _aboutSectionInitialized;
 	private bool _isOpeningCategoryDialog;
+	private bool _progressiveLoadRunning;
+	private int _progressiveLoadStep;
 
 	public SettingsPage()
 	{
@@ -68,24 +70,62 @@ public sealed partial class SettingsPage : Page
 		{
 			if (LibraryScanner.IsScanning && FullScan.IsEnabled)
 				ScanButton_Click(null, null);
+			if (_progressiveLoadStep < 5 && !_progressiveLoadRunning)
+				EnqueueNextSection(Windows.Storage.ApplicationData.Current.LocalSettings.Values);
 			return;
 		}
 
 		_hasInitialized = true;
 
 		var values = Windows.Storage.ApplicationData.Current.LocalSettings.Values;
+		EnqueueNextSection(values);
+	}
 
-		LoadAppearanceAndBehaviourSettings(values);
-		LoadAudioAndPlayBackSettings(values);
-		LoadDataManagementSettings();
+	private void EnqueueNextSection(IPropertySet values)
+	{
+		if (_progressiveLoadStep >= 5)
+		{
+			_progressiveLoadRunning = false;
+			return;
+		}
 
+		_progressiveLoadRunning = true;
 		DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
 		{
-			_ = LoadLibrarySettings(values);
-			UpdateExtentionListOnUI();
+			switch (_progressiveLoadStep++)
+			{
+				case 0:
+					_ = LoadLibrarySettings(values);
+					UpdateExtentionListOnUI();
+					if (LibraryScanner.IsScanning && FullScan.IsEnabled)
+						ScanButton_Click(null, null);
+					break;
 
-			if (LibraryScanner.IsScanning && FullScan.IsEnabled)
-				ScanButton_Click(null, null);
+				case 1:
+					if (AudioSection is null)
+						FindName(nameof(AudioSection));
+					LoadAudioAndPlayBackSettings(values);
+					break;
+
+				case 2:
+					if (AppearanceSection is null)
+						FindName(nameof(AppearanceSection));
+					LoadAppearanceAndBehaviourSettings(values);
+					break;
+
+				case 3:
+					if (AboutSection is null)
+						FindName(nameof(AboutSection));
+					break;
+
+				case 4:
+					if (DataManagementSection is null)
+						FindName(nameof(DataManagementSection));
+					LoadDataManagementSettings();
+					break;
+			}
+
+			EnqueueNextSection(values);
 		});
 	}
 
