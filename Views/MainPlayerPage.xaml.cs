@@ -36,6 +36,9 @@ public sealed partial class MainPlayerPage : Page
 	private int _navigationGeneration = 0;
 	private Storyboard? _bgTransitionStoryboard;
 	private int _bgTransitionVersion = 0;
+	private string? _lastCoverArtPath;
+	private Storyboard? _coverTransitionStoryboard;
+	private int _coverTransitionVersion = 0;
 
 	private double pageHeight = 0;
 	private double pageWidth = 0;
@@ -207,7 +210,12 @@ public sealed partial class MainPlayerPage : Page
 							coverArtImagePixelHeight = bitmapImage.PixelHeight;
 							coverArtAspectRatio = coverArtImagePixelWidth > 0 && coverArtImagePixelHeight > 0 ? (double)coverArtImagePixelWidth / coverArtImagePixelHeight : 1.0;
 
-							CoverArtImage.Source = bitmapImage;
+							if (!string.Equals(_lastCoverArtPath, thumbnailFilePath, StringComparison.OrdinalIgnoreCase))
+							{
+								_lastCoverArtPath = thumbnailFilePath;
+								UpdateCoverArtSize();
+								TransitionCoverArtTo(bitmapImage);
+							}
 							await blurTask;
 						}
 
@@ -304,7 +312,11 @@ public sealed partial class MainPlayerPage : Page
 		coverArtImagePixelWidth = 500;
 		coverArtImagePixelHeight = 500;
 		UpdateCoverArtSize();
-		CoverArtImage.Source = new BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png"));
+		if (!string.Equals(_lastCoverArtPath, appIconPath, StringComparison.OrdinalIgnoreCase))
+		{
+			_lastCoverArtPath = appIconPath;
+			TransitionCoverArtTo(new BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png")));
+		}
 		Title.Text = "Please select a song";
 		ToolTipService.SetToolTip(Title, null);
 		Artist.Text = string.Empty;
@@ -338,6 +350,14 @@ public sealed partial class MainPlayerPage : Page
 		CoverArt.Width = targetWidth;
 		CoverArt.Height = targetHeight;
 		CoverArt.CornerRadius = new CornerRadius(targetHeight / 8);
+
+		if (CoverArtImageHost.Clip != null && targetWidth > 0 && targetHeight > 0)
+		{
+			CoverArtImageHost.Clip = new RectangleGeometry
+			{
+				Rect = new Windows.Foundation.Rect(0, 0, targetWidth, targetHeight)
+			};
+		}
 	}
 
 	private void UpdateLyricsGrid()
@@ -488,6 +508,95 @@ public sealed partial class MainPlayerPage : Page
 
 		_bgTransitionStoryboard = storyboard;
 		storyboard.Begin();
+	}
+
+	private void ResetCoverArtTransitionState(bool promotePending)
+	{
+		if (_coverTransitionStoryboard != null)
+		{
+			if (promotePending && CoverArtImageNext.Source != null && CoverArtImageNext.Opacity >= 0.35)
+				CoverArtImage.Source = CoverArtImageNext.Source;
+
+			_coverTransitionStoryboard.Stop();
+			_coverTransitionStoryboard = null;
+		}
+
+		CoverArtImage.Opacity = 1;
+		CoverArtImageTransform.ScaleX = 1;
+		CoverArtImageTransform.ScaleY = 1;
+
+		CoverArtImageNext.Source = null;
+		CoverArtImageNext.Opacity = 0;
+		CoverArtImageNextTransform.TranslateY = 0;
+		CoverArtImageNextTransform.ScaleX = 1;
+		CoverArtImageNextTransform.ScaleY = 1;
+
+		CoverArtImageHost.Clip = null;
+	}
+
+	private void TransitionCoverArtTo(BitmapImage newBitmap)
+	{
+		var transitionVersion = ++_coverTransitionVersion;
+		ResetCoverArtTransitionState(promotePending: true);
+
+		if (CoverArtImage.Source == null)
+		{
+			CoverArtImage.Source = newBitmap;
+			return;
+		}
+
+		var duration = new Duration(TimeSpan.FromMilliseconds(400));
+		var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+		var storyboard = new Storyboard();
+
+		if (CoverArt.Width > 0 && CoverArt.Height > 0)
+		{
+			CoverArtImageHost.Clip = new RectangleGeometry
+			{
+				Rect = new Windows.Foundation.Rect(0, 0, CoverArt.Width, CoverArt.Height)
+			};
+		}
+
+		CoverArtImageNext.Source = newBitmap;
+		CoverArtImageNext.Opacity = 0;
+		CoverArtImageNextTransform.TranslateY = 18;
+		CoverArtImageNextTransform.ScaleX = 0.97;
+		CoverArtImageNextTransform.ScaleY = 0.97;
+
+		AddDoubleAnimation(storyboard, CoverArtImage, "Opacity", 1, 0, duration, easing);
+		AddDoubleAnimation(storyboard, CoverArtImageTransform, "ScaleX", 1, 0.96, duration, easing);
+		AddDoubleAnimation(storyboard, CoverArtImageTransform, "ScaleY", 1, 0.96, duration, easing);
+
+		AddDoubleAnimation(storyboard, CoverArtImageNext, "Opacity", 0, 1, duration, easing);
+		AddDoubleAnimation(storyboard, CoverArtImageNextTransform, "TranslateY", 18, 0, duration, easing);
+		AddDoubleAnimation(storyboard, CoverArtImageNextTransform, "ScaleX", 0.97, 1, duration, easing);
+		AddDoubleAnimation(storyboard, CoverArtImageNextTransform, "ScaleY", 0.97, 1, duration, easing);
+
+		storyboard.Completed += (_, _) =>
+		{
+			if (transitionVersion != _coverTransitionVersion)
+				return;
+
+			CoverArtImage.Source = newBitmap;
+			ResetCoverArtTransitionState(promotePending: false);
+		};
+
+		_coverTransitionStoryboard = storyboard;
+		storyboard.Begin();
+	}
+
+	private static void AddDoubleAnimation(Storyboard storyboard, DependencyObject target, string property, double from, double to, Duration duration, EasingFunctionBase easing)
+	{
+		var anim = new DoubleAnimation
+		{
+			From = from,
+			To = to,
+			Duration = duration,
+			EasingFunction = easing
+		};
+		Storyboard.SetTarget(anim, target);
+		Storyboard.SetTargetProperty(anim, property);
+		storyboard.Children.Add(anim);
 	}
 
 	/// <summary>

@@ -262,8 +262,29 @@
 				                    TranslateX="0" />
 			</Grid.RenderTransform>
 
-			<Image x:Name="CoverArtImage"
-			       Stretch="Fill" />
+			<Grid x:Name="CoverArtImageHost">
+				<Image x:Name="CoverArtImage"
+				       RenderTransformOrigin="0.5,0.5"
+				       Stretch="Fill">
+					<Image.RenderTransform>
+						<CompositeTransform x:Name="CoverArtImageTransform"
+						                    ScaleX="1"
+						                    ScaleY="1" />
+					</Image.RenderTransform>
+				</Image>
+
+				<Image x:Name="CoverArtImageNext"
+				       Opacity="0"
+				       RenderTransformOrigin="0.5,0.5"
+				       Stretch="Fill">
+					<Image.RenderTransform>
+						<CompositeTransform x:Name="CoverArtImageNextTransform"
+						                    ScaleX="1"
+						                    ScaleY="1"
+						                    TranslateY="0" />
+					</Image.RenderTransform>
+				</Image>
+			</Grid>
 
 			<Border x:Name="LeftEdge"
 			        Width="18"
