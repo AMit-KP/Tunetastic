@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
@@ -45,9 +44,6 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 	private const float SizeMult = 1.0f;
 	private const float SpeedMult = 1.0f;
 
-	// Ignore only duplicate callbacks arriving within 0.5 ms of the previous frame
-	private static readonly long MinFrameIntervalTicks = Math.Max(1L, Stopwatch.Frequency / 2000);
-
 	// Sprite indices: 0=Dot, 1=Bokeh, 2=Fern, 3=Stellar, 4=Diamond, 5=Lacy
 	private const int DotIndex = 0;
 	private const int BokehIndex = 1;
@@ -57,8 +53,6 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 
 	private static readonly Color DarkThemeFlakeColor = Colors.White;
 	private static readonly Color LightThemeFlakeColor = Color.FromArgb(255, 0x6D, 0x89, 0xAD);
-
-	private static readonly SnowFlakeDepthComparer DepthComparer = new();
 
 	private struct SnowFlake
 	{
@@ -80,12 +74,6 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 		public int SpriteIndex;
 	}
 
-	private sealed class SnowFlakeDepthComparer : IComparer<SnowFlake>
-	{
-		// Painter's order: draw farthest (largest Z) first.
-		public int Compare(SnowFlake a, SnowFlake b) => b.Z.CompareTo(a.Z);
-	}
-
 	private readonly Random _random = new();
 
 	private CanvasControl? _canvas;
@@ -100,7 +88,7 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 	private bool _useLightTint;
 	private bool _spritesDirty;
 
-	private long _lastFrameTicks;
+	private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
 	private float _windTime;
 	private float _gustVelocity;
 
@@ -195,7 +183,7 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 		bool shouldRun = !_disposed && !_paused && IsLoaded && _canvas is not null;
 		if (shouldRun && !_isRenderingHooked)
 		{
-			_lastFrameTicks = 0;
+			_lastRenderingTime = TimeSpan.MinValue;
 			CompositionTarget.Rendering += OnRendering;
 			_isRenderingHooked = true;
 		}
@@ -212,7 +200,7 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 
 		CompositionTarget.Rendering -= OnRendering;
 		_isRenderingHooked = false;
-		_lastFrameTicks = 0;
+		_lastRenderingTime = TimeSpan.MinValue;
 	}
 
 	private void OnCanvasCreateResources(CanvasControl sender, CanvasCreateResourcesEventArgs args)
@@ -229,14 +217,15 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 		if (_disposed || _canvas is null)
 			return;
 
-		long nowTicks = Stopwatch.GetTimestamp();
-		if (_lastFrameTicks != 0 && nowTicks - _lastFrameTicks < MinFrameIntervalTicks)
+		// Use DWM's exact vsync composition timestamp to avoid UI-thread callback jitter.
+		TimeSpan renderingTime = ((RenderingEventArgs)e).RenderingTime;
+		if (renderingTime == _lastRenderingTime)
 			return;
 
-		float dt = _lastFrameTicks == 0
+		float dt = _lastRenderingTime == TimeSpan.MinValue
 			? 1f / 60f
-			: Math.Clamp((float)((nowTicks - _lastFrameTicks) / (double)Stopwatch.Frequency), 0f, 0.05f);
-		_lastFrameTicks = nowTicks;
+			: Math.Clamp((float)(renderingTime - _lastRenderingTime).TotalSeconds, 0f, 0.05f);
+		_lastRenderingTime = renderingTime;
 
 		if (_spritesDirty)
 		{
@@ -298,8 +287,18 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 			}
 		}
 
-		// Sort far-to-near in place with a cached comparer (zero allocations).
-		Array.Sort(_flakes, 0, _flakes.Length, DepthComparer);
+		// Inline insertion sort (O(n) for nearly sorted Z values, zero interface calls/allocs).
+		for (int i = 1; i < _flakes.Length; i++)
+		{
+			SnowFlake key = _flakes[i];
+			int j = i - 1;
+			while (j >= 0 && _flakes[j].Z < key.Z)
+			{
+				_flakes[j + 1] = _flakes[j];
+				j--;
+			}
+			_flakes[j + 1] = key;
+		}
 
 		_canvas.Invalidate();
 	}
@@ -319,11 +318,11 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 		float cy = height * 0.5f;
 		CanvasDrawingSession ds = args.DrawingSession;
 
-		// Single GPU-batched sprite draw pass for all flakes (zero transform switches / heap allocs).
+		// Single GPU-batched sprite draw pass for all flakes (2px atlas padding prevents bleed).
 		using CanvasSpriteBatch batch = ds.CreateSpriteBatch(
 			CanvasSpriteSortMode.None,
 			CanvasImageInterpolation.Linear,
-			CanvasSpriteOptions.ClampToSourceRect);
+			CanvasSpriteOptions.None);
 
 		for (int i = 0; i < _flakes.Length; i++)
 		{
