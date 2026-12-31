@@ -27,6 +27,7 @@ public sealed partial class MainPlayerPage : Page
 	private readonly DispatcherQueue _dispatcherQueue;
 
 	BitmapImage? BGbitmapImage = null;
+	private int _navigationGeneration = 0;
 
 	private double pageHeight = 0;
 	private double pageWidth = 0;
@@ -132,7 +133,7 @@ public sealed partial class MainPlayerPage : Page
 	/// </summary>
 	/// <param name="notify">A boolean value indicating whether a notification should be displayed after updating the UI. Default is true.</param>
 	/// <returns>A <see cref="Task"/> that represents the asynchronous operation of updating the UI.</returns>
-	private async Task<Task> UpdateUI(bool notify = true, bool backNavigation = false)
+	private async Task<Task> UpdateUI(bool notify = true)
 	{
 		try
 		{
@@ -194,8 +195,7 @@ public sealed partial class MainPlayerPage : Page
 							await bitmapImage.SetSourceAsync(stream);
 
 							BGbitmapImage = bitmapImage;
-							if (!backNavigation)
-								BackgroundImage.Source = bitmapImage;
+							BackgroundImage.Source = bitmapImage;
 
 							coverArtImagePixelWidth = bitmapImage.PixelWidth;
 							coverArtImagePixelHeight = bitmapImage.PixelHeight;
@@ -359,20 +359,16 @@ public sealed partial class MainPlayerPage : Page
 	/// <param name="e">The navigation event arguments containing details such as navigation mode and parameter data.</param>
 	protected override async void OnNavigatedTo(NavigationEventArgs e)
 	{
+		base.OnNavigatedTo(e);
+		var navigationGeneration = ++_navigationGeneration;
 		BlurEffect.Amount = 50 + (double.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MainPlayerBGBlurValue)]?.ToString() ?? "5") * 10);
 		BackgroundImage.Opacity = 0;
-		await UpdateUI(backNavigation: e.NavigationMode == NavigationMode.Back);
-		if (e.NavigationMode == NavigationMode.Back)
-		{
-			await Task.Delay(500);
-			BackgroundImage.Source = BGbitmapImage;
-			await BackgroundImage.AnimateDoublePropertyAsync("Opacity", 0, 1, 3000);
-		}
-		else
-			BackgroundImage.Source = BGbitmapImage;
+		await UpdateUI();
+		if (navigationGeneration != _navigationGeneration)
+			return;
 
+		BackgroundImage.Source = BGbitmapImage;
 		BackgroundImage.Opacity = 1;
-		base.OnNavigatedTo(e);
 	}
 
 	/// <summary>
@@ -382,6 +378,8 @@ public sealed partial class MainPlayerPage : Page
 	/// <param name="e">Provides data for the navigation event, including mode and parameters associated with the navigation request.</param>
 	protected override void OnNavigatedFrom(NavigationEventArgs e)
 	{
+		base.OnNavigatedFrom(e);
+		_navigationGeneration++;
 		BGbitmapImage = null;
 		BackgroundImage.Source = null;
 	}
