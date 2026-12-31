@@ -49,6 +49,7 @@ public sealed partial class SettingsPage : Page
 	private bool _isLoadingSettings;
 	private bool _hasInitialized;
 	private bool _aboutSectionInitialized;
+	private bool _isOpeningCategoryDialog;
 
 	public SettingsPage()
 	{
@@ -381,9 +382,8 @@ public sealed partial class SettingsPage : Page
 
 	private async void Ext_ToggleSwitch_OnToggled(object sender, RoutedEventArgs e)
 	{
-		var toggle = sender as ToggleSwitch;
-
-		if (toggle == null) return;
+		if (sender is not ToggleSwitch toggle || _isOpeningCategoryDialog || !toggle.IsLoaded)
+			return;
 
 		if (toggle.DataContext is MusicFormatModel format)
 			format.Enabled = toggle.IsOn;
@@ -467,9 +467,19 @@ public sealed partial class SettingsPage : Page
 			Content = itemsControl
 		});
 
+		_isOpeningCategoryDialog = true;
+		ExtensionsDialog.Opened += (_, _) => DispatcherQueue.TryEnqueue(() => _isOpeningCategoryDialog = false);
+
 		MainWindow._instance?.WindowResizePermission(false);
-		await ExtensionsDialog.ShowAsync();
-		MainWindow._instance?.WindowResizePermission(true);
+		try
+		{
+			await ExtensionsDialog.ShowAsync();
+		}
+		finally
+		{
+			_isOpeningCategoryDialog = false;
+			MainWindow._instance?.WindowResizePermission(true);
+		}
 
 		bool allEnabled = category.Items!.All(i => i.Enabled);
 		category.CategoryEnabled = allEnabled;
@@ -490,7 +500,7 @@ public sealed partial class SettingsPage : Page
 		var toggle = (ToggleSwitch)sender;
 		var category = (MusicFormatCategoryModel)toggle.Tag;
 
-		if (category == null) return;
+		if (category == null || category.CategoryEnabled == toggle.IsOn) return;
 
 		foreach (var item in category.Items!)
 			item.Enabled = toggle.IsOn;
@@ -566,6 +576,9 @@ public sealed partial class SettingsPage : Page
 	/// </param>
 	private void AutoAdvanceSwitch_OnToggled(object sender, RoutedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		var toggle = sender as ToggleSwitch;
 		AutoAdvanceSlider.IsEnabled = toggle != null && toggle.IsOn;
 
@@ -585,6 +598,9 @@ public sealed partial class SettingsPage : Page
 	/// </param>
 	private void AutoAdvanceSlider_OnIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		AutoAdvanceSlider.Value = int.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.AutoAdvanceValue)]?.ToString() ?? 5000.ToString());
 		AutoAdvanceSlider_OnValueChanged(AutoAdvanceSlider, null);
 	}
@@ -611,6 +627,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">The event data associated with the Toggled event. Can be null.</param>
 	private void ManualTrackChangeSwitch_OnToggled(object sender, RoutedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		var toggle = sender as ToggleSwitch;
 		ManualTrackChangeSlider.IsEnabled = toggle != null && toggle.IsOn;
 
@@ -626,6 +645,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">Event data that contains information about the dependency property change, or null if not provided.</param>
 	private void ManualTrackChangeSlider_OnIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		ManualTrackChangeSlider.Value = int.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ManualTrackChangeValue)]?.ToString() ?? 2000.ToString());
 		ManualTrackChangeSlider_OnValueChanged(ManualTrackChangeSlider, null);
 	}
