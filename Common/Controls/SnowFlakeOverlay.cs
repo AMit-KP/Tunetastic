@@ -1,42 +1,36 @@
+using System.Globalization;
 using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
-using Microsoft.Graphics.Canvas.UI;
-using Microsoft.Graphics.Canvas.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
+using Microsoft.Graphics.Canvas.UI.Composition;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Xaml.Hosting;
 using Windows.Foundation;
+using Microsoft.Graphics.DirectX;
 using Windows.UI;
 
 namespace Tunetastic.Common.Controls;
 
 /// <summary>
-/// Transparent, zero-per-frame-allocation seasonal snow overlay built on Win2D <see cref="CanvasControl"/>
-/// with a single packed sprite atlas and <see cref="CanvasSpriteBatch"/> for smooth 60–240 FPS rendering.
-/// Renders 300 snowflakes across 6 pre-baked 64×64 procedural sprites (sharp + blurred) with
-/// 3D Z-axis depth motion, wind gusts, crystal tumbling, near-camera bokeh dissolve,
-/// and automatic Light-theme slate-blue tinting.
+/// Ultra-smooth, zero-CPU-loop seasonal snow overlay combining Win2D procedural sprite baking
+/// with native Windows Composition (<see cref="SpriteVisual"/> + <see cref="ExpressionAnimation"/>).
+/// All 300 snowflakes animate directly on the DWM compositor thread at locked display refresh rate
+/// (60/120/144/240 Hz) with 100% native transparency over XAML, Mica, and Acrylic backdrops,
+/// zero per-frame managed allocations, and ~200 KB fixed texture memory.
 /// </summary>
 public sealed class SnowFlakeOverlay : UserControl, IDisposable
 {
 	private const int SpriteCount = 6;
 	private const int SpriteSize = 64;
-	private const int CellPadding = 2;
-	private const int CellSize = SpriteSize + CellPadding * 2; // 68px cells prevent bilinear bleed
-	private const int AtlasWidth = SpriteCount * CellSize;     // 408px
-	private const int AtlasHeight = 2 * CellSize;              // 136px (~216 KB fixed)
 	private const float SpriteHalf = SpriteSize * 0.5f;
 	private const float SpriteDpi = 96f;
-	private static readonly Vector2 SpriteOrigin = new(SpriteHalf, SpriteHalf);
-
-	private static readonly Rect[] SharpSourceRects = CreateSourceRects(row: 0);
-	private static readonly Rect[] BlurredSourceRects = CreateSourceRects(row: 1);
 
 	private const int DefaultFlakeCount = 300;
 	private const float ZNear = 0.22f;
 	private const float ZFar = 2.6f;
-	private const float Fov = 1.0f;
+	private const float ClockDurationSeconds = 86400f; // 24h continuous GPU clock
 
 	// Approved 3D Depth Mix preset defaults
 	private const float DepthStrength = 1.0f;
@@ -54,49 +48,26 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 	private static readonly Color DarkThemeFlakeColor = Colors.White;
 	private static readonly Color LightThemeFlakeColor = Color.FromArgb(255, 0x6D, 0x89, 0xAD);
 
-	private struct SnowFlake
-	{
-		public float X;
-		public float Y;
-		public float Z;
-		public float Vx;
-		public float Vy;
-		public float Vz;
-		public float BaseSize;
-		public float Alpha;
-		public float Rotation;
-		public float RotSpeed;
-		public float TiltPhase;
-		public float TiltSpeed;
-		public float SwayPhase;
-		public float SwaySpeed;
-		public float SwayAmp;
-		public int SpriteIndex;
-	}
-
 	private readonly Random _random = new();
+	private readonly List<SpriteVisual> _flakeVisuals = new(DefaultFlakeCount);
+	private readonly CompositionDrawingSurface?[] _sharpSurfaces = new CompositionDrawingSurface?[SpriteCount];
+	private readonly CompositionDrawingSurface?[] _blurredSurfaces = new CompositionDrawingSurface?[SpriteCount];
+	private readonly CompositionSurfaceBrush?[] _sharpBrushes = new CompositionSurfaceBrush?[SpriteCount];
+	private readonly CompositionSurfaceBrush?[] _blurredBrushes = new CompositionSurfaceBrush?[SpriteCount];
 
-	private CanvasControl? _canvas;
-	private CanvasRenderTarget? _spriteAtlas;
-	private SnowFlake[] _flakes = [];
+	private Compositor? _compositor;
+	private ContainerVisual? _rootVisual;
+	private CompositionPropertySet? _props;
+	private CanvasDevice? _canvasDevice;
+	private CompositionGraphicsDevice? _graphicsDevice;
 
-	private int _targetFlakeCount = DefaultFlakeCount;
-	private bool _initialized;
+	private float _pausedTime;
+	private float _width;
+	private float _height;
+	private bool _useLightTint;
 	private bool _paused;
 	private bool _disposed;
-	private bool _isRenderingHooked;
-	private bool _useLightTint;
-	private bool _spritesDirty;
-
-	private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
-	private float _windTime;
-	private float _gustVelocity;
-
-	public int FlakeCount
-	{
-		get => _targetFlakeCount;
-		set => _targetFlakeCount = Math.Max(0, value);
-	}
+	private bool _compositionReady;
 
 	public bool IsPaused
 	{
@@ -107,7 +78,7 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 				return;
 
 			_paused = value;
-			SyncRenderingLoop();
+			ApplyPauseState();
 		}
 	}
 
@@ -121,258 +92,340 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 
 		_useLightTint = ActualTheme == ElementTheme.Light;
 
-		_canvas = new CanvasControl
-		{
-			IsHitTestVisible = false,
-			ClearColor = Colors.Transparent,
-			UseSharedDevice = true,
-			HorizontalAlignment = HorizontalAlignment.Stretch,
-			VerticalAlignment = VerticalAlignment.Stretch
-		};
-
-		_canvas.CreateResources += OnCanvasCreateResources;
-		_canvas.Draw += OnCanvasDraw;
-
 		Loaded += OnLoaded;
 		Unloaded += OnUnloaded;
+		SizeChanged += OnSizeChanged;
 		ActualThemeChanged += OnActualThemeChanged;
-
-		Content = _canvas;
-	}
-
-	private static Rect[] CreateSourceRects(int row)
-	{
-		var rects = new Rect[SpriteCount];
-		int y = row * CellSize + CellPadding;
-		for (int i = 0; i < SpriteCount; i++)
-		{
-			rects[i] = new Rect(i * CellSize + CellPadding, y, SpriteSize, SpriteSize);
-		}
-		return rects;
 	}
 
 	private void OnLoaded(object sender, RoutedEventArgs e)
 	{
-		UpdateThemeFlag();
-		SyncRenderingLoop();
+		if (_disposed)
+			return;
+
+		_useLightTint = ActualTheme == ElementTheme.Light;
+		EnsureCompositionInitialized();
+		UpdateSizeProperties(ActualWidth, ActualHeight);
+		ApplyPauseState();
 	}
 
 	private void OnUnloaded(object sender, RoutedEventArgs e)
 	{
-		// Unhook rendering rather than permanently destroying so transient tree moves stay safe.
-		DetachRenderingLoop();
+		if (!_disposed && _rootVisual is not null && _props is not null)
+		{
+			StopClock();
+			_rootVisual.IsVisible = false;
+		}
+	}
+
+	private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		if (_disposed)
+			return;
+
+		UpdateSizeProperties(e.NewSize.Width, e.NewSize.Height);
 	}
 
 	private void OnActualThemeChanged(FrameworkElement sender, object args)
 	{
-		UpdateThemeFlag();
-	}
+		if (_disposed)
+			return;
 
-	private void UpdateThemeFlag()
-	{
 		bool isLight = ActualTheme == ElementTheme.Light;
 		if (_useLightTint == isLight)
 			return;
 
 		_useLightTint = isLight;
-		_spritesDirty = true;
+		if (_compositionReady)
+			BakeAllSurfaces();
 	}
 
-	private void SyncRenderingLoop()
+	private void UpdateSizeProperties(double width, double height)
 	{
-		bool shouldRun = !_disposed && !_paused && IsLoaded && _canvas is not null;
-		if (shouldRun && !_isRenderingHooked)
+		_width = Math.Max(1f, (float)width);
+		_height = Math.Max(1f, (float)height);
+
+		if (_props is null || _rootVisual is null)
+			return;
+
+		_rootVisual.Size = new Vector2(_width, _height);
+		_props.InsertScalar("Width", _width);
+		_props.InsertScalar("Height", _height);
+		_props.InsertScalar("Cx", _width * 0.5f);
+		_props.InsertScalar("Cy", _height * 0.5f);
+		_props.InsertScalar("WrapW", _width * 1.9f);
+		_props.InsertScalar("WrapH", _height * 1.7f);
+	}
+
+	private void EnsureCompositionInitialized()
+	{
+		if (_compositionReady || _disposed)
+			return;
+
+		_compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
+		_canvasDevice = CanvasDevice.GetSharedDevice();
+		_graphicsDevice = CanvasComposition.CreateCompositionGraphicsDevice(_compositor, _canvasDevice);
+
+		_props = _compositor.CreatePropertySet();
+		_props.InsertScalar("Time", 0f);
+		_props.InsertScalar("Width", Math.Max(1f, (float)ActualWidth));
+		_props.InsertScalar("Height", Math.Max(1f, (float)ActualHeight));
+		_props.InsertScalar("Cx", Math.Max(0.5f, (float)ActualWidth * 0.5f));
+		_props.InsertScalar("Cy", Math.Max(0.5f, (float)ActualHeight * 0.5f));
+		_props.InsertScalar("WrapW", Math.Max(2f, (float)ActualWidth * 1.9f));
+		_props.InsertScalar("WrapH", Math.Max(2f, (float)ActualHeight * 1.7f));
+
+		_rootVisual = _compositor.CreateContainerVisual();
+		_rootVisual.Size = new Vector2(Math.Max(1f, (float)ActualWidth), Math.Max(1f, (float)ActualHeight));
+		_rootVisual.Clip = _compositor.CreateInsetClip(0f, 0f, 0f, 0f);
+
+		// Create 12 reusable 64×64 surfaces (6 sharp + 6 blurred) and their brushes once.
+		var surfaceSize = new Size(SpriteSize, SpriteSize);
+		for (int i = 0; i < SpriteCount; i++)
 		{
-			_lastRenderingTime = TimeSpan.MinValue;
-			CompositionTarget.Rendering += OnRendering;
-			_isRenderingHooked = true;
+			var sharpSurface = _graphicsDevice.CreateDrawingSurface(
+				surfaceSize, DirectXPixelFormat.B8G8R8A8UIntNormalized, DirectXAlphaMode.Premultiplied);
+			var blurredSurface = _graphicsDevice.CreateDrawingSurface(
+				surfaceSize, DirectXPixelFormat.B8G8R8A8UIntNormalized, DirectXAlphaMode.Premultiplied);
+
+			_sharpSurfaces[i] = sharpSurface;
+			_blurredSurfaces[i] = blurredSurface;
+
+			_sharpBrushes[i] = _compositor.CreateSurfaceBrush(sharpSurface);
+			_sharpBrushes[i]!.Stretch = CompositionStretch.Fill;
+
+			_blurredBrushes[i] = _compositor.CreateSurfaceBrush(blurredSurface);
+			_blurredBrushes[i]!.Stretch = CompositionStretch.Fill;
 		}
-		else if (!shouldRun && _isRenderingHooked)
-		{
-			DetachRenderingLoop();
-		}
+
+		BakeAllSurfaces();
+		CreateFlakeVisuals();
+
+		ElementCompositionPreview.SetElementChildVisual(this, _rootVisual);
+		_compositionReady = true;
 	}
 
-	private void DetachRenderingLoop()
+	private void CreateFlakeVisuals()
 	{
-		if (!_isRenderingHooked)
+		if (_compositor is null || _rootVisual is null || _props is null)
 			return;
 
-		CompositionTarget.Rendering -= OnRendering;
-		_isRenderingHooked = false;
-		_lastRenderingTime = TimeSpan.MinValue;
-	}
+		var children = _rootVisual.Children;
+		var sharedWindExpr =
+			"((Sin(p.Time * 0.43) * 0.65 + Sin(p.Time * 1.17) * 0.35) * " +
+			Fmt(52f * WindStrength) + ")";
 
-	private void OnCanvasCreateResources(CanvasControl sender, CanvasCreateResourcesEventArgs args)
-	{
-		if (_disposed)
-			return;
-
-		BakeSpriteAtlas(sender, _useLightTint);
-		_spritesDirty = false;
-	}
-
-	private void OnRendering(object? sender, object e)
-	{
-		if (_disposed || _canvas is null)
-			return;
-
-		// Use DWM's exact vsync composition timestamp to avoid UI-thread callback jitter.
-		TimeSpan renderingTime = ((RenderingEventArgs)e).RenderingTime;
-		if (renderingTime == _lastRenderingTime)
-			return;
-
-		float dt = _lastRenderingTime == TimeSpan.MinValue
-			? 1f / 60f
-			: Math.Clamp((float)(renderingTime - _lastRenderingTime).TotalSeconds, 0f, 0.05f);
-		_lastRenderingTime = renderingTime;
-
-		if (_spritesDirty)
+		for (int i = 0; i < DefaultFlakeCount; i++)
 		{
-			BakeSpriteAtlas(_canvas, _useLightTint);
-			_spritesDirty = false;
-		}
-
-		Size size = _canvas.Size;
-		float width = (float)size.Width;
-		float height = (float)size.Height;
-		if (width <= 1f || height <= 1f)
-			return;
-
-		int desiredCount = _targetFlakeCount;
-		if (!_initialized || _flakes.Length != desiredCount)
-		{
-			int oldLength = _flakes.Length;
-			Array.Resize(ref _flakes, desiredCount);
-			for (int i = _initialized ? oldLength : 0; i < desiredCount; i++)
+			int spriteIndex = PickSpriteIndex();
+			float baseSize = spriteIndex switch
 			{
-				ResetFlake(ref _flakes[i], width, height, initial: true);
+				DotIndex => 3.5f + NextFloat() * 3.0f,
+				BokehIndex => 5.5f + NextFloat() * 8.5f,
+				_ => 6.0f + NextFloat() * 9.5f
+			};
+
+			bool canTumble = SpriteCanTumble[spriteIndex];
+			float alphaBase = 0.45f + NextFloat() * 0.5f;
+
+			// Z travel direction: ~45% toward camera, ~35% receding, ~20% near-parallel
+			float roll = NextFloat();
+			float zStart;
+			float zEnd;
+			if (roll < 0.45f)
+			{
+				zStart = ZFar;
+				zEnd = ZNear;
 			}
-			_initialized = true;
-		}
-
-		_windTime += dt;
-		float gustTarget = (MathF.Sin(_windTime * 0.43f) * 0.65f + MathF.Sin(_windTime * 1.17f) * 0.35f) * 95f * WindStrength;
-		_gustVelocity += (gustTarget - _gustVelocity) * MathF.Min(1f, dt * 1.6f);
-
-		float stepDt = dt * SpeedMult;
-		float windAmpScale = 0.35f + WindStrength * 0.9f;
-
-		for (int i = 0; i < _flakes.Length; i++)
-		{
-			ref SnowFlake f = ref _flakes[i];
-			f.SwayPhase += f.SwaySpeed * dt;
-			f.Rotation += f.RotSpeed * dt;
-			f.TiltPhase += f.TiltSpeed * dt;
-
-			float sway = MathF.Cos(f.SwayPhase) * f.SwayAmp * windAmpScale;
-			f.X += (f.Vx + sway + _gustVelocity) * stepDt;
-			f.Y += f.Vy * stepDt;
-			f.Z += f.Vz * stepDt;
-
-			float scale = Fov / f.Z;
-			float sx = width * 0.5f + f.X * scale;
-			float sy = height * 0.5f + f.Y * scale;
-			float pad = f.BaseSize * SizeMult * scale + 28f;
-
-			if (
-				f.Z <= ZNear ||
-				f.Z >= ZFar ||
-				sy > height + pad ||
-				sy < -height * 0.9f ||
-				sx < -pad * 2.5f ||
-				sx > width + pad * 2.5f)
+			else if (roll < 0.80f)
 			{
-				ResetFlake(ref f, width, height, initial: false);
-			}
-		}
-
-		// Inline insertion sort (O(n) for nearly sorted Z values, zero interface calls/allocs).
-		for (int i = 1; i < _flakes.Length; i++)
-		{
-			SnowFlake key = _flakes[i];
-			int j = i - 1;
-			while (j >= 0 && _flakes[j].Z < key.Z)
-			{
-				_flakes[j + 1] = _flakes[j];
-				j--;
-			}
-			_flakes[j + 1] = key;
-		}
-
-		_canvas.Invalidate();
-	}
-
-	private void OnCanvasDraw(CanvasControl sender, CanvasDrawEventArgs args)
-	{
-		if (_disposed || !_initialized || _flakes.Length == 0 || _spriteAtlas is null)
-			return;
-
-		Size size = sender.Size;
-		float width = (float)size.Width;
-		float height = (float)size.Height;
-		if (width <= 1f || height <= 1f)
-			return;
-
-		float cx = width * 0.5f;
-		float cy = height * 0.5f;
-		CanvasDrawingSession ds = args.DrawingSession;
-
-		// Single GPU-batched sprite draw pass for all flakes (2px atlas padding prevents bleed).
-		using CanvasSpriteBatch batch = ds.CreateSpriteBatch(
-			CanvasSpriteSortMode.None,
-			CanvasImageInterpolation.Linear,
-			CanvasSpriteOptions.None);
-
-		for (int i = 0; i < _flakes.Length; i++)
-		{
-			ref SnowFlake f = ref _flakes[i];
-			float scale = Fov / f.Z;
-			float sx = cx + f.X * scale;
-			float sy = cy + f.Y * scale;
-			float drawSize = f.BaseSize * SizeMult * scale;
-
-			if (sx < -drawSize || sx > width + drawSize || sy < -drawSize || sy > height + drawSize)
-				continue;
-
-			float farFade = Math.Clamp((ZFar - f.Z) / 0.55f, 0f, 1f);
-			float nearFade = Math.Clamp((f.Z - ZNear) / 0.34f, 0f, 1f);
-			float depthBoost = Math.Clamp((ZFar - f.Z) / (ZFar - ZNear), 0.28f, 1f);
-			float alpha = Math.Clamp(f.Alpha * farFade * nearFade * (0.45f + depthBoost * 0.55f), 0f, 1f);
-			if (alpha <= 0.015f)
-				continue;
-
-			bool useBlur = f.SpriteIndex == BokehIndex
-				? f.Z < 0.78f
-				: (f.Z < 0.58f || f.Z > 2.05f);
-
-			Rect sourceRect = useBlur ? BlurredSourceRects[f.SpriteIndex] : SharpSourceRects[f.SpriteIndex];
-
-			float baseScale = drawSize / SpriteSize;
-			float scaleX;
-			float rotation;
-			if (SpriteCanTumble[f.SpriteIndex])
-			{
-				scaleX = baseScale * (0.45f + 0.55f * MathF.Abs(MathF.Cos(f.TiltPhase)));
-				rotation = f.Rotation;
+				zStart = ZNear;
+				zEnd = ZFar;
 			}
 			else
 			{
-				scaleX = baseScale;
-				rotation = 0f;
+				float fixedZ = ZNear + 0.25f + NextFloat() * (ZFar - ZNear - 0.55f);
+				zStart = fixedZ;
+				zEnd = fixedZ;
 			}
 
-			// Premultiplied alpha tint matches DrawImage opacity 1:1.
-			var tint = new Vector4(alpha, alpha, alpha, alpha);
-			batch.DrawFromSpriteSheet(
-				_spriteAtlas,
-				new Vector2(sx, sy),
-				sourceRect,
-				tint,
-				SpriteOrigin,
-				rotation,
-				new Vector2(scaleX, baseScale),
-				CanvasSpriteFlip.None);
+			// Assign blurred sprite to close-range bokeh and very distant flakes for natural DOF.
+			float avgZ = (zStart + zEnd) * 0.5f;
+			bool preferBlur = spriteIndex == BokehIndex
+				? (zStart == ZNear || avgZ < 1.15f)
+				: (avgZ > 1.85f || (roll < 0.25f && spriteIndex != DotIndex));
+			CompositionSurfaceBrush? brush = preferBlur ? _blurredBrushes[spriteIndex] : _sharpBrushes[spriteIndex];
+
+			// Single normalized lifecycle parameter u in [0, 1) drives Z, Y, and smooth edge fades.
+			float lifeSeconds = (5.5f + NextFloat() * 9.5f) / SpeedMult;
+			float invLife = 1f / lifeSeconds;
+			float phase = NextFloat();
+
+			float xNorm = NextFloat(); // 0..1 fraction across WrapW
+			float swayFreq = 0.8f + NextFloat() * 1.4f;
+			float swayPhase = NextFloat() * MathF.Tau;
+			float swayAmp = (12f + NextFloat() * 28f) * (0.35f + WindStrength * 0.9f);
+
+			float scaleFactor = (baseSize * SizeMult) / SpriteSize;
+			float rotSpeed = (NextFloat() - 0.5f) * 1.35f;
+			float rotPhase = NextFloat() * MathF.Tau;
+			float tiltSpeed = 0.7f + NextFloat() * 1.3f;
+			float tiltPhase = NextFloat() * MathF.Tau;
+
+			var visual = _compositor.CreateSpriteVisual();
+			visual.Size = new Vector2(SpriteSize, SpriteSize);
+			visual.AnchorPoint = new Vector2(0.5f, 0.5f);
+			visual.CenterPoint = new Vector3(SpriteHalf, SpriteHalf, 0f);
+			visual.Brush = brush;
+
+			string uExpr = $"Mod(p.Time * {Fmt(invLife)} + {Fmt(phase)}, 1.0)";
+			string zExpr = zStart == zEnd
+				? Fmt(zStart)
+				: $"Lerp({Fmt(zStart)}, {Fmt(zEnd)}, {uExpr})";
+			string invZExpr = $"(1.0 / ({zExpr}))";
+
+			// X wraps cleanly inside WrapW with continuous cosine sway + smooth global wind wave.
+			float vxNorm = ((NextFloat() - 0.5f) * 0.028f) * SpeedMult;
+			string xWrappedExpr =
+				$"((Mod({Fmt(xNorm + 2000.0f)} + p.Time * {Fmt(vxNorm)}, 1.0) - 0.5) * p.WrapW)";
+			string xWorldExpr =
+				$"({xWrappedExpr} + Cos(p.Time * {Fmt(swayFreq)} + {Fmt(swayPhase)}) * {Fmt(swayAmp)} + {sharedWindExpr})";
+			string yWorldExpr = $"(({uExpr} - 0.5) * p.WrapH)";
+
+			var offsetXAnim = _compositor.CreateExpressionAnimation(
+				$"p.Cx + ({xWorldExpr}) * {invZExpr}");
+			offsetXAnim.SetReferenceParameter("p", _props);
+			visual.StartAnimation("Offset.X", offsetXAnim);
+
+			var offsetYAnim = _compositor.CreateExpressionAnimation(
+				$"p.Cy + ({yWorldExpr}) * {invZExpr}");
+			offsetYAnim.SetReferenceParameter("p", _props);
+			visual.StartAnimation("Offset.Y", offsetYAnim);
+
+			string baseScaleExpr = $"({Fmt(scaleFactor)} * {invZExpr})";
+			if (canTumble)
+			{
+				var scaleXAnim = _compositor.CreateExpressionAnimation(
+					$"{baseScaleExpr} * (0.45 + 0.55 * Abs(Cos(p.Time * {Fmt(tiltSpeed)} + {Fmt(tiltPhase)})))");
+				scaleXAnim.SetReferenceParameter("p", _props);
+				visual.StartAnimation("Scale.X", scaleXAnim);
+
+				var scaleYAnim = _compositor.CreateExpressionAnimation(baseScaleExpr);
+				scaleYAnim.SetReferenceParameter("p", _props);
+				visual.StartAnimation("Scale.Y", scaleYAnim);
+
+				var rotAnim = _compositor.CreateExpressionAnimation(
+					$"p.Time * {Fmt(rotSpeed)} + {Fmt(rotPhase)}");
+				rotAnim.SetReferenceParameter("p", _props);
+				visual.StartAnimation("RotationAngle", rotAnim);
+			}
+			else
+			{
+				var scaleAnim = _compositor.CreateExpressionAnimation(baseScaleExpr);
+				scaleAnim.SetReferenceParameter("p", _props);
+				visual.StartAnimation("Scale.X", scaleAnim);
+				visual.StartAnimation("Scale.Y", scaleAnim);
+			}
+
+			// Smooth fade-in/out across lifecycle u, far horizon, and near-camera lens dissolve.
+			string opacityExpr =
+				$"{Fmt(alphaBase)} * " +
+				$"Clamp({uExpr} / 0.12, 0.0, 1.0) * " +
+				$"Clamp((1.0 - {uExpr}) / 0.14, 0.0, 1.0) * " +
+				$"Clamp(({Fmt(ZFar)} - ({zExpr})) / 0.55, 0.0, 1.0) * " +
+				$"Clamp((({zExpr}) - {Fmt(ZNear)}) / 0.34, 0.0, 1.0)";
+			var opacityAnim = _compositor.CreateExpressionAnimation(opacityExpr);
+			opacityAnim.SetReferenceParameter("p", _props);
+			visual.StartAnimation("Opacity", opacityAnim);
+
+			_flakeVisuals.Add(visual);
+			children.InsertAtTop(visual);
+		}
+	}
+
+	private void ApplyPauseState()
+	{
+		if (!_compositionReady || _rootVisual is null || _props is null)
+			return;
+
+		if (_paused || !IsLoaded)
+		{
+			StopClock();
+			_rootVisual.IsVisible = false;
+		}
+		else
+		{
+			_rootVisual.IsVisible = true;
+			StartClock(_pausedTime);
+		}
+	}
+
+	private void StartClock(float startValue)
+	{
+		if (_compositor is null || _props is null)
+			return;
+
+		var linear = _compositor.CreateLinearEasingFunction();
+		var clockAnim = _compositor.CreateScalarKeyFrameAnimation();
+		clockAnim.InsertKeyFrame(0f, startValue, linear);
+		clockAnim.InsertKeyFrame(1f, startValue + ClockDurationSeconds, linear);
+		clockAnim.Duration = TimeSpan.FromSeconds(ClockDurationSeconds);
+		clockAnim.IterationBehavior = AnimationIterationBehavior.Forever;
+
+		_props.StartAnimation("Time", clockAnim);
+	}
+
+	private void StopClock()
+	{
+		if (_props is null)
+			return;
+
+		if (_props.TryGetScalar("Time", out float currentTime) == CompositionGetValueStatus.Succeeded)
+			_pausedTime = currentTime;
+
+		_props.StopAnimation("Time");
+	}
+
+	private void BakeAllSurfaces()
+	{
+		if (_canvasDevice is null)
+			return;
+
+		Color baseColor = _useLightTint ? LightThemeFlakeColor : DarkThemeFlakeColor;
+
+		for (int i = 0; i < SpriteCount; i++)
+		{
+			CompositionDrawingSurface? sharpSurface = _sharpSurfaces[i];
+			CompositionDrawingSurface? blurredSurface = _blurredSurfaces[i];
+			if (sharpSurface is null || blurredSurface is null)
+				continue;
+
+			using var tempSharp = new CanvasRenderTarget(_canvasDevice, SpriteSize, SpriteSize, SpriteDpi);
+			using (CanvasDrawingSession tempDs = tempSharp.CreateDrawingSession())
+			{
+				tempDs.Clear(Colors.Transparent);
+				tempDs.Transform = Matrix3x2.CreateTranslation(SpriteHalf, SpriteHalf);
+				DrawSpriteShape(_canvasDevice, tempDs, i, SpriteHalf, baseColor);
+				tempDs.Transform = Matrix3x2.Identity;
+			}
+
+			using (CanvasDrawingSession sharpDs = CanvasComposition.CreateDrawingSession(sharpSurface))
+			{
+				sharpDs.Clear(Colors.Transparent);
+				sharpDs.DrawImage(tempSharp);
+			}
+
+			using var blur = new GaussianBlurEffect
+			{
+				Source = tempSharp,
+				BlurAmount = i == BokehIndex ? 2.0f : 2.4f,
+				BorderMode = EffectBorderMode.Soft
+			};
+			using (CanvasDrawingSession blurDs = CanvasComposition.CreateDrawingSession(blurredSurface))
+			{
+				blurDs.Clear(Colors.Transparent);
+				blurDs.DrawImage(blur);
+			}
 		}
 	}
 
@@ -388,98 +441,9 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 		return BokehIndex;
 	}
 
-	private void ResetFlake(ref SnowFlake flake, float width, float height, bool initial)
-	{
-		int spriteIndex = PickSpriteIndex();
-		float baseSize = spriteIndex switch
-		{
-			DotIndex => 3.5f + NextFloat() * 3.0f,
-			BokehIndex => 5.5f + NextFloat() * 8.5f,
-			_ => 6.0f + NextFloat() * 9.5f
-		};
-
-		flake.SpriteIndex = spriteIndex;
-		flake.BaseSize = baseSize;
-		flake.X = (NextFloat() - 0.5f) * width * 1.9f;
-		flake.Y = initial
-			? (NextFloat() - 0.5f) * height * 1.7f
-			: -height * (0.55f + NextFloat() * 0.65f);
-		flake.Z = ZNear + 0.15f + NextFloat() * (ZFar - ZNear - 0.25f);
-		flake.Vx = (NextFloat() - 0.5f) * 18f;
-		flake.Vy = 24f + NextFloat() * 38f;
-		flake.Alpha = 0.45f + NextFloat() * 0.5f;
-		flake.Rotation = NextFloat() * MathF.Tau;
-		flake.RotSpeed = (NextFloat() - 0.5f) * 1.35f;
-		flake.TiltPhase = NextFloat() * MathF.Tau;
-		flake.TiltSpeed = 0.7f + NextFloat() * 1.3f;
-		flake.SwayPhase = NextFloat() * MathF.Tau;
-		flake.SwaySpeed = 0.8f + NextFloat() * 1.4f;
-		flake.SwayAmp = 12f + NextFloat() * 28f;
-
-		if (!initial && NextFloat() < 0.35f)
-		{
-			flake.Y = (NextFloat() - 0.5f) * height * 1.4f;
-			flake.Z = NextFloat() < 0.5f ? ZFar - 0.15f : ZNear + 0.18f;
-		}
-
-		// Both (In + Out): ~45% toward camera, ~35% receding, ~20% near-parallel drift
-		float mag = (0.08f + NextFloat() * 0.26f) * DepthStrength;
-		float roll = NextFloat();
-		if (roll < 0.45f)
-			flake.Vz = -mag;
-		else if (roll < 0.80f)
-			flake.Vz = mag * 0.85f;
-		else
-			flake.Vz = (NextFloat() - 0.5f) * mag * 0.25f;
-
-		if (!initial && flake.Z < ZNear + 0.25f)
-			flake.Vz = MathF.Max(MathF.Abs(flake.Vz), 0.18f);
-	}
-
 	private float NextFloat() => (float)_random.NextDouble();
 
-	private void BakeSpriteAtlas(ICanvasResourceCreator creator, bool useLightTint)
-	{
-		_spriteAtlas?.Dispose();
-		_spriteAtlas = null;
-
-		Color baseColor = useLightTint ? LightThemeFlakeColor : DarkThemeFlakeColor;
-		var atlas = new CanvasRenderTarget(creator, AtlasWidth, AtlasHeight, SpriteDpi);
-
-		using (CanvasDrawingSession atlasDs = atlas.CreateDrawingSession())
-		{
-			atlasDs.Clear(Colors.Transparent);
-
-			for (int i = 0; i < SpriteCount; i++)
-			{
-				// Render each sprite into a temporary 64×64 target so GaussianBlurEffect never bleeds across cells.
-				using var tempSharp = new CanvasRenderTarget(creator, SpriteSize, SpriteSize, SpriteDpi);
-				using (CanvasDrawingSession tempDs = tempSharp.CreateDrawingSession())
-				{
-					tempDs.Clear(Colors.Transparent);
-					tempDs.Transform = Matrix3x2.CreateTranslation(SpriteHalf, SpriteHalf);
-					DrawSpriteShape(creator, tempDs, i, SpriteHalf, baseColor);
-					tempDs.Transform = Matrix3x2.Identity;
-				}
-
-				float cellX = i * CellSize + CellPadding;
-
-				// Row 0: sharp sprite
-				atlasDs.DrawImage(tempSharp, cellX, CellPadding);
-
-				// Row 1: blurred sprite
-				using var blur = new GaussianBlurEffect
-				{
-					Source = tempSharp,
-					BlurAmount = i == BokehIndex ? 2.0f : 2.4f,
-					BorderMode = EffectBorderMode.Soft
-				};
-				atlasDs.DrawImage(blur, cellX, CellSize + CellPadding);
-			}
-		}
-
-		_spriteAtlas = atlas;
-	}
+	private static string Fmt(float value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
 	private static void DrawSpriteShape(ICanvasResourceCreator creator, CanvasDrawingSession ds, int index, float r, Color color)
 	{
@@ -521,7 +485,6 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 				DrawSixFold(ds, 0f, _ =>
 				{
 					ds.DrawLine(0f, 0f, 0f, -len, color, 2.4f, roundStyle);
-
 					DrawFernBranch(ds, -len * 0.36f, len * 0.24f, color, roundStyle);
 					DrawFernBranch(ds, -len * 0.58f, len * 0.28f, color, roundStyle);
 					DrawFernBranch(ds, -len * 0.78f, len * 0.17f, color, roundStyle);
@@ -646,24 +609,42 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 			return;
 
 		_disposed = true;
-		DetachRenderingLoop();
-
 		Loaded -= OnLoaded;
 		Unloaded -= OnUnloaded;
+		SizeChanged -= OnSizeChanged;
 		ActualThemeChanged -= OnActualThemeChanged;
 
-		_spriteAtlas?.Dispose();
-		_spriteAtlas = null;
+		StopClock();
 
-		if (_canvas is not null)
+		if (_rootVisual is not null)
 		{
-			_canvas.CreateResources -= OnCanvasCreateResources;
-			_canvas.Draw -= OnCanvasDraw;
-			_canvas.RemoveFromVisualTree();
-			_canvas = null;
+			_rootVisual.Children.RemoveAll();
+			ElementCompositionPreview.SetElementChildVisual(this, null);
 		}
 
-		Content = null;
-		_flakes = [];
+		foreach (SpriteVisual visual in _flakeVisuals)
+			visual.Dispose();
+		_flakeVisuals.Clear();
+
+		for (int i = 0; i < SpriteCount; i++)
+		{
+			_sharpBrushes[i]?.Dispose();
+			_sharpBrushes[i] = null;
+			_blurredBrushes[i]?.Dispose();
+			_blurredBrushes[i] = null;
+			_sharpSurfaces[i]?.Dispose();
+			_sharpSurfaces[i] = null;
+			_blurredSurfaces[i]?.Dispose();
+			_blurredSurfaces[i] = null;
+		}
+
+		_rootVisual?.Dispose();
+		_rootVisual = null;
+		_props?.Dispose();
+		_props = null;
+		_graphicsDevice?.Dispose();
+		_graphicsDevice = null;
+		_canvasDevice = null; // Shared device — do not dispose.
+		_compositor = null;
 	}
 }
