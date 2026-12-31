@@ -760,7 +760,7 @@ public sealed partial class SettingsPage : Page
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.Theme)] = ThemeItem.Tag?.ToString();
 		}
 
-		if (TintSettings.Visibility == Visibility.Visible)
+		if (TintSettings is { Visibility: Visibility.Visible } && TintBox is not null)
 		{
 			var actualTheme = App.Current.ThemeService.ActualTheme;
 			Color color = actualTheme switch
@@ -788,12 +788,16 @@ public sealed partial class SettingsPage : Page
 			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 			localSettings.Values[nameof(LocalSave.Backdrop)] = BackdropItem.Tag?.ToString();
 
-			TintSettings.Visibility = BackdropItem.Tag?.ToString() == "Mica" ? Visibility.Visible : Visibility.Collapsed;
-
-			if (TintSettings.Visibility == Visibility.Visible)
+			var isMica = BackdropItem.Tag?.ToString() == "Mica";
+			if (isMica)
 			{
-				Color color = Color.FromArgb(0, 0, 0, 0);
-				TintBox.Fill = new SolidColorBrush(color);
+				EnsureTintSettingsRealized();
+				TintSettings.Visibility = Visibility.Visible;
+				TintBox.Fill = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
+			}
+			else if (TintSettings is not null)
+			{
+				TintSettings.Visibility = Visibility.Collapsed;
 			}
 
 			localSettings.Values[nameof(LocalSave.BackdropTintColorStatus)] = false.ToString();
@@ -835,6 +839,12 @@ public sealed partial class SettingsPage : Page
 	/// Additionally, the tint color values are saved into the application's local settings for persistence across sessions.
 	/// </summary>
 	/// <param name="color">The color to be applied as the background tint.</param>
+	private void EnsureTintSettingsRealized()
+	{
+		if (TintSettings is null)
+			FindName(nameof(TintSettings));
+	}
+
 	private void ApplyAndSaveTint(Color color)
 	{
 		App.Current.ThemeService.GetMicaSystemBackdrop()?.TintColor = color;
@@ -960,6 +970,7 @@ public sealed partial class SettingsPage : Page
 
 			if (backdrop == "Mica")
 			{
+				EnsureTintSettingsRealized();
 				TintSettings.Visibility = Visibility.Visible;
 				Color color = Color.FromArgb(0, 0, 0, 0);
 				if (GetBool(values, nameof(LocalSave.BackdropTintColorStatus), false))
@@ -972,7 +983,7 @@ public sealed partial class SettingsPage : Page
 				}
 				TintBox.Fill = new SolidColorBrush(color);
 			}
-			else
+			else if (TintSettings is not null)
 				TintSettings.Visibility = Visibility.Collapsed;
 
 			MainPlayerBlurSlider.Value = GetInt(values, nameof(LocalSave.MainPlayerBGBlurValue), 5);

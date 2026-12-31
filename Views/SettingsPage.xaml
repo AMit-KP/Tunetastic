@@ -446,6 +446,7 @@
 					</ComboBox>
 				</dev:SettingsCard>
 				<dev:SettingsExpander x:Name="TintSettings"
+				                      x:Load="False"
 				                      Description="Add tint to your window to make your experience more personalized."
 				                      Header="Tint Color"
 				                      IsExpanded="True">
