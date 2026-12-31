@@ -131,6 +131,7 @@ public sealed partial class MainPage : Page
 		InitializeVolumeSliderAndService();
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		NavView.IsPaneOpen = bool.TryParse(localSettings.Values[nameof(LocalSave.NavPaneIsOpen)]?.ToString(), out bool isPaneOpen) && isPaneOpen;
 		VersionInfo.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
 		SleepTimerButton.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
 		InitializeSleepTimer();
@@ -381,6 +382,16 @@ public sealed partial class MainPage : Page
 				}
 			}
 		}
+	}
+
+	private void NavView_PaneOpened(NavigationView sender, object args)
+	{
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.NavPaneIsOpen)] = true;
+	}
+
+	private void NavView_PaneClosed(NavigationView sender, object args)
+	{
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.NavPaneIsOpen)] = false;
 	}
 
 	/// <summary>
@@ -732,10 +743,13 @@ public sealed partial class MainPage : Page
 		HidePreDefinedPlayLists();
 		HidePreDefinedLibraries();
 		InitializeCommunityTranslationNavItem();
-		await Task.Delay(1000);
-		NavView.IsPaneOpen = false;
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		NavView.PaneOpened -= NavView_PaneOpened;
+		NavView.PaneClosed -= NavView_PaneClosed;
+		NavView.IsPaneOpen = bool.TryParse(localSettings.Values[nameof(LocalSave.NavPaneIsOpen)]?.ToString(), out bool isPaneOpen) && isPaneOpen;
+		NavView.PaneOpened += NavView_PaneOpened;
+		NavView.PaneClosed += NavView_PaneClosed;
 		localSettings.Values.Remove("PendingNewLibraryScanPrompt");
 		localSettings.Values.Remove("PendingNewLibraryScanFolder");
 

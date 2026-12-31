@@ -428,7 +428,7 @@
 			                Grid.Row="1"
 			                IsBackButtonVisible="Collapsed"
 			                IsBackEnabled="False"
-			                IsPaneOpen="True"
+			                IsPaneOpen="False"
 			                IsPaneToggleButtonVisible="False"
 			                ItemInvoked="NavView_ItemInvoked"
 			                SelectionChanged="NavView_SelectionChanged">

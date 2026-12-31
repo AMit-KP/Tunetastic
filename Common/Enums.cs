@@ -318,7 +318,8 @@ public enum LocalSave
 	AutoBackupLastExitFailure,
 	NotificationMonitor,
 	DetailedStatsStartDate,
-	ShowLyricsIndicators
+	ShowLyricsIndicators,
+	NavPaneIsOpen
 }
 
 public enum SystemTrayIconStyle
