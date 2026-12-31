@@ -10,6 +10,7 @@ namespace Tunetastic.Views;
 public sealed partial class MainWindow : WindowEx
 {
 	private SnowFlakeOverlay? _snowFlakeOverlay;
+	private bool _isExiting;
 
 	private OverlappedPresenter overlappedPresenter;
 	public AppWindow CurrentAppWindow { get; }
@@ -214,9 +215,18 @@ public sealed partial class MainWindow : WindowEx
 	/// </remarks>
 	public async void ExitApp()
 	{
+		_isExiting = true;
 		this.Closed -= MainWindowClose;
 		this.Closed -= MinimizeToTray;
-		CurrentAppWindow.Changed -= MainWindow_AppWindowChanged;
+		this.Activated -= MainWindow_Activated;
+		try
+		{
+			CurrentAppWindow.Changed -= MainWindow_AppWindowChanged;
+		}
+		catch (COMException)
+		{
+			// Window handle may already be closed.
+		}
 		DisposeSnowFlakeOverlay();
 		SleepTimerService.Instance.ExitRequested -= OnSleepTimerExitRequested;
 		RemoveTrayIcon();
@@ -260,6 +270,9 @@ public sealed partial class MainWindow : WindowEx
 	/// </remarks>
 	private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
 	{
+		if (_isExiting)
+			return;
+
 		if (this.centered is false)
 		{
 			SetWindowMinimumSizeAndToCenter(this);
@@ -278,17 +291,28 @@ public sealed partial class MainWindow : WindowEx
 
 	private void MainWindow_AppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
 	{
+		if (_isExiting)
+			return;
+
 		if (args.DidPresenterChange || args.DidVisibilityChange)
 			UpdateSnowFlakePauseState();
 	}
 
 	private void UpdateSnowFlakePauseState()
 	{
-		if (_snowFlakeOverlay is null)
+		if (_isExiting || _snowFlakeOverlay is null)
 			return;
 
-		bool isMinimized = overlappedPresenter?.State == OverlappedPresenterState.Minimized;
-		_snowFlakeOverlay.IsPaused = isMinimized || !Visible;
+		try
+		{
+			bool isMinimized = overlappedPresenter?.State == OverlappedPresenterState.Minimized;
+			_snowFlakeOverlay.IsPaused = isMinimized || !Visible;
+		}
+		catch (COMException)
+		{
+			// Window is already closing or closed.
+			_snowFlakeOverlay.IsPaused = true;
+		}
 	}
 
 	private void UpdateSeasonalSnowFlakeEffect()
