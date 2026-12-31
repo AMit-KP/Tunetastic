@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
@@ -5,15 +6,18 @@ using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.UI;
 using Microsoft.Graphics.Canvas.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.UI;
 
 namespace Tunetastic.Common.Controls;
 
 /// <summary>
-/// GPU-accelerated, zero-per-frame-allocation seasonal snow overlay built on Win2D.
-/// Renders 300 snowflakes across 6 pre-baked 64×64 procedural sprite designs with
-/// 3D Z-axis depth motion, wind gusts, crystal tumbling, near-camera bokeh dissolve,
+/// Transparent, zero-per-frame-allocation seasonal snow overlay built on Win2D <see cref="CanvasControl"/>.
+/// Uses <see cref="CanvasControl"/> (backed by <c>CanvasImageSource</c>) instead of
+/// <c>CanvasAnimatedControl</c> so WinUI 3 composites transparently over XAML pages,
+/// Mica, and Acrylic backdrops. Renders 300 snowflakes across 6 pre-baked 64×64 procedural
+/// sprites with 3D Z-axis depth motion, wind gusts, crystal tumbling, near-camera bokeh dissolve,
 /// and automatic Light-theme slate-blue tinting.
 /// </summary>
 public sealed class SnowFlakeOverlay : UserControl, IDisposable
@@ -34,6 +38,9 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 	private const float WindStrength = 1.0f;
 	private const float SizeMult = 1.0f;
 	private const float SpeedMult = 1.0f;
+
+	// 60 FPS cap even on 120–240 Hz monitors
+	private static readonly long FrameIntervalTicks = (long)(Stopwatch.Frequency / 60.0);
 
 	// Sprite indices: 0=Dot, 1=Bokeh, 2=Fern, 3=Stellar, 4=Diamond, 5=Lacy
 	private const int DotIndex = 0;
@@ -73,38 +80,29 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 		public int Compare(SnowFlake a, SnowFlake b) => b.Z.CompareTo(a.Z);
 	}
 
-	private readonly object _resourceLock = new();
-	private readonly object _countLock = new();
 	private readonly Random _random = new();
 
-	private CanvasAnimatedControl? _canvas;
-	private CanvasRenderTarget?[] _sharpSprites = new CanvasRenderTarget?[SpriteCount];
-	private CanvasRenderTarget?[] _blurredSprites = new CanvasRenderTarget?[SpriteCount];
+	private CanvasControl? _canvas;
+	private readonly CanvasRenderTarget?[] _sharpSprites = new CanvasRenderTarget?[SpriteCount];
+	private readonly CanvasRenderTarget?[] _blurredSprites = new CanvasRenderTarget?[SpriteCount];
 	private SnowFlake[] _flakes = [];
 
 	private int _targetFlakeCount = DefaultFlakeCount;
 	private bool _initialized;
 	private bool _paused;
-	private volatile bool _disposed;
-	private volatile bool _useLightTint;
-	private volatile bool _spritesDirty;
+	private bool _disposed;
+	private bool _isRenderingHooked;
+	private bool _useLightTint;
+	private bool _spritesDirty;
 
+	private long _lastFrameTicks;
 	private float _windTime;
 	private float _gustVelocity;
 
 	public int FlakeCount
 	{
-		get
-		{
-			lock (_countLock)
-				return _targetFlakeCount;
-		}
-		set
-		{
-			int clamped = Math.Max(0, value);
-			lock (_countLock)
-				_targetFlakeCount = clamped;
-		}
+		get => _targetFlakeCount;
+		set => _targetFlakeCount = Math.Max(0, value);
 	}
 
 	public bool IsPaused
@@ -112,13 +110,11 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 		get => _paused;
 		set
 		{
-			if (_paused == value || _canvas is null || _disposed)
+			if (_paused == value || _disposed)
 				return;
 
 			_paused = value;
-			_canvas.Paused = value;
-			if (!value)
-				_canvas.ResetElapsedTime();
+			SyncRenderingLoop();
 		}
 	}
 
@@ -132,19 +128,16 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 
 		_useLightTint = ActualTheme == ElementTheme.Light;
 
-		_canvas = new CanvasAnimatedControl
+		_canvas = new CanvasControl
 		{
 			IsHitTestVisible = false,
 			ClearColor = Colors.Transparent,
 			UseSharedDevice = true,
-			IsFixedTimeStep = true,
-			TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60.0),
 			HorizontalAlignment = HorizontalAlignment.Stretch,
 			VerticalAlignment = VerticalAlignment.Stretch
 		};
 
 		_canvas.CreateResources += OnCanvasCreateResources;
-		_canvas.Update += OnCanvasUpdate;
 		_canvas.Draw += OnCanvasDraw;
 
 		Loaded += OnLoaded;
@@ -157,15 +150,13 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 	private void OnLoaded(object sender, RoutedEventArgs e)
 	{
 		UpdateThemeFlag();
-		if (!_disposed && _canvas is not null && !_paused)
-			_canvas.Paused = false;
+		SyncRenderingLoop();
 	}
 
 	private void OnUnloaded(object sender, RoutedEventArgs e)
 	{
-		// Pause rather than permanently destroying so transient tree moves stay safe.
-		if (!_disposed && _canvas is not null)
-			_canvas.Paused = true;
+		// Unhook rendering rather than permanently destroying so transient tree moves stay safe.
+		DetachRenderingLoop();
 	}
 
 	private void OnActualThemeChanged(FrameworkElement sender, object args)
@@ -183,48 +174,67 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 		_spritesDirty = true;
 	}
 
-	private void OnCanvasCreateResources(CanvasAnimatedControl sender, CanvasCreateResourcesEventArgs args)
+	private void SyncRenderingLoop()
 	{
-		if (_disposed)
-			return;
-
-		lock (_resourceLock)
+		bool shouldRun = !_disposed && !_paused && IsLoaded && _canvas is not null;
+		if (shouldRun && !_isRenderingHooked)
 		{
-			if (_disposed)
-				return;
-
-			BakeSprites(sender, _useLightTint);
-			_spritesDirty = false;
+			_lastFrameTicks = 0;
+			CompositionTarget.Rendering += OnRendering;
+			_isRenderingHooked = true;
+		}
+		else if (!shouldRun && _isRenderingHooked)
+		{
+			DetachRenderingLoop();
 		}
 	}
 
-	private void OnCanvasUpdate(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
+	private void DetachRenderingLoop()
+	{
+		if (!_isRenderingHooked)
+			return;
+
+		CompositionTarget.Rendering -= OnRendering;
+		_isRenderingHooked = false;
+		_lastFrameTicks = 0;
+	}
+
+	private void OnCanvasCreateResources(CanvasControl sender, CanvasCreateResourcesEventArgs args)
 	{
 		if (_disposed)
 			return;
 
+		BakeSprites(sender, _useLightTint);
+		_spritesDirty = false;
+	}
+
+	private void OnRendering(object? sender, object e)
+	{
+		if (_disposed || _canvas is null)
+			return;
+
+		long nowTicks = Stopwatch.GetTimestamp();
+		if (_lastFrameTicks != 0 && nowTicks - _lastFrameTicks < FrameIntervalTicks)
+			return;
+
+		float dt = _lastFrameTicks == 0
+			? 1f / 60f
+			: Math.Clamp((float)((nowTicks - _lastFrameTicks) / (double)Stopwatch.Frequency), 0f, 0.05f);
+		_lastFrameTicks = nowTicks;
+
 		if (_spritesDirty)
 		{
-			lock (_resourceLock)
-			{
-				if (!_disposed && _spritesDirty)
-				{
-					BakeSprites(sender, _useLightTint);
-					_spritesDirty = false;
-				}
-			}
+			BakeSprites(_canvas, _useLightTint);
+			_spritesDirty = false;
 		}
 
-		Size size = sender.Size;
+		Size size = _canvas.Size;
 		float width = (float)size.Width;
 		float height = (float)size.Height;
 		if (width <= 1f || height <= 1f)
 			return;
 
-		int desiredCount;
-		lock (_countLock)
-			desiredCount = _targetFlakeCount;
-
+		int desiredCount = _targetFlakeCount;
 		if (!_initialized || _flakes.Length != desiredCount)
 		{
 			int oldLength = _flakes.Length;
@@ -235,8 +245,6 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 			}
 			_initialized = true;
 		}
-
-		float dt = Math.Clamp((float)args.Timing.ElapsedTime.TotalSeconds, 0f, 0.05f);
 
 		_windTime += dt;
 		float gustTarget = (MathF.Sin(_windTime * 0.43f) * 0.65f + MathF.Sin(_windTime * 1.17f) * 0.35f) * 95f * WindStrength;
@@ -276,73 +284,69 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 
 		// Sort far-to-near in place with a cached comparer (zero allocations).
 		Array.Sort(_flakes, 0, _flakes.Length, DepthComparer);
+
+		_canvas.Invalidate();
 	}
 
-	private void OnCanvasDraw(ICanvasAnimatedControl sender, CanvasAnimatedDrawEventArgs args)
+	private void OnCanvasDraw(CanvasControl sender, CanvasDrawEventArgs args)
 	{
-		if (_disposed || !_initialized || _flakes.Length == 0)
+		if (_disposed || !_initialized || _flakes.Length == 0 || _sharpSprites[0] is null)
 			return;
 
-		lock (_resourceLock)
+		Size size = sender.Size;
+		float width = (float)size.Width;
+		float height = (float)size.Height;
+		if (width <= 1f || height <= 1f)
+			return;
+
+		float cx = width * 0.5f;
+		float cy = height * 0.5f;
+		CanvasDrawingSession ds = args.DrawingSession;
+
+		for (int i = 0; i < _flakes.Length; i++)
 		{
-			if (_disposed || _sharpSprites[0] is null)
-				return;
+			ref SnowFlake f = ref _flakes[i];
+			float scale = Fov / f.Z;
+			float sx = cx + f.X * scale;
+			float sy = cy + f.Y * scale;
+			float drawSize = f.BaseSize * SizeMult * scale;
 
-			Size size = sender.Size;
-			float width = (float)size.Width;
-			float height = (float)size.Height;
-			if (width <= 1f || height <= 1f)
-				return;
+			if (sx < -drawSize || sx > width + drawSize || sy < -drawSize || sy > height + drawSize)
+				continue;
 
-			float cx = width * 0.5f;
-			float cy = height * 0.5f;
-			CanvasDrawingSession ds = args.DrawingSession;
+			float farFade = Math.Clamp((ZFar - f.Z) / 0.55f, 0f, 1f);
+			float nearFade = Math.Clamp((f.Z - ZNear) / 0.34f, 0f, 1f);
+			float depthBoost = Math.Clamp((ZFar - f.Z) / (ZFar - ZNear), 0.28f, 1f);
+			float alpha = Math.Clamp(f.Alpha * farFade * nearFade * (0.45f + depthBoost * 0.55f), 0f, 1f);
+			if (alpha <= 0.015f)
+				continue;
 
-			for (int i = 0; i < _flakes.Length; i++)
+			bool useBlur = f.SpriteIndex == BokehIndex
+				? f.Z < 0.78f
+				: (f.Z < 0.58f || f.Z > 2.05f);
+
+			CanvasRenderTarget? sprite = useBlur ? _blurredSprites[f.SpriteIndex] : _sharpSprites[f.SpriteIndex];
+			if (sprite is null)
+				continue;
+
+			if (SpriteCanTumble[f.SpriteIndex])
 			{
-				ref SnowFlake f = ref _flakes[i];
-				float scale = Fov / f.Z;
-				float sx = cx + f.X * scale;
-				float sy = cy + f.Y * scale;
-				float drawSize = f.BaseSize * SizeMult * scale;
-
-				if (sx < -drawSize || sx > width + drawSize || sy < -drawSize || sy > height + drawSize)
-					continue;
-
-				float farFade = Math.Clamp((ZFar - f.Z) / 0.55f, 0f, 1f);
-				float nearFade = Math.Clamp((f.Z - ZNear) / 0.34f, 0f, 1f);
-				float depthBoost = Math.Clamp((ZFar - f.Z) / (ZFar - ZNear), 0.28f, 1f);
-				float alpha = Math.Clamp(f.Alpha * farFade * nearFade * (0.45f + depthBoost * 0.55f), 0f, 1f);
-				if (alpha <= 0.015f)
-					continue;
-
-				bool useBlur = f.SpriteIndex == BokehIndex
-					? f.Z < 0.78f
-					: (f.Z < 0.58f || f.Z > 2.05f);
-
-				CanvasRenderTarget? sprite = useBlur ? _blurredSprites[f.SpriteIndex] : _sharpSprites[f.SpriteIndex];
-				if (sprite is null)
-					continue;
-
-				if (SpriteCanTumble[f.SpriteIndex])
-				{
-					float squashX = 0.45f + 0.55f * MathF.Abs(MathF.Cos(f.TiltPhase));
-					ds.Transform = Matrix3x2.CreateScale(squashX, 1f)
-						* Matrix3x2.CreateRotation(f.Rotation)
-						* Matrix3x2.CreateTranslation(sx, sy);
-				}
-				else
-				{
-					ds.Transform = Matrix3x2.CreateTranslation(sx, sy);
-				}
-
-				float half = drawSize * 0.5f;
-				var destRect = new Rect(-half, -half, drawSize, drawSize);
-				ds.DrawImage(sprite, destRect, SourceRect, alpha, CanvasImageInterpolation.Linear);
+				float squashX = 0.45f + 0.55f * MathF.Abs(MathF.Cos(f.TiltPhase));
+				ds.Transform = Matrix3x2.CreateScale(squashX, 1f)
+					* Matrix3x2.CreateRotation(f.Rotation)
+					* Matrix3x2.CreateTranslation(sx, sy);
+			}
+			else
+			{
+				ds.Transform = Matrix3x2.CreateTranslation(sx, sy);
 			}
 
-			ds.Transform = Matrix3x2.Identity;
+			float half = drawSize * 0.5f;
+			var destRect = new Rect(-half, -half, drawSize, drawSize);
+			ds.DrawImage(sprite, destRect, SourceRect, alpha, CanvasImageInterpolation.Linear);
 		}
+
+		ds.Transform = Matrix3x2.Identity;
 	}
 
 	private int PickSpriteIndex()
@@ -409,7 +413,7 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 
 	private void BakeSprites(ICanvasResourceCreator creator, bool useLightTint)
 	{
-		DisposeSpritesLocked();
+		DisposeSprites();
 
 		Color baseColor = useLightTint ? LightThemeFlakeColor : DarkThemeFlakeColor;
 
@@ -479,7 +483,7 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 			case 2: // Fern Dendrite
 			{
 				float len = r * 0.86f;
-				DrawSixFold(ds, 0f, arm =>
+				DrawSixFold(ds, 0f, _ =>
 				{
 					ds.DrawLine(0f, 0f, 0f, -len, color, 2.4f, roundStyle);
 
@@ -601,7 +605,7 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 	private static Color WithAlpha(Color color, float factor) =>
 		Color.FromArgb((byte)Math.Clamp(color.A * factor, 0f, 255f), color.R, color.G, color.B);
 
-	private void DisposeSpritesLocked()
+	private void DisposeSprites()
 	{
 		for (int i = 0; i < SpriteCount; i++)
 		{
@@ -618,25 +622,18 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 			return;
 
 		_disposed = true;
+		DetachRenderingLoop();
+
 		Loaded -= OnLoaded;
 		Unloaded -= OnUnloaded;
 		ActualThemeChanged -= OnActualThemeChanged;
 
+		DisposeSprites();
+
 		if (_canvas is not null)
 		{
-			_canvas.Paused = true;
 			_canvas.CreateResources -= OnCanvasCreateResources;
-			_canvas.Update -= OnCanvasUpdate;
 			_canvas.Draw -= OnCanvasDraw;
-		}
-
-		lock (_resourceLock)
-		{
-			DisposeSpritesLocked();
-		}
-
-		if (_canvas is not null)
-		{
 			_canvas.RemoveFromVisualTree();
 			_canvas = null;
 		}
@@ -645,4 +642,3 @@ public sealed class SnowFlakeOverlay : UserControl, IDisposable
 		_flakes = [];
 	}
 }
-
