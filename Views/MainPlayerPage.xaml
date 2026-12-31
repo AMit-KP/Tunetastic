@@ -222,6 +222,9 @@
 		      VerticalAlignment="Stretch">
 			<Image x:Name="BackgroundImage"
 			       Stretch="Fill" />
+			<Image x:Name="BackgroundImageNext"
+			       Opacity="0"
+			       Stretch="Fill" />
 		</Grid>
 
 		<Border x:Name="ShadowLayer"

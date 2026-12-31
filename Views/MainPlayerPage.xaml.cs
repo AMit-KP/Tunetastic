@@ -34,6 +34,8 @@ public sealed partial class MainPlayerPage : Page
 	private WriteableBitmap? _cachedBackgroundBitmap;
 	private int _backgroundLoadVersion = 0;
 	private int _navigationGeneration = 0;
+	private Storyboard? _bgTransitionStoryboard;
+	private int _bgTransitionVersion = 0;
 
 	private double pageHeight = 0;
 	private double pageWidth = 0;
@@ -429,12 +431,63 @@ public sealed partial class MainPlayerPage : Page
 			_cachedBackgroundBitmap = bitmap;
 			_lastBackgroundImagePath = filePath;
 			_lastBackgroundBlurAmount = blurAmount;
-			BackgroundImage.Source = bitmap;
+			TransitionBackgroundTo(bitmap);
 		}
 		catch
 		{
 			// Leave the existing background intact if loading or blurring fails.
 		}
+	}
+
+	private void TransitionBackgroundTo(WriteableBitmap newBitmap)
+	{
+		var transitionVersion = ++_bgTransitionVersion;
+
+		if (_bgTransitionStoryboard != null)
+		{
+			if (BackgroundImageNext.Source != null && BackgroundImageNext.Opacity >= 0.35)
+				BackgroundImage.Source = BackgroundImageNext.Source;
+
+			_bgTransitionStoryboard.Stop();
+			_bgTransitionStoryboard = null;
+			BackgroundImageNext.Source = null;
+			BackgroundImageNext.Opacity = 0;
+		}
+
+		if (BackgroundImage.Source == null)
+		{
+			BackgroundImage.Source = newBitmap;
+			return;
+		}
+
+		BackgroundImageNext.Source = newBitmap;
+		BackgroundImageNext.Opacity = 0;
+
+		var storyboard = new Storyboard();
+		var opacityAnimation = new DoubleAnimation
+		{
+			From = 0,
+			To = 1,
+			Duration = new Duration(TimeSpan.FromMilliseconds(400)),
+			EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+		};
+		Storyboard.SetTarget(opacityAnimation, BackgroundImageNext);
+		Storyboard.SetTargetProperty(opacityAnimation, "Opacity");
+		storyboard.Children.Add(opacityAnimation);
+
+		storyboard.Completed += (_, _) =>
+		{
+			if (transitionVersion != _bgTransitionVersion)
+				return;
+
+			BackgroundImage.Source = newBitmap;
+			BackgroundImageNext.Source = null;
+			BackgroundImageNext.Opacity = 0;
+			_bgTransitionStoryboard = null;
+		};
+
+		_bgTransitionStoryboard = storyboard;
+		storyboard.Begin();
 	}
 
 	/// <summary>
