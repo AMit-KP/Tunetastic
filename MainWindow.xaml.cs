@@ -195,7 +195,18 @@ public sealed partial class MainWindow : WindowEx
 		{
 			trayIcon.IsVisible = true;
 			if (!trayIcon.IsRegistered)
+			{
+				overlappedPresenter?.Minimize();
+				UpdateSnowFlakePauseState();
+				_ = GlobalNotification.WarningAsync(
+					"System tray icon is unavailable. Minimized to taskbar instead.",
+					subTitle: "System Tray",
+					duration: TimeSpan.FromSeconds(8),
+					key: "tray-unavailable",
+					invoked: RestoreFromTrayOrTaskbar,
+					closeOnInvoke: true);
 				return;
+			}
 		}
 
 		this.Hide();
