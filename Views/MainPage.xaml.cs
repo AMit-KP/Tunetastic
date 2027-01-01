@@ -47,6 +47,14 @@ public sealed partial class MainPage : Page
 	private bool _hasOriginalCover = false;
 	private SleepTimerInputMode _sleepTimerInputMode = SleepTimerInputMode.Timer;
 	private bool _isUpdatingSleepTimerToggles = false;
+	private ColumnDefinition? _titleBarRightPaddingColumn;
+	private FrameworkElement? _titleBarContentPresenterGrid;
+	private ContentPresenter? _titleBarContentPresenter;
+	private FrameworkElement? _titleBarBackButton;
+	private FrameworkElement? _titleBarPaneToggleButton;
+	private AppWindow? _appWindow;
+	private XamlRoot? _hookedXamlRoot;
+	private RectInt32[] _lastPassthroughRects = [];
 
 	private List<string> ArtistSuggestions { get; } = new();
 	private List<ArtistSplitRule> ArtistSplitRules { get; } = new();
@@ -2226,8 +2234,144 @@ ShowEditSongInfo:
 		App.Current.AudioService.DeviceChanged += RefreshVolumeSliderFromService;
 
 		VolumeSlider.ValueChanged += VolumeSlider_ValueChanged;
-		AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd)).Changed += (s, e) => UpdateDragRects();
+		_appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
+		_appWindow.Changed -= OnAppWindowChanged;
+		_appWindow.Changed += OnAppWindowChanged;
 		VolumeSlider.Loaded += (s, e) => UpdateDragRects();
+	}
+
+	private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+	{
+		if (args.DidSizeChange || args.DidPresenterChange || args.DidVisibilityChange)
+		{
+			UpdateTitleBarPadding();
+			UpdateTitleBarLayout();
+		}
+		UpdateDragRects();
+	}
+
+	private void AppTitleBar_Loaded(object sender, RoutedEventArgs e)
+	{
+		if (VisualTreeHelper.GetChildrenCount(AppTitleBar) > 0 &&
+		    VisualTreeHelper.GetChild(AppTitleBar, 0) is FrameworkElement layoutRoot)
+		{
+			_titleBarRightPaddingColumn = layoutRoot.FindName("RightPaddingColumn") as ColumnDefinition;
+			_titleBarContentPresenterGrid = layoutRoot.FindName("PART_ContentPresenterGrid") as FrameworkElement;
+			_titleBarContentPresenter = layoutRoot.FindName("PART_ContentPresenter") as ContentPresenter;
+			_titleBarBackButton = layoutRoot.FindName("PART_BackButton") as FrameworkElement;
+			_titleBarPaneToggleButton = layoutRoot.FindName("PART_PaneToggleButton") as FrameworkElement;
+		}
+
+		if (AppTitleBar.XamlRoot != null && !ReferenceEquals(_hookedXamlRoot, AppTitleBar.XamlRoot))
+		{
+			if (_hookedXamlRoot != null)
+				_hookedXamlRoot.Changed -= OnTitleBarXamlRootChanged;
+			_hookedXamlRoot = AppTitleBar.XamlRoot;
+			_hookedXamlRoot.Changed += OnTitleBarXamlRootChanged;
+		}
+
+		AppTitleBar.LayoutUpdated -= AppTitleBar_LayoutUpdated;
+		AppTitleBar.LayoutUpdated += AppTitleBar_LayoutUpdated;
+
+		UpdateTitleBarPadding();
+		UpdateTitleBarLayout();
+		UpdateDragRects();
+	}
+
+	private void AppTitleBar_SizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		UpdateTitleBarPadding();
+		UpdateTitleBarLayout();
+	}
+
+	private void OnTitleBarXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+	{
+		UpdateTitleBarPadding();
+		UpdateTitleBarLayout();
+		UpdateDragRects();
+	}
+
+	private void AppTitleBar_LayoutUpdated(object? sender, object e)
+	{
+		UpdateTitleBarPadding();
+		UpdateTitleBarLayout();
+		UpdateDragRects();
+	}
+
+	private void TitleBarContentHost_SizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		UpdateTitleBarLayout();
+	}
+
+	private void SearchBox_SizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		UpdateTitleBarLayout();
+	}
+
+	private void TitleBarRightControls_SizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		UpdateTitleBarLayout();
+	}
+
+	private void UpdateTitleBarPadding()
+	{
+		if (AppTitleBar.XamlRoot == null || _appWindow == null)
+			return;
+
+		// WinUI 3 TitleBar can enter Compact state and reset HorizontalAlignment to Left; keep it stretched.
+		if (_titleBarContentPresenter != null && _titleBarContentPresenter.HorizontalAlignment != HorizontalAlignment.Stretch)
+			_titleBarContentPresenter.HorizontalAlignment = HorizontalAlignment.Stretch;
+
+		// Workaround for WinUI 3 TitleBar high-DPI RightPaddingColumn over-reservation (microsoft-ui-xaml#10344).
+		if (_titleBarRightPaddingColumn != null)
+		{
+			double scale = AppTitleBar.XamlRoot.RasterizationScale;
+			if (scale > 0)
+			{
+				double expectedWidth = _appWindow.TitleBar.RightInset / scale;
+				if (!_titleBarRightPaddingColumn.Width.IsAbsolute ||
+				    Math.Abs(_titleBarRightPaddingColumn.Width.Value - expectedWidth) > 0.5)
+				{
+					_titleBarRightPaddingColumn.Width = new GridLength(expectedWidth);
+				}
+			}
+		}
+	}
+
+	private void UpdateTitleBarLayout()
+	{
+		double titleBarWidth = AppTitleBar.ActualWidth;
+		double hostWidth = _titleBarContentPresenterGrid?.ActualWidth > 0
+			? _titleBarContentPresenterGrid.ActualWidth
+			: TitleBarContentHost.ActualWidth;
+		double searchWidth = SearchBox.ActualWidth;
+		double controlsWidth = TitleBarRightControls.ActualWidth;
+
+		if (titleBarWidth <= 0 || hostWidth <= 0 || searchWidth <= 0 || controlsWidth <= 0)
+			return;
+
+		const double minGap = 8;
+		const double rightEdgeBuffer = 8;
+
+		// Center SearchBox relative to the content area to the right of the closed navigation pane.
+		double hostOffsetX = TitleBarContentHost.TransformToVisual(AppTitleBar).TransformPoint(new Point(0, 0)).X;
+		double closedPaneWidth = NavView.CompactPaneLength;
+		double contentCenterX = closedPaneWidth + ((titleBarWidth - closedPaneWidth) / 2);
+		double centeredSearchLeft = Math.Max(0, contentCenterX - (searchWidth / 2) - hostOffsetX);
+		double maxSearchLeft = Math.Max(0, hostWidth - rightEdgeBuffer - controlsWidth - minGap - searchWidth);
+		double searchLeft = Math.Min(centeredSearchLeft, maxSearchLeft);
+
+		double searchRight = searchLeft + searchWidth;
+		double availableRightSpace = hostWidth - searchRight;
+		double idealControlsLeft = searchRight + (availableRightSpace - controlsWidth) / 2;
+		double maxControlsLeft = Math.Max(searchRight, hostWidth - rightEdgeBuffer - controlsWidth);
+		double controlsLeft = Math.Clamp(idealControlsLeft, Math.Min(searchRight + minGap, maxControlsLeft), maxControlsLeft);
+
+		if (Math.Abs(SearchBox.Margin.Left - searchLeft) > 0.5)
+			SearchBox.Margin = new Thickness(searchLeft, 0, 0, 0);
+
+		if (Math.Abs(TitleBarRightControls.Margin.Left - controlsLeft) > 0.5)
+			TitleBarRightControls.Margin = new Thickness(controlsLeft, 0, 0, 0);
 	}
 
 	public void SwitchToSystemVolumeSliderControl()
@@ -2274,20 +2418,33 @@ ShowEditSongInfo:
 
 	private void UpdateDragRects()
 	{
-		if (VolumeSlider.XamlRoot == null) return;
+		if (AppTitleBar.XamlRoot == null) return;
 
-		var rects = new List<RectInt32>
-		{
-			GetRectForElement(VolumeSlider),
-		};
+		var rects = new List<RectInt32>();
 
-		if (SleepTimerButton.Visibility == Visibility.Visible && SleepTimerButton.ActualWidth > 0 && SleepTimerButton.ActualHeight > 0)
+		void AddIfVisible(FrameworkElement? element)
 		{
-			rects.Add(GetRectForElement(SleepTimerButton));
+			if (element != null && element.Visibility == Visibility.Visible && element.ActualWidth > 0 && element.ActualHeight > 0)
+			{
+				rects.Add(GetRectForElement(element));
+			}
 		}
 
+		AddIfVisible(_titleBarBackButton);
+		AddIfVisible(_titleBarPaneToggleButton);
+		AddIfVisible(SearchBox);
+		AddIfVisible(ThemeButton);
+		AddIfVisible(SleepTimerButton);
+		AddIfVisible(volumeMuteButton);
+		AddIfVisible(VolumeSlider);
+
+		var rectArray = rects.ToArray();
+		if (rectArray.AsSpan().SequenceEqual(_lastPassthroughRects))
+			return;
+
+		_lastPassthroughRects = rectArray;
 		var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
-		nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
+		nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, rectArray);
 	}
 
 	private RectInt32 GetRectForElement(FrameworkElement element)

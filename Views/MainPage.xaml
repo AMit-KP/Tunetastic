@@ -48,7 +48,14 @@
 
 			<TitleBar x:Name="AppTitleBar"
 			          IsBackButtonVisible="True"
-			          IsPaneToggleButtonVisible="True">
+			          IsPaneToggleButtonVisible="True"
+			          Loaded="AppTitleBar_Loaded"
+			          SizeChanged="AppTitleBar_SizeChanged">
+				<TitleBar.Resources>
+					<HorizontalAlignment x:Key="TitleBarContentHorizontalAlignment">Stretch</HorizontalAlignment>
+					<x:Double x:Key="TitleBarMinDragRegionWidth">0</x:Double>
+					<Thickness x:Key="TitleBarCompactContentMargin">0</Thickness>
+				</TitleBar.Resources>
 				<TitleBar.LeftHeader>
 					<Grid>
 						<Grid.ColumnDefinitions>
@@ -84,17 +91,23 @@
 						           Text="{x:Bind dev:ProcessInfoHelper.VersionWithPrefix}" />
 					</Grid>
 				</TitleBar.LeftHeader>
-				<AutoSuggestBox x:Name="SearchBox"
-				                Width="320"
-				                VerticalAlignment="Center"
-				                GotFocus="SearchBox_GotFocus"
-				                LostFocus="SearchBox_LostFocus"
-				                PlaceholderText="Quick Search"
-				                QueryIcon="Find"
-				                QuerySubmitted="OnQuerySubmitted"
-				                SuggestionChosen="SearchBox_SuggestionChosen"
-				                TextChanged="OnTextChanged"
-				                TextMemberPath="Value">
+				<Grid x:Name="TitleBarContentHost"
+				      HorizontalAlignment="Stretch"
+				      VerticalAlignment="Stretch"
+				      SizeChanged="TitleBarContentHost_SizeChanged">
+					<AutoSuggestBox x:Name="SearchBox"
+					                Width="320"
+					                HorizontalAlignment="Left"
+					                VerticalAlignment="Center"
+					                GotFocus="SearchBox_GotFocus"
+					                LostFocus="SearchBox_LostFocus"
+					                PlaceholderText="Quick Search"
+					                QueryIcon="Find"
+					                QuerySubmitted="OnQuerySubmitted"
+					                SizeChanged="SearchBox_SizeChanged"
+					                SuggestionChosen="SearchBox_SuggestionChosen"
+					                TextChanged="OnTextChanged"
+					                TextMemberPath="Value">
 					<AutoSuggestBox.ItemTemplate>
 						<DataTemplate>
 							<StackPanel Orientation="Horizontal"
@@ -144,10 +157,12 @@
 							</StackPanel>
 						</DataTemplate>
 					</AutoSuggestBox.ItemTemplate>
-				</AutoSuggestBox>
-				<TitleBar.RightHeader>
-					<Grid Margin="0,0,-50,0"
-					      ColumnSpacing="5">
+					</AutoSuggestBox>
+					<Grid x:Name="TitleBarRightControls"
+					      HorizontalAlignment="Left"
+					      VerticalAlignment="Center"
+					      ColumnSpacing="5"
+					      SizeChanged="TitleBarRightControls_SizeChanged">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="Auto" />
 							<ColumnDefinition Width="Auto" />
@@ -421,7 +436,7 @@
 						        Maximum="100"
 						        Value="0" />
 					</Grid>
-				</TitleBar.RightHeader>
+				</Grid>
 			</TitleBar>
 
 			<NavigationView x:Name="NavView"
