@@ -55,6 +55,7 @@ public sealed partial class MainPage : Page
 	private AppWindow? _appWindow;
 	private XamlRoot? _hookedXamlRoot;
 	private RectInt32[] _lastPassthroughRects = [];
+	private bool _isTitleBarUpdateQueued;
 
 	private List<string> ArtistSuggestions { get; } = new();
 	private List<ArtistSplitRule> ArtistSplitRules { get; } = new();
@@ -2244,10 +2245,48 @@ ShowEditSongInfo:
 	{
 		if (args.DidSizeChange || args.DidPresenterChange || args.DidVisibilityChange)
 		{
+			ScheduleTitleBarUpdate();
+		}
+	}
+
+	private void ScheduleTitleBarUpdate()
+	{
+		if (_isTitleBarUpdateQueued)
+			return;
+
+		_isTitleBarUpdateQueued = true;
+		DispatcherQueue.TryEnqueue(() =>
+		{
+			_isTitleBarUpdateQueued = false;
+			if (!IsWindowReadyForTitleBarUpdates())
+				return;
+
 			UpdateTitleBarPadding();
 			UpdateTitleBarLayout();
+			UpdateDragRects();
+		});
+	}
+
+	private bool IsWindowReadyForTitleBarUpdates()
+	{
+		if (_appWindow == null || AppTitleBar.XamlRoot == null)
+			return false;
+
+		try
+		{
+			if (!_appWindow.IsVisible)
+				return false;
+
+			if (_appWindow.Presenter.Kind == AppWindowPresenterKind.Overlapped &&
+			    ((OverlappedPresenter)_appWindow.Presenter).State == OverlappedPresenterState.Minimized)
+				return false;
 		}
-		UpdateDragRects();
+		catch (System.Runtime.InteropServices.COMException)
+		{
+			return false;
+		}
+
+		return true;
 	}
 
 	private void AppTitleBar_Loaded(object sender, RoutedEventArgs e)
@@ -2270,52 +2309,37 @@ ShowEditSongInfo:
 			_hookedXamlRoot.Changed += OnTitleBarXamlRootChanged;
 		}
 
-		AppTitleBar.LayoutUpdated -= AppTitleBar_LayoutUpdated;
-		AppTitleBar.LayoutUpdated += AppTitleBar_LayoutUpdated;
-
-		UpdateTitleBarPadding();
-		UpdateTitleBarLayout();
-		UpdateDragRects();
+		ScheduleTitleBarUpdate();
 	}
 
 	private void AppTitleBar_SizeChanged(object sender, SizeChangedEventArgs e)
 	{
-		UpdateTitleBarPadding();
-		UpdateTitleBarLayout();
+		ScheduleTitleBarUpdate();
 	}
 
 	private void OnTitleBarXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
 	{
-		UpdateTitleBarPadding();
-		UpdateTitleBarLayout();
-		UpdateDragRects();
-	}
-
-	private void AppTitleBar_LayoutUpdated(object? sender, object e)
-	{
-		UpdateTitleBarPadding();
-		UpdateTitleBarLayout();
-		UpdateDragRects();
+		ScheduleTitleBarUpdate();
 	}
 
 	private void TitleBarContentHost_SizeChanged(object sender, SizeChangedEventArgs e)
 	{
-		UpdateTitleBarLayout();
+		ScheduleTitleBarUpdate();
 	}
 
 	private void SearchBox_SizeChanged(object sender, SizeChangedEventArgs e)
 	{
-		UpdateTitleBarLayout();
+		ScheduleTitleBarUpdate();
 	}
 
 	private void TitleBarRightControls_SizeChanged(object sender, SizeChangedEventArgs e)
 	{
-		UpdateTitleBarLayout();
+		ScheduleTitleBarUpdate();
 	}
 
 	private void UpdateTitleBarPadding()
 	{
-		if (AppTitleBar.XamlRoot == null || _appWindow == null)
+		if (!IsWindowReadyForTitleBarUpdates() || _appWindow == null || AppTitleBar.XamlRoot == null)
 			return;
 
 		// WinUI 3 TitleBar can enter Compact state and reset HorizontalAlignment to Left; keep it stretched.
@@ -2326,9 +2350,10 @@ ShowEditSongInfo:
 		if (_titleBarRightPaddingColumn != null)
 		{
 			double scale = AppTitleBar.XamlRoot.RasterizationScale;
-			if (scale > 0)
+			int rightInset = _appWindow.TitleBar.RightInset;
+			if (scale > 0 && rightInset >= 0)
 			{
-				double expectedWidth = _appWindow.TitleBar.RightInset / scale;
+				double expectedWidth = rightInset / scale;
 				if (!_titleBarRightPaddingColumn.Width.IsAbsolute ||
 				    Math.Abs(_titleBarRightPaddingColumn.Width.Value - expectedWidth) > 0.5)
 				{
@@ -2340,6 +2365,9 @@ ShowEditSongInfo:
 
 	private void UpdateTitleBarLayout()
 	{
+		if (!IsWindowReadyForTitleBarUpdates())
+			return;
+
 		double titleBarWidth = AppTitleBar.ActualWidth;
 		double hostWidth = _titleBarContentPresenterGrid?.ActualWidth > 0
 			? _titleBarContentPresenterGrid.ActualWidth
@@ -2418,15 +2446,30 @@ ShowEditSongInfo:
 
 	private void UpdateDragRects()
 	{
-		if (AppTitleBar.XamlRoot == null) return;
+		if (!IsWindowReadyForTitleBarUpdates() || AppTitleBar.XamlRoot == null)
+			return;
+
+		var xamlRoot = AppTitleBar.XamlRoot;
+		var scale = xamlRoot.RasterizationScale;
+		if (scale <= 0 || double.IsNaN(scale) || double.IsInfinity(scale))
+			return;
+
+		int maxWidth = (int)Math.Ceiling(xamlRoot.Size.Width * scale);
+		int maxHeight = (int)Math.Ceiling(xamlRoot.Size.Height * scale);
+		if (maxWidth <= 0 || maxHeight <= 0)
+			return;
 
 		var rects = new List<RectInt32>();
 
 		void AddIfVisible(FrameworkElement? element)
 		{
-			if (element != null && element.Visibility == Visibility.Visible && element.ActualWidth > 0 && element.ActualHeight > 0)
+			if (element != null &&
+			    element.Visibility == Visibility.Visible &&
+			    element.ActualWidth > 0 &&
+			    element.ActualHeight > 0 &&
+			    TryGetRectForElement(element, scale, maxWidth, maxHeight, out var rect))
 			{
-				rects.Add(GetRectForElement(element));
+				rects.Add(rect);
 			}
 		}
 
@@ -2443,23 +2486,42 @@ ShowEditSongInfo:
 			return;
 
 		_lastPassthroughRects = rectArray;
-		var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
-		nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, rectArray);
+		try
+		{
+			var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
+			if (rectArray.Length == 0)
+				nonClientSource.ClearRegionRects(NonClientRegionKind.Passthrough);
+			else
+				nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, rectArray);
+		}
+		catch (System.Runtime.InteropServices.COMException)
+		{
+			// Ignore transient windowing errors during teardown or state transitions.
+		}
 	}
 
-	private RectInt32 GetRectForElement(FrameworkElement element)
+	private static bool TryGetRectForElement(FrameworkElement element, double scale, int maxWidth, int maxHeight, out RectInt32 rect)
 	{
+		rect = default;
 		var transform = element.TransformToVisual(null);
 		var bounds = transform.TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
 
-		var scale = XamlRoot.RasterizationScale;
+		if (double.IsNaN(bounds.X) || double.IsNaN(bounds.Y) || double.IsNaN(bounds.Width) || double.IsNaN(bounds.Height) ||
+		    double.IsInfinity(bounds.X) || double.IsInfinity(bounds.Y) || double.IsInfinity(bounds.Width) || double.IsInfinity(bounds.Height))
+			return false;
 
-		return new RectInt32(
-			(int)(bounds.X * scale),
-			(int)(bounds.Y * scale),
-			(int)(bounds.Width * scale),
-			(int)(bounds.Height * scale)
-		);
+		int left = Math.Clamp((int)Math.Floor(bounds.X * scale), 0, maxWidth);
+		int top = Math.Clamp((int)Math.Floor(bounds.Y * scale), 0, maxHeight);
+		int right = Math.Clamp((int)Math.Ceiling((bounds.X + bounds.Width) * scale), 0, maxWidth);
+		int bottom = Math.Clamp((int)Math.Ceiling((bounds.Y + bounds.Height) * scale), 0, maxHeight);
+
+		int width = right - left;
+		int height = bottom - top;
+		if (width <= 0 || height <= 0)
+			return false;
+
+		rect = new RectInt32(left, top, width, height);
+		return true;
 	}
 
 	private void VolumeMuteButton_Click(object sender, RoutedEventArgs e)
