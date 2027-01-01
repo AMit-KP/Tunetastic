@@ -226,10 +226,15 @@ public sealed partial class MainPlayerPage : Page
 							await blurTask;
 						}
 
-						if ((Title.Text + "\n" + Artist.Text).Length > 128)
-							App.TrayIcon?.Tooltip = Title.Text ?? string.Empty;
+						var trackTitle = track?.Title ?? string.Empty;
+						var trackArtist = track?.Artists ?? string.Empty;
+						var trackAlbum = track?.Album ?? string.Empty;
+						var combinedTooltip = trackTitle + "\n" + trackArtist;
+
+						if (combinedTooltip.Length > 128)
+							App.TrayIcon?.Tooltip = trackTitle;
 						else
-							App.TrayIcon?.Tooltip = Title.Text + "\n" + Artist.Text;
+							App.TrayIcon?.Tooltip = combinedTooltip;
 
 						if (MusicPlayer.Instance.SMTC != null)
 						{
@@ -237,10 +242,10 @@ public sealed partial class MainPlayerPage : Page
 							updater.Type = MediaPlaybackType.Music;
 							if (!string.IsNullOrEmpty(track?.Cover))
 								updater.Thumbnail = RandomAccessStreamReference.CreateFromFile(await StorageFile.GetFileFromPathAsync(track?.Cover));
-							updater.MusicProperties.Title = Title.Text;
-							updater.MusicProperties.Artist = Artist.Text;
-							updater.MusicProperties.AlbumTitle = Album.Text;
-							updater.MusicProperties.AlbumArtist = Artist.Text;
+							updater.MusicProperties.Title = trackTitle;
+							updater.MusicProperties.Artist = trackArtist;
+							updater.MusicProperties.AlbumTitle = trackAlbum;
+							updater.MusicProperties.AlbumArtist = trackArtist;
 							updater.MusicProperties.AlbumTrackCount = 1;
 							updater.Update();
 						}
