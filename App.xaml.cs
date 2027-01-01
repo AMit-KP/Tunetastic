@@ -45,7 +45,7 @@ public partial class App : Application
 	/// <summary>
 	/// Gets or sets the system tray icon for the application.
 	/// </summary>
-	public static SystemTrayIcon? TrayIcon { get; set; }
+	public static TrayIcon? TrayIcon { get; set; }
 
 	/// <summary>
 	/// Gets or sets a pending external activation (from File Explorer context menu) on cold start.

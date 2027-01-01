@@ -200,7 +200,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 		SetShuffleAndRepeat();
 		_ = LoadLastPlayedTrack();
 
-		App.TrayIcon?.LeftClick += OnTrayIconLeftClick;
+		App.TrayIcon?.Selected += OnTrayIconSelected;
 
 		if (_musicPlayer.SMTC != null)
 		{
@@ -236,7 +236,7 @@ public partial class MusicControlViewModel : ObservableRecipient
 	// ─────────────────────────────────────────────────────────
 	//  Tray click Event handlers
 	// ─────────────────────────────────────────────────────────
-	private async void OnTrayIconLeftClick(SystemTrayIcon sender, SystemTrayIconEventArgs args)
+	private async void OnTrayIconSelected(WinUIEx.TrayIcon sender, WinUIEx.TrayIconEventArgs args)
 	{
 		await TogglePlayPause();
 	}

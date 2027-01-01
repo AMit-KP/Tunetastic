@@ -61,11 +61,13 @@ public sealed partial class MainWindow : WindowEx
 		TaskbarOverlayManager.SetVisible(bool.Parse(localSettings.Values[nameof(LocalSave.TaskBarOverlayStatus)]?.ToString() ?? "true"));
 	}
 
+	private static readonly Guid TrayIconGuid = new("c7e1dd1e-c1c2-47b9-953e-c05be08c6d7a");
+
 	public void AddTrayIcon()
 	{
-		uint iconId = 7823;
-		App.TrayIcon ??= new SystemTrayIcon(iconId, TrayIconService.GetInitialIconPath(), "Tunetastic");
-		App.TrayIcon.RightClick += OnTrayIconRightClick;
+		App.TrayIcon ??= new TrayIcon(TrayIconGuid, TrayIconService.GetInitialIconPath(), "Tunetastic");
+		App.TrayIcon.ContextMenu += OnTrayIconContextMenu;
+		App.TrayIcon.IsRegisteredChanged += OnTrayIconIsRegisteredChanged;
 		App.TrayIcon.IsVisible = true;
 		TrayIconService.Initialize();
 	}
@@ -75,16 +77,40 @@ public sealed partial class MainWindow : WindowEx
 		TrayIconService.Shutdown();
 		if (App.TrayIcon is not null)
 		{
-			App.TrayIcon.RightClick -= OnTrayIconRightClick;
+			App.TrayIcon.ContextMenu -= OnTrayIconContextMenu;
+			App.TrayIcon.IsRegisteredChanged -= OnTrayIconIsRegisteredChanged;
 			App.TrayIcon.IsVisible = false;
 			App.TrayIcon.Dispose();
 			App.TrayIcon = null;
 		}
 	}
 
-	private void OnTrayIconRightClick(SystemTrayIcon sender, SystemTrayIconEventArgs args)
+	private void OnTrayIconIsRegisteredChanged(TrayIcon sender, EventArgs args)
 	{
-		var flyout = new MenuFlyout();
+		if (sender.IsVisible && !sender.IsRegistered && !this.Visible)
+		{
+			DispatcherQueue.TryEnqueue(RestoreFromTrayOrTaskbar);
+		}
+	}
+
+	private void OnTrayIconContextMenu(TrayIcon sender, TrayIconEventArgs args)
+	{
+		var systemTheme = TrayIconService.IsTaskbarThemeDark() ? ElementTheme.Dark : ElementTheme.Light;
+		var presenterStyle = new Style(typeof(MenuFlyoutPresenter));
+		if (Application.Current.Resources.TryGetValue("DefaultMenuFlyoutPresenterStyle", out var defaultStyle) && defaultStyle is Style baseStyle)
+		{
+			presenterStyle.BasedOn = baseStyle;
+		}
+		else if (Application.Current.Resources.TryGetValue(typeof(MenuFlyoutPresenter), out var typedStyle) && typedStyle is Style baseTypedStyle)
+		{
+			presenterStyle.BasedOn = baseTypedStyle;
+		}
+		presenterStyle.Setters.Add(new Setter(FrameworkElement.RequestedThemeProperty, systemTheme));
+
+		var flyout = new MenuFlyout
+		{
+			MenuFlyoutPresenterStyle = presenterStyle
+		};
 		flyout.Items.Add(new MenuFlyoutItem() { Text = "Tunetastic", IsEnabled = false });
 		flyout.Items.Add(new MenuFlyoutSeparator());
 		flyout.Items.Add(new MenuFlyoutItem() { Text = "Open" });
@@ -165,6 +191,13 @@ public sealed partial class MainWindow : WindowEx
 	/// </summary>
 	public async void MinimizeToTray()
 	{
+		if (App.TrayIcon is { IsRegistered: false } trayIcon)
+		{
+			trayIcon.IsVisible = true;
+			if (!trayIcon.IsRegistered)
+				return;
+		}
+
 		this.Hide();
 		UpdateSnowFlakePauseState();
 		var handle = await GlobalNotification.InfoAsync(
