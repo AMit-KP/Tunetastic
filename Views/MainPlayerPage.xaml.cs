@@ -760,29 +760,39 @@ public sealed partial class MainPlayerPage : Page
 		pillVisual.StartAnimation("Translation.Y", outY);
 		outBatch.End();
 
-		outBatch.Completed += (_, _) =>
+		void OnOutBatchCompleted(object? _, Microsoft.UI.Composition.CompositionBatchCompletedEventArgs __)
 		{
-			if (version != _trackInfoTransitionVersion)
-				return;
+			outBatch.Completed -= OnOutBatchCompleted;
+			try
+			{
+				if (version != _trackInfoTransitionVersion)
+					return;
 
-			ApplyTrackInfoText(title, artist, album, setTooltips);
+				ApplyTrackInfoText(title, artist, album, setTooltips);
 
-			pillVisual.Opacity = 1f;
-			pillVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+				pillVisual.Opacity = 1f;
+				pillVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
 
-			var inOp = compositor.CreateScalarKeyFrameAnimation();
-			inOp.InsertKeyFrame(0f, 0f);
-			inOp.InsertKeyFrame(1f, 1f, easeOut);
-			inOp.Duration = inDur;
+				var inOp = compositor.CreateScalarKeyFrameAnimation();
+				inOp.InsertKeyFrame(0f, 0f);
+				inOp.InsertKeyFrame(1f, 1f, easeOut);
+				inOp.Duration = inDur;
 
-			var inY = compositor.CreateScalarKeyFrameAnimation();
-			inY.InsertKeyFrame(0f, 12f);
-			inY.InsertKeyFrame(1f, 0f, easeOut);
-			inY.Duration = inDur;
+				var inY = compositor.CreateScalarKeyFrameAnimation();
+				inY.InsertKeyFrame(0f, 12f);
+				inY.InsertKeyFrame(1f, 0f, easeOut);
+				inY.Duration = inDur;
 
-			pillVisual.StartAnimation("Opacity", inOp);
-			pillVisual.StartAnimation("Translation.Y", inY);
-		};
+				pillVisual.StartAnimation("Opacity", inOp);
+				pillVisual.StartAnimation("Translation.Y", inY);
+			}
+			finally
+			{
+				outBatch.Dispose();
+			}
+		}
+
+		outBatch.Completed += OnOutBatchCompleted;
 	}
 
 	/// <summary>

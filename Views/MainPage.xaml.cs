@@ -391,6 +391,8 @@ public sealed partial class MainPage : Page
 				}
 			}
 		}
+
+		ScheduleTitleBarUpdate();
 	}
 
 	private void NavView_PaneOpened(NavigationView sender, object args)

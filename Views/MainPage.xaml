@@ -53,7 +53,6 @@
 			          SizeChanged="AppTitleBar_SizeChanged">
 				<TitleBar.Resources>
 					<HorizontalAlignment x:Key="TitleBarContentHorizontalAlignment">Stretch</HorizontalAlignment>
-					<x:Double x:Key="TitleBarMinDragRegionWidth">0</x:Double>
 					<Thickness x:Key="TitleBarCompactContentMargin">0</Thickness>
 				</TitleBar.Resources>
 				<TitleBar.LeftHeader>
