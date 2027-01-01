@@ -399,20 +399,18 @@ public static partial class AppUpdateService
 
 				var notesText = release.Body.Trim();
 				if (notesText.Length > 2500)
-					notesText = notesText[..2500] + "\n…";
-
-				var notesBlock = new TextBlock
 				{
-					Text = notesText,
-					TextWrapping = TextWrapping.WrapWholeWords,
-					IsTextSelectionEnabled = true,
-					Style = (Style)Application.Current.Resources["BodyTextBlockStyle"]
-				};
+					int lastNewLine = notesText.LastIndexOf('\n', 2500);
+					int cutIndex = lastNewLine > 0 ? lastNewLine : 2500;
+					notesText = notesText[..cutIndex].TrimEnd() + "\n…";
+				}
+
+				var notesContent = WhatsNewService.BuildMarkdownPanel(notesText, isTextSelectionEnabled: true);
 
 				bodyStack.Children.Add(CustomScrollbar.Wrap(new ScrollViewer
 				{
 					MaxHeight = 220,
-					Content = notesBlock
+					Content = notesContent
 				}));
 			}
 

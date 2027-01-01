@@ -37,7 +37,7 @@ public enum RestoreConflictMode
 /// (<see cref="bool"/>, <see cref="int"/>, <see cref="long"/>, <see cref="double"/>, <see cref="string"/>)
 /// survive MessagePack round-trips without runtime reflection or type ambiguity.
 /// </summary>
-[MessagePackObject(keyAsPropertyName: true)]
+[MessagePackObject(keyAsPropertyName: true, OmitWritingMembers = OmitWritingMembersPolicy.Null)]
 public partial class BackupSettingValue
 {
 	/// <summary>Type tag: <c>"b"</c> (bool), <c>"i"</c> (int), <c>"l"</c> (long), <c>"d"</c> (double), or <c>"s"</c> (string).</summary>
@@ -101,7 +101,7 @@ public partial class MonthlySongStatBackupEntry
 /// Compact song playback history record. Intentionally omits Title, Artist, Album, and Duration;
 /// matches songs by library-relative path (<see cref="LibraryIndex"/> &gt;= 0) or full path (<see cref="LibraryIndex"/> == -1).
 /// </summary>
-[MessagePackObject(keyAsPropertyName: true)]
+[MessagePackObject(keyAsPropertyName: true, OmitWritingMembers = OmitWritingMembersPolicy.Null)]
 public partial class SongHistoryBackupEntry
 {
 	public int LibraryIndex { get; set; } = -1;
@@ -136,7 +136,7 @@ public partial class PlaylistBackupEntry
 /// <summary>
 /// Root MessagePack payload serialized inside the <c>TTBK</c> binary container.
 /// </summary>
-[MessagePackObject(keyAsPropertyName: true)]
+[MessagePackObject(keyAsPropertyName: true, OmitWritingMembers = OmitWritingMembersPolicy.Null)]
 public partial class BackupPayload
 {
 	public int PayloadSchemaVersion { get; set; } = 1;

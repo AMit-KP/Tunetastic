@@ -12,7 +12,8 @@
 	        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
 	        BorderThickness="1"
 	        CornerRadius="4">
-		<toolkit:WrapPanel Orientation="Horizontal"
+		<toolkit:WrapPanel MinHeight="24"
+		                   Orientation="Horizontal"
 		                   VerticalAlignment="Center">
 
 			<StackPanel x:Name="LibrariesStat"

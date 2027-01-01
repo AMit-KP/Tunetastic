@@ -1,8 +1,10 @@
-﻿using System.Diagnostics;
-using System.Globalization;
+﻿using System.Globalization;
+using System.Numerics;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Foundation.Collections;
 using Windows.Storage;
 
@@ -26,15 +28,15 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 	private const double LetterDurationMs = 950;
 	private const double LetterStaggerMs = 40;
 	private const double BounceAmplitude = 1.70158;
+	private const int EasingSampleCount = 28;
 	private const string ScrambleCharset = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
-	private readonly DispatcherTimer _ticker = new() { Interval = TimeSpan.FromMilliseconds(16) };
 	private readonly DispatcherTimer _pollTimer = new() { Interval = TimeSpan.FromSeconds(2) };
-	private readonly List<CountAnimation> _activeCounts = [];
 	private readonly Dictionary<char, double> _charWidthCache = [];
+	private readonly Dictionary<StackPanel, int> _countGenerations = [];
+	private readonly List<CompositionScopedBatch> _activeBatches = [];
 	private List<(char Ch, double Width)>? _charsetWidths;
 
-	private Storyboard? _timeStoryboard;
 	private int _timeGeneration;
 
 	private long _libraries;
@@ -45,6 +47,7 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 	private bool _showingMessage;
 
 	private bool _loaded;
+	private int _loadGeneration;
 	private IPropertySet? _trackedValues;
 
 	/// <summary>
@@ -54,7 +57,6 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 	{
 		InitializeComponent();
 
-		_ticker.Tick += (_, _) => TickCounts();
 		_pollTimer.Tick += (_, _) => UpdateStatValues(false);
 		Loaded += OnLoaded;
 		Unloaded += OnUnloaded;
@@ -69,12 +71,18 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 	{
 		if (_loaded) return;
 		_loaded = true;
+		var generation = ++_loadGeneration;
 
 		_trackedValues = ApplicationData.Current.LocalSettings.Values;
 		_trackedValues?.MapChanged += OnValuesChanged;
 
-		UpdateStatValues(true);
-		_pollTimer.Start();
+		DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+		{
+			if (!_loaded || generation != _loadGeneration) return;
+
+			UpdateStatValues(true);
+			_pollTimer.Start();
+		});
 	}
 
 	/// <summary>
@@ -84,6 +92,7 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 	{
 		if (!_loaded) return;
 		_loaded = false;
+		_loadGeneration++;
 
 		if (_trackedValues != null)
 		{
@@ -91,10 +100,17 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 			_trackedValues = null;
 		}
 		_pollTimer.Stop();
-		_ticker.Stop();
-		_activeCounts.Clear();
-		_timeStoryboard?.Stop();
-		_timeStoryboard = null;
+		_timeGeneration++;
+		foreach (var key in _countGenerations.Keys.ToList())
+			_countGenerations[key]++;
+		DisposeActiveBatches();
+	}
+
+	private void DisposeActiveBatches()
+	{
+		foreach (var batch in _activeBatches)
+			batch.Dispose();
+		_activeBatches.Clear();
 	}
 
 	// ── Value updates ─────────────────────────────────────────────
@@ -183,17 +199,17 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 	/// </summary>
 	private void AnimateCount(StackPanel panel, long from, long to)
 	{
+		var generation = _countGenerations.TryGetValue(panel, out var prevGen) ? prevGen + 1 : 1;
+		_countGenerations[panel] = generation;
+
+		var text = to.ToString("N0", CultureInfo.CurrentCulture);
 		if (from == to)
 		{
-			RenderStatic(panel, to.ToString("N0", CultureInfo.CurrentCulture));
+			RenderStatic(panel, text);
 			return;
 		}
 
-		_activeCounts.RemoveAll(a => a.Panel == panel);
-
 		panel.Children.Clear();
-		var text = to.ToString("N0", CultureInfo.CurrentCulture);
-		var columns = new List<RollingColumn>();
 		var places = new long[text.Length];
 		var place = 1L;
 		for (var i = text.Length - 1; i >= 0; i--)
@@ -207,6 +223,9 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 
 		var direction = to > from ? 1 : -1;
 		var digitSlotWidth = CharWidth('0');
+		var compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
+		var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+		var startedAny = false;
 
 		for (var i = 0; i < text.Length; i++)
 		{
@@ -214,13 +233,6 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 			{
 				var digitFrom = (int)((from / places[i]) % 10);
 				var digitTo = (int)((to / places[i]) % 10);
-
-				// MakeSlot already parents the strip inside the clipped slot grid.
-				var slot = MakeSlot(digitSlotWidth, out var strip, out var translate);
-				for (var copy = 0; copy < 3; copy++)
-					for (var digit = 0; digit <= 9; digit++)
-						strip.Children.Add(MakeCharText((char)('0' + digit), digitSlotWidth));
-				panel.Children.Add(slot);
 
 				var steps = digitTo - digitFrom;
 				if (to > from && steps < 0) steps += 10;
@@ -230,17 +242,29 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 
 				if (total == 0)
 				{
-					translate.Y = -digitTo * SlotHeight;
+					panel.Children.Add(MakeCharText((char)('0' + digitTo), digitSlotWidth));
 					continue;
 				}
-				columns.Add(new RollingColumn
+
+				var count = Math.Abs(total);
+				var slot = MakeSlot(digitSlotWidth, out var strip, out var visual);
+				// Build only the digits actually traversed plus 2 extra digits for EaseOutBack overshoot.
+				for (var step = 0; step <= count + 2; step++)
 				{
-					Translate = translate,
-					Start = digitFrom,
-					Total = total,
-					DigitTo = digitTo,
-					Amplitude = Math.Min(BounceAmplitude, Math.Cbrt(8.1 / Math.Abs(total)))
-				});
+					var digit = ((digitFrom + direction * step) % 10 + 10) % 10;
+					strip.Children.Add(MakeCharText((char)('0' + digit), digitSlotWidth));
+				}
+				panel.Children.Add(slot);
+
+				var amplitude = Math.Min(BounceAmplitude, Math.Cbrt(8.1 / count));
+				var animation = CreateBackEaseOffsetAnimation(
+					compositor,
+					distance: -(float)(count * SlotHeight),
+					duration: TimeSpan.FromMilliseconds(CountDurationMs),
+					delay: TimeSpan.Zero,
+					amplitude: amplitude);
+				visual.StartAnimation("Translation.Y", animation);
+				startedAny = true;
 			}
 			else
 			{
@@ -248,45 +272,29 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 			}
 		}
 
-		if (columns.Count == 0) return;
-		_activeCounts.Add(new CountAnimation { Panel = panel, Columns = columns, From = from, To = to, Watch = Stopwatch.StartNew() });
-		if (!_ticker.IsEnabled) _ticker.Start();
-	}
-
-	/// <summary>
-	/// Advances every running count animation by one frame. Each column rides its own eased distance and
-	/// snaps exactly onto its final digit when the animation completes.
-	/// </summary>
-	private void TickCounts()
-	{
-		for (var i = _activeCounts.Count - 1; i >= 0; i--)
+		batch.End();
+		if (!startedAny)
 		{
-			var animation = _activeCounts[i];
-			var progress = Math.Clamp(animation.Watch.Elapsed.TotalMilliseconds / CountDurationMs, 0, 1);
-
-			foreach (var column in animation.Columns)
-			{
-				var eased = EaseOutBack(progress, column.Amplitude);
-				var steps = column.Start + column.Total * eased;
-				var offset = (steps % 10 + 10) % 10;
-				column.Translate.Y = -offset * SlotHeight;
-			}
-
-			if (progress < 1) continue;
-
-			foreach (var column in animation.Columns)
-				column.Translate.Y = -column.DigitTo * SlotHeight;
-			_activeCounts.RemoveAt(i);
+			batch.Dispose();
+			return;
 		}
 
-		if (_activeCounts.Count == 0) _ticker.Stop();
+		_activeBatches.Add(batch);
+		batch.Completed += (_, _) =>
+		{
+			_activeBatches.Remove(batch);
+			batch.Dispose();
+			if (!_loaded || !_countGenerations.TryGetValue(panel, out var currentGen) || currentGen != generation)
+				return;
+			RenderStatic(panel, text);
+		};
 	}
 
 	// ── Slot machine letters ──────────────────────────────────────
 
 	/// <summary>
 	/// Rolls every character of <paramref name="next"/> through random letters and settles on the target
-	/// with a small bounce. Characters identical to <paramref name="previous"/> stay still.
+	/// with a small bounce on the Composition thread. Characters identical to <paramref name="previous"/> stay still.
 	/// </summary>
 	private void AnimateScramble(StackPanel panel, string next, string previous)
 	{
@@ -297,10 +305,12 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 		}
 
 		var generation = ++_timeGeneration;
-		_timeStoryboard?.Stop();
 
 		panel.Children.Clear();
-		var storyboard = new Storyboard();
+		var compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
+		var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+		var startedAny = false;
+
 		for (var i = 0; i < next.Length; i++)
 		{
 			var ch = next[i];
@@ -330,33 +340,59 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 			sequence.Add(RandomChar(slotWidth));
 			sequence.Add(RandomChar(slotWidth));
 
-			var slot = MakeSlot(slotWidth, out var strip, out var translate);
+			var slot = MakeSlot(slotWidth, out var strip, out var visual);
 			foreach (var c in sequence)
 				strip.Children.Add(MakeCharText(c, slotWidth));
 			panel.Children.Add(slot);
 
-			var animation = new DoubleAnimation
-			{
-				From = 0,
-				To = -(sequence.Count - 3) * SlotHeight,
-				Duration = new Duration(TimeSpan.FromMilliseconds(LetterDurationMs + i * LetterStaggerMs)),
-				BeginTime = TimeSpan.FromMilliseconds(i * LetterStaggerMs),
-				EasingFunction = new BackEase { Amplitude = BounceAmplitude, EasingMode = EasingMode.EaseOut },
-				EnableDependentAnimation = true
-			};
-			Storyboard.SetTarget(animation, translate);
-			Storyboard.SetTargetProperty(animation, "Y");
-			storyboard.Children.Add(animation);
+			var animation = CreateBackEaseOffsetAnimation(
+				compositor,
+				distance: -(float)((sequence.Count - 3) * SlotHeight),
+				duration: TimeSpan.FromMilliseconds(LetterDurationMs + i * LetterStaggerMs),
+				delay: TimeSpan.FromMilliseconds(i * LetterStaggerMs),
+				amplitude: BounceAmplitude);
+			visual.StartAnimation("Translation.Y", animation);
+			startedAny = true;
 		}
 
-		storyboard.Completed += (_, _) =>
+		batch.End();
+		if (!startedAny)
 		{
-			if (generation != _timeGeneration) return;
-			_timeStoryboard = null;
+			batch.Dispose();
+			return;
+		}
+
+		_activeBatches.Add(batch);
+		batch.Completed += (_, _) =>
+		{
+			_activeBatches.Remove(batch);
+			batch.Dispose();
+			if (!_loaded || generation != _timeGeneration)
+				return;
 			RenderStatic(panel, next);
 		};
-		_timeStoryboard = storyboard;
-		storyboard.Begin();
+	}
+
+	private static ScalarKeyFrameAnimation CreateBackEaseOffsetAnimation(
+		Compositor compositor,
+		float distance,
+		TimeSpan duration,
+		TimeSpan delay,
+		double amplitude)
+	{
+		var animation = compositor.CreateScalarKeyFrameAnimation();
+		animation.Duration = duration;
+		animation.DelayTime = delay;
+		var linear = compositor.CreateLinearEasingFunction();
+
+		for (var i = 0; i <= EasingSampleCount; i++)
+		{
+			var t = i / (double)EasingSampleCount;
+			var eased = EaseOutBack(t, amplitude);
+			animation.InsertKeyFrame((float)t, (float)(distance * eased), linear);
+		}
+
+		return animation;
 	}
 
 	// ── Slot building blocks ──────────────────────────────────────
@@ -376,16 +412,17 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 
 	/// <summary>
 	/// Creates one character window: a fixed width grid clipping a vertical strip of characters, with the
-	/// strip already parented inside it.
+	/// strip already parented inside it and configured for Composition-thread translation.
 	/// </summary>
-	private Grid MakeSlot(double slotWidth, out StackPanel strip, out TranslateTransform translate)
+	private Grid MakeSlot(double slotWidth, out StackPanel strip, out Visual visual)
 	{
 		var slot = new Grid { Width = slotWidth, Height = SlotHeight };
 		slot.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, slotWidth, SlotHeight) };
 
 		strip = new StackPanel { Orientation = Orientation.Vertical };
-		translate = new TranslateTransform();
-		strip.RenderTransform = translate;
+		ElementCompositionPreview.SetIsTranslationEnabled(strip, true);
+		visual = ElementCompositionPreview.GetElementVisual(strip);
+		visual.Properties.InsertVector3("Translation", Vector3.Zero);
 		slot.Children.Add(strip);
 		return slot;
 	}
@@ -463,22 +500,4 @@ public sealed partial class AnimatedScanResultLabel : UserControl
 
 	private static string? ReadString(IPropertySet values, string key)
 		=> values.TryGetValue(key, out var value) && value is string text ? text : null;
-
-	private sealed class RollingColumn
-	{
-		public required TranslateTransform Translate { get; init; }
-		public required int Start { get; init; }
-		public required int Total { get; init; }
-		public required int DigitTo { get; init; }
-		public required double Amplitude { get; init; }
-	}
-
-	private sealed class CountAnimation
-	{
-		public required StackPanel Panel { get; init; }
-		public required List<RollingColumn> Columns { get; init; }
-		public required long From { get; init; }
-		public required long To { get; init; }
-		public required Stopwatch Watch { get; init; }
-	}
 }

@@ -47,6 +47,15 @@ public sealed partial class MainPage : Page
 	private bool _hasOriginalCover = false;
 	private SleepTimerInputMode _sleepTimerInputMode = SleepTimerInputMode.Timer;
 	private bool _isUpdatingSleepTimerToggles = false;
+	private ColumnDefinition? _titleBarRightPaddingColumn;
+	private FrameworkElement? _titleBarContentPresenterGrid;
+	private ContentPresenter? _titleBarContentPresenter;
+	private FrameworkElement? _titleBarBackButton;
+	private FrameworkElement? _titleBarPaneToggleButton;
+	private AppWindow? _appWindow;
+	private XamlRoot? _hookedXamlRoot;
+	private RectInt32[] _lastPassthroughRects = [];
+	private bool _isTitleBarUpdateQueued;
 
 	private List<string> ArtistSuggestions { get; } = new();
 	private List<ArtistSplitRule> ArtistSplitRules { get; } = new();
@@ -131,6 +140,7 @@ public sealed partial class MainPage : Page
 		InitializeVolumeSliderAndService();
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		NavView.IsPaneOpen = bool.TryParse(localSettings.Values[nameof(LocalSave.NavPaneIsOpen)]?.ToString(), out bool isPaneOpen) && isPaneOpen;
 		VersionInfo.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
 		SleepTimerButton.Visibility = bool.Parse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString() ?? "true") ? Visibility.Visible : Visibility.Collapsed;
 		InitializeSleepTimer();
@@ -381,6 +391,18 @@ public sealed partial class MainPage : Page
 				}
 			}
 		}
+
+		ScheduleTitleBarUpdate();
+	}
+
+	private void NavView_PaneOpened(NavigationView sender, object args)
+	{
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.NavPaneIsOpen)] = true;
+	}
+
+	private void NavView_PaneClosed(NavigationView sender, object args)
+	{
+		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.NavPaneIsOpen)] = false;
 	}
 
 	/// <summary>
@@ -732,10 +754,13 @@ public sealed partial class MainPage : Page
 		HidePreDefinedPlayLists();
 		HidePreDefinedLibraries();
 		InitializeCommunityTranslationNavItem();
-		await Task.Delay(1000);
-		NavView.IsPaneOpen = false;
 
 		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		NavView.PaneOpened -= NavView_PaneOpened;
+		NavView.PaneClosed -= NavView_PaneClosed;
+		NavView.IsPaneOpen = bool.TryParse(localSettings.Values[nameof(LocalSave.NavPaneIsOpen)]?.ToString(), out bool isPaneOpen) && isPaneOpen;
+		NavView.PaneOpened += NavView_PaneOpened;
+		NavView.PaneClosed += NavView_PaneClosed;
 		localSettings.Values.Remove("PendingNewLibraryScanPrompt");
 		localSettings.Values.Remove("PendingNewLibraryScanFolder");
 
@@ -2212,8 +2237,171 @@ ShowEditSongInfo:
 		App.Current.AudioService.DeviceChanged += RefreshVolumeSliderFromService;
 
 		VolumeSlider.ValueChanged += VolumeSlider_ValueChanged;
-		AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd)).Changed += (s, e) => UpdateDragRects();
+		_appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
+		_appWindow.Changed -= OnAppWindowChanged;
+		_appWindow.Changed += OnAppWindowChanged;
 		VolumeSlider.Loaded += (s, e) => UpdateDragRects();
+	}
+
+	private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+	{
+		if (args.DidSizeChange || args.DidPresenterChange || args.DidVisibilityChange)
+		{
+			ScheduleTitleBarUpdate();
+		}
+	}
+
+	private void ScheduleTitleBarUpdate()
+	{
+		if (_isTitleBarUpdateQueued)
+			return;
+
+		_isTitleBarUpdateQueued = true;
+		DispatcherQueue.TryEnqueue(() =>
+		{
+			_isTitleBarUpdateQueued = false;
+			if (!IsWindowReadyForTitleBarUpdates())
+				return;
+
+			UpdateTitleBarPadding();
+			UpdateTitleBarLayout();
+			UpdateDragRects();
+		});
+	}
+
+	private bool IsWindowReadyForTitleBarUpdates()
+	{
+		if (_appWindow == null || AppTitleBar.XamlRoot == null)
+			return false;
+
+		try
+		{
+			if (!_appWindow.IsVisible)
+				return false;
+
+			if (_appWindow.Presenter.Kind == AppWindowPresenterKind.Overlapped &&
+			    ((OverlappedPresenter)_appWindow.Presenter).State == OverlappedPresenterState.Minimized)
+				return false;
+		}
+		catch (System.Runtime.InteropServices.COMException)
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	private void AppTitleBar_Loaded(object sender, RoutedEventArgs e)
+	{
+		if (VisualTreeHelper.GetChildrenCount(AppTitleBar) > 0 &&
+		    VisualTreeHelper.GetChild(AppTitleBar, 0) is FrameworkElement layoutRoot)
+		{
+			_titleBarRightPaddingColumn = layoutRoot.FindName("RightPaddingColumn") as ColumnDefinition;
+			_titleBarContentPresenterGrid = layoutRoot.FindName("PART_ContentPresenterGrid") as FrameworkElement;
+			_titleBarContentPresenter = layoutRoot.FindName("PART_ContentPresenter") as ContentPresenter;
+			_titleBarBackButton = layoutRoot.FindName("PART_BackButton") as FrameworkElement;
+			_titleBarPaneToggleButton = layoutRoot.FindName("PART_PaneToggleButton") as FrameworkElement;
+		}
+
+		if (AppTitleBar.XamlRoot != null && !ReferenceEquals(_hookedXamlRoot, AppTitleBar.XamlRoot))
+		{
+			if (_hookedXamlRoot != null)
+				_hookedXamlRoot.Changed -= OnTitleBarXamlRootChanged;
+			_hookedXamlRoot = AppTitleBar.XamlRoot;
+			_hookedXamlRoot.Changed += OnTitleBarXamlRootChanged;
+		}
+
+		ScheduleTitleBarUpdate();
+	}
+
+	private void AppTitleBar_SizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		ScheduleTitleBarUpdate();
+	}
+
+	private void OnTitleBarXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+	{
+		ScheduleTitleBarUpdate();
+	}
+
+	private void TitleBarContentHost_SizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		ScheduleTitleBarUpdate();
+	}
+
+	private void SearchBox_SizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		ScheduleTitleBarUpdate();
+	}
+
+	private void TitleBarRightControls_SizeChanged(object sender, SizeChangedEventArgs e)
+	{
+		ScheduleTitleBarUpdate();
+	}
+
+	private void UpdateTitleBarPadding()
+	{
+		if (!IsWindowReadyForTitleBarUpdates() || _appWindow == null || AppTitleBar.XamlRoot == null)
+			return;
+
+		// WinUI 3 TitleBar can enter Compact state and reset HorizontalAlignment to Left; keep it stretched.
+		if (_titleBarContentPresenter != null && _titleBarContentPresenter.HorizontalAlignment != HorizontalAlignment.Stretch)
+			_titleBarContentPresenter.HorizontalAlignment = HorizontalAlignment.Stretch;
+
+		// Workaround for WinUI 3 TitleBar high-DPI RightPaddingColumn over-reservation (microsoft-ui-xaml#10344).
+		if (_titleBarRightPaddingColumn != null)
+		{
+			double scale = AppTitleBar.XamlRoot.RasterizationScale;
+			int rightInset = _appWindow.TitleBar.RightInset;
+			if (scale > 0 && rightInset >= 0)
+			{
+				double expectedWidth = rightInset / scale;
+				if (!_titleBarRightPaddingColumn.Width.IsAbsolute ||
+				    Math.Abs(_titleBarRightPaddingColumn.Width.Value - expectedWidth) > 0.5)
+				{
+					_titleBarRightPaddingColumn.Width = new GridLength(expectedWidth);
+				}
+			}
+		}
+	}
+
+	private void UpdateTitleBarLayout()
+	{
+		if (!IsWindowReadyForTitleBarUpdates())
+			return;
+
+		double titleBarWidth = AppTitleBar.ActualWidth;
+		double hostWidth = _titleBarContentPresenterGrid?.ActualWidth > 0
+			? _titleBarContentPresenterGrid.ActualWidth
+			: TitleBarContentHost.ActualWidth;
+		double searchWidth = SearchBox.ActualWidth;
+		double controlsWidth = TitleBarRightControls.ActualWidth;
+
+		if (titleBarWidth <= 0 || hostWidth <= 0 || searchWidth <= 0 || controlsWidth <= 0)
+			return;
+
+		const double minGap = 8;
+		const double rightEdgeBuffer = 8;
+
+		// Center SearchBox relative to the content area to the right of the closed navigation pane.
+		double hostOffsetX = TitleBarContentHost.TransformToVisual(AppTitleBar).TransformPoint(new Point(0, 0)).X;
+		double closedPaneWidth = NavView.CompactPaneLength;
+		double contentCenterX = closedPaneWidth + ((titleBarWidth - closedPaneWidth) / 2);
+		double centeredSearchLeft = Math.Max(0, contentCenterX - (searchWidth / 2) - hostOffsetX);
+		double maxSearchLeft = Math.Max(0, hostWidth - rightEdgeBuffer - controlsWidth - minGap - searchWidth);
+		double searchLeft = Math.Min(centeredSearchLeft, maxSearchLeft);
+
+		double searchRight = searchLeft + searchWidth;
+		double availableRightSpace = hostWidth - searchRight;
+		double idealControlsLeft = searchRight + (availableRightSpace - controlsWidth) / 2;
+		double maxControlsLeft = Math.Max(searchRight, hostWidth - rightEdgeBuffer - controlsWidth);
+		double controlsLeft = Math.Clamp(idealControlsLeft, Math.Min(searchRight + minGap, maxControlsLeft), maxControlsLeft);
+
+		if (Math.Abs(SearchBox.Margin.Left - searchLeft) > 0.5)
+			SearchBox.Margin = new Thickness(searchLeft, 0, 0, 0);
+
+		if (Math.Abs(TitleBarRightControls.Margin.Left - controlsLeft) > 0.5)
+			TitleBarRightControls.Margin = new Thickness(controlsLeft, 0, 0, 0);
 	}
 
 	public void SwitchToSystemVolumeSliderControl()
@@ -2260,35 +2448,82 @@ ShowEditSongInfo:
 
 	private void UpdateDragRects()
 	{
-		if (VolumeSlider.XamlRoot == null) return;
+		if (!IsWindowReadyForTitleBarUpdates() || AppTitleBar.XamlRoot == null)
+			return;
 
-		var rects = new List<RectInt32>
-		{
-			GetRectForElement(VolumeSlider),
-		};
+		var xamlRoot = AppTitleBar.XamlRoot;
+		var scale = xamlRoot.RasterizationScale;
+		if (scale <= 0 || double.IsNaN(scale) || double.IsInfinity(scale))
+			return;
 
-		if (SleepTimerButton.Visibility == Visibility.Visible && SleepTimerButton.ActualWidth > 0 && SleepTimerButton.ActualHeight > 0)
+		int maxWidth = (int)Math.Ceiling(xamlRoot.Size.Width * scale);
+		int maxHeight = (int)Math.Ceiling(xamlRoot.Size.Height * scale);
+		if (maxWidth <= 0 || maxHeight <= 0)
+			return;
+
+		var rects = new List<RectInt32>();
+
+		void AddIfVisible(FrameworkElement? element)
 		{
-			rects.Add(GetRectForElement(SleepTimerButton));
+			if (element != null &&
+			    element.Visibility == Visibility.Visible &&
+			    element.ActualWidth > 0 &&
+			    element.ActualHeight > 0 &&
+			    TryGetRectForElement(element, scale, maxWidth, maxHeight, out var rect))
+			{
+				rects.Add(rect);
+			}
 		}
 
-		var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
-		nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
+		AddIfVisible(_titleBarBackButton);
+		AddIfVisible(_titleBarPaneToggleButton);
+		AddIfVisible(SearchBox);
+		AddIfVisible(ThemeButton);
+		AddIfVisible(SleepTimerButton);
+		AddIfVisible(volumeMuteButton);
+		AddIfVisible(VolumeSlider);
+
+		var rectArray = rects.ToArray();
+		if (rectArray.AsSpan().SequenceEqual(_lastPassthroughRects))
+			return;
+
+		_lastPassthroughRects = rectArray;
+		try
+		{
+			var nonClientSource = InputNonClientPointerSource.GetForWindowId(Win32Interop.GetWindowIdFromWindow(App.Hwnd));
+			if (rectArray.Length == 0)
+				nonClientSource.ClearRegionRects(NonClientRegionKind.Passthrough);
+			else
+				nonClientSource.SetRegionRects(NonClientRegionKind.Passthrough, rectArray);
+		}
+		catch (System.Runtime.InteropServices.COMException)
+		{
+			// Ignore transient windowing errors during teardown or state transitions.
+		}
 	}
 
-	private RectInt32 GetRectForElement(FrameworkElement element)
+	private static bool TryGetRectForElement(FrameworkElement element, double scale, int maxWidth, int maxHeight, out RectInt32 rect)
 	{
+		rect = default;
 		var transform = element.TransformToVisual(null);
 		var bounds = transform.TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
 
-		var scale = XamlRoot.RasterizationScale;
+		if (double.IsNaN(bounds.X) || double.IsNaN(bounds.Y) || double.IsNaN(bounds.Width) || double.IsNaN(bounds.Height) ||
+		    double.IsInfinity(bounds.X) || double.IsInfinity(bounds.Y) || double.IsInfinity(bounds.Width) || double.IsInfinity(bounds.Height))
+			return false;
 
-		return new RectInt32(
-			(int)(bounds.X * scale),
-			(int)(bounds.Y * scale),
-			(int)(bounds.Width * scale),
-			(int)(bounds.Height * scale)
-		);
+		int left = Math.Clamp((int)Math.Floor(bounds.X * scale), 0, maxWidth);
+		int top = Math.Clamp((int)Math.Floor(bounds.Y * scale), 0, maxHeight);
+		int right = Math.Clamp((int)Math.Ceiling((bounds.X + bounds.Width) * scale), 0, maxWidth);
+		int bottom = Math.Clamp((int)Math.Ceiling((bounds.Y + bounds.Height) * scale), 0, maxHeight);
+
+		int width = right - left;
+		int height = bottom - top;
+		if (width <= 0 || height <= 0)
+			return false;
+
+		rect = new RectInt32(left, top, width, height);
+		return true;
 	}
 
 	private void VolumeMuteButton_Click(object sender, RoutedEventArgs e)

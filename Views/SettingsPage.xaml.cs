@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.Storage.Pickers;
 using Tunetastic.Common.Infrastructure;
 using Tunetastic.Common.Services.TaskbarOverlay;
+using Windows.Foundation.Collections;
 using Windows.Services.Store;
 using Windows.UI;
 
@@ -45,30 +46,87 @@ public sealed partial class SettingsPage : Page
 	private bool _isUpdatingSleepTimerToggle;
 	private bool _confirmedStopSleepTimer;
 	private bool _isSleepTimerConfirmFlyoutOpen;
-	private bool _isLoadingAboutSettings;
+	private bool _isLoadingSettings;
+	private bool _hasInitialized;
+	private bool _aboutSectionInitialized;
+	private bool _isOpeningCategoryDialog;
+	private bool _progressiveLoadRunning;
+	private int _progressiveLoadStep;
 
 	public SettingsPage()
 	{
 		ViewModel = App.GetService<SettingViewModel>();
 		this.InitializeComponent();
+		this.NavigationCacheMode = NavigationCacheMode.Required;
+		this.Loaded += SettingsPage_Loaded;
 		this.Unloaded += (_, _) => UnsubscribeSleepTimerConfirmUpdates();
 
-		LoadAppearanceAndBehaviourSettings();
-
-		_ = LoadLibrarySettings();
-
-		LoadAudioAndPlayBackSettings();
-
-		UpdateExtentionListOnUI();
-
-		LoadAboutSectionSettings();
-
-		LoadDataManagementSettings();
-
-		if (LibraryScanner.IsScanning) ScanButton_Click(null, null);
-		Page_ActualThemeChanged(null, null);
-
 		clickCounter = 5;
+	}
+
+	private void SettingsPage_Loaded(object sender, RoutedEventArgs e)
+	{
+		if (_hasInitialized)
+		{
+			if (LibraryScanner.IsScanning && FullScan.IsEnabled)
+				ScanButton_Click(null, null);
+			if (_progressiveLoadStep < 5 && !_progressiveLoadRunning)
+				EnqueueNextSection(Windows.Storage.ApplicationData.Current.LocalSettings.Values);
+			return;
+		}
+
+		_hasInitialized = true;
+
+		var values = Windows.Storage.ApplicationData.Current.LocalSettings.Values;
+		EnqueueNextSection(values);
+	}
+
+	private void EnqueueNextSection(IPropertySet values)
+	{
+		if (_progressiveLoadStep >= 5)
+		{
+			_progressiveLoadRunning = false;
+			return;
+		}
+
+		_progressiveLoadRunning = true;
+		DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+		{
+			switch (_progressiveLoadStep++)
+			{
+				case 0:
+					_ = LoadLibrarySettings(values);
+					UpdateExtentionListOnUI();
+					if (LibraryScanner.IsScanning && FullScan.IsEnabled)
+						ScanButton_Click(null, null);
+					break;
+
+				case 1:
+					if (AudioSection is null)
+						FindName(nameof(AudioSection));
+					LoadAudioAndPlayBackSettings(values);
+					break;
+
+				case 2:
+					if (AppearanceSection is null)
+						FindName(nameof(AppearanceSection));
+					LoadAppearanceAndBehaviourSettings(values);
+					break;
+
+				case 3:
+					if (AboutSection is null)
+						FindName(nameof(AboutSection));
+					break;
+
+				case 4:
+					if (DataManagementSection is null)
+						FindName(nameof(DataManagementSection));
+					LoadDataManagementSettings();
+					break;
+			}
+
+			EnqueueNextSection(values);
+		});
 	}
 
 	/// <summary>
@@ -257,6 +315,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">Event data containing information about the toggled event.</param>
 	private void IgnoreDup_Toggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		if (sender is ToggleSwitch toggleSwitch)
 		{
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)] = toggleSwitch.IsOn;
@@ -273,6 +334,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">Event data that provides information about the toggle action.</param>
 	private void ScanAtStart_Toggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		if (sender is ToggleSwitch toggleSwitch)
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ScanAtStartup)] = toggleSwitch.IsOn;
 	}
@@ -358,9 +422,8 @@ public sealed partial class SettingsPage : Page
 
 	private async void Ext_ToggleSwitch_OnToggled(object sender, RoutedEventArgs e)
 	{
-		var toggle = sender as ToggleSwitch;
-
-		if (toggle == null) return;
+		if (sender is not ToggleSwitch toggle || _isOpeningCategoryDialog || !toggle.IsLoaded)
+			return;
 
 		if (toggle.DataContext is MusicFormatModel format)
 			format.Enabled = toggle.IsOn;
@@ -444,9 +507,19 @@ public sealed partial class SettingsPage : Page
 			Content = itemsControl
 		});
 
+		_isOpeningCategoryDialog = true;
+		ExtensionsDialog.Opened += (_, _) => DispatcherQueue.TryEnqueue(() => _isOpeningCategoryDialog = false);
+
 		MainWindow._instance?.WindowResizePermission(false);
-		await ExtensionsDialog.ShowAsync();
-		MainWindow._instance?.WindowResizePermission(true);
+		try
+		{
+			await ExtensionsDialog.ShowAsync();
+		}
+		finally
+		{
+			_isOpeningCategoryDialog = false;
+			MainWindow._instance?.WindowResizePermission(true);
+		}
 
 		bool allEnabled = category.Items!.All(i => i.Enabled);
 		category.CategoryEnabled = allEnabled;
@@ -467,7 +540,7 @@ public sealed partial class SettingsPage : Page
 		var toggle = (ToggleSwitch)sender;
 		var category = (MusicFormatCategoryModel)toggle.Tag;
 
-		if (category == null) return;
+		if (category == null || category.CategoryEnabled == toggle.IsOn) return;
 
 		foreach (var item in category.Items!)
 			item.Enabled = toggle.IsOn;
@@ -489,6 +562,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">The event data for the toggled event, which may be null in some cases.</param>
 	private void PlayPauseStopFadeSwitch_OnToggled(object sender, RoutedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		var toggle = sender as ToggleSwitch;
 		if (toggle != null)
 			PlayPauseStopFadeSlider.IsEnabled = toggle.IsOn;
@@ -507,6 +583,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">Event arguments containing details of the IsEnabled property change.</param>
 	private void PlayPauseStopFadeSlider_OnIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		PlayPauseStopFadeSlider.Value = int.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.PlayPauseStopFadeValue)]?.ToString() ?? 700.ToString());
 		PlayPauseStopFadeSlider_OnValueChanged(PlayPauseStopFadeSlider, null);
 	}
@@ -537,6 +616,9 @@ public sealed partial class SettingsPage : Page
 	/// </param>
 	private void AutoAdvanceSwitch_OnToggled(object sender, RoutedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		var toggle = sender as ToggleSwitch;
 		AutoAdvanceSlider.IsEnabled = toggle != null && toggle.IsOn;
 
@@ -556,6 +638,9 @@ public sealed partial class SettingsPage : Page
 	/// </param>
 	private void AutoAdvanceSlider_OnIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		AutoAdvanceSlider.Value = int.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.AutoAdvanceValue)]?.ToString() ?? 5000.ToString());
 		AutoAdvanceSlider_OnValueChanged(AutoAdvanceSlider, null);
 	}
@@ -582,6 +667,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">The event data associated with the Toggled event. Can be null.</param>
 	private void ManualTrackChangeSwitch_OnToggled(object sender, RoutedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		var toggle = sender as ToggleSwitch;
 		ManualTrackChangeSlider.IsEnabled = toggle != null && toggle.IsOn;
 
@@ -597,6 +685,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">Event data that contains information about the dependency property change, or null if not provided.</param>
 	private void ManualTrackChangeSlider_OnIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		ManualTrackChangeSlider.Value = int.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ManualTrackChangeValue)]?.ToString() ?? 2000.ToString());
 		ManualTrackChangeSlider_OnValueChanged(ManualTrackChangeSlider, null);
 	}
@@ -624,6 +715,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">Event data associated with the toggled event.</param>
 	private void PreviousReset_OnToggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.PreviousResetStatus)] = PreviousReset.IsOn;
 	}
 
@@ -636,6 +730,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">Event data that provides additional context for the toggle action.</param>
 	private void RestartTrackOnSelection_OnToggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.RestartTrackOnSelectionStatus)] = RestartTrackOnSelection.IsOn;
 	}
 
@@ -648,6 +745,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">Event data that provides information about the toggle event.</param>
 	private void UseSystemVolume_OnToggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.UseSystemVolumeStatus)] = UseSystemVolume.IsOn;
 		if (UseSystemVolume.IsOn)
 			MainPage._instance?.SwitchToSystemVolumeSliderControl();
@@ -664,12 +764,18 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">The event data associated with the toggle action.</param>
 	private void PauseOnMute_OnToggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.PauseOnMuteStatus)] = PauseOnMute.IsOn;
 		ResumeOnUnmuteSettings.IsEnabled = PauseOnMute.IsOn;
 	}
 
 	private void ResumeOnUnmute_Toggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ResumeOnUnmuteStatus)] = ResumeOnUnmute.IsOn;
 	}
 
@@ -683,6 +789,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">Contains event data specific to the toggled action.</param>
 	private void AutoStart_OnToggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.AutoStartStatus)] = AutoStart.IsOn;
 	}
 
@@ -713,7 +822,7 @@ public sealed partial class SettingsPage : Page
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.Theme)] = ThemeItem.Tag?.ToString();
 		}
 
-		if (TintSettings.Visibility == Visibility.Visible)
+		if (TintSettings is { Visibility: Visibility.Visible } && TintBox is not null)
 		{
 			var actualTheme = App.Current.ThemeService.ActualTheme;
 			Color color = actualTheme switch
@@ -741,12 +850,16 @@ public sealed partial class SettingsPage : Page
 			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
 			localSettings.Values[nameof(LocalSave.Backdrop)] = BackdropItem.Tag?.ToString();
 
-			TintSettings.Visibility = BackdropItem.Tag?.ToString() == "Mica" ? Visibility.Visible : Visibility.Collapsed;
-
-			if (TintSettings.Visibility == Visibility.Visible)
+			var isMica = BackdropItem.Tag?.ToString() == "Mica";
+			if (isMica)
 			{
-				Color color = Color.FromArgb(0, 0, 0, 0);
-				TintBox.Fill = new SolidColorBrush(color);
+				EnsureTintSettingsRealized();
+				TintSettings.Visibility = Visibility.Visible;
+				TintBox.Fill = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
+			}
+			else if (TintSettings is not null)
+			{
+				TintSettings.Visibility = Visibility.Collapsed;
 			}
 
 			localSettings.Values[nameof(LocalSave.BackdropTintColorStatus)] = false.ToString();
@@ -788,6 +901,12 @@ public sealed partial class SettingsPage : Page
 	/// Additionally, the tint color values are saved into the application's local settings for persistence across sessions.
 	/// </summary>
 	/// <param name="color">The color to be applied as the background tint.</param>
+	private void EnsureTintSettingsRealized()
+	{
+		if (TintSettings is null)
+			FindName(nameof(TintSettings));
+	}
+
 	private void ApplyAndSaveTint(Color color)
 	{
 		App.Current.ThemeService.GetMicaSystemBackdrop()?.TintColor = color;
@@ -800,49 +919,163 @@ public sealed partial class SettingsPage : Page
 		localSettings.Values[nameof(LocalSave.BackdropTintColorB)] = color.B.ToString();
 	}
 
+	private static bool GetBool(IPropertySet values, string key, bool defaultValue)
+	{
+		if (!values.TryGetValue(key, out var raw) || raw is null)
+			return defaultValue;
+
+		return raw switch
+		{
+			bool b => b,
+			string s when bool.TryParse(s, out var parsed) => parsed,
+			_ => defaultValue
+		};
+	}
+
+	private static int GetInt(IPropertySet values, string key, int defaultValue)
+	{
+		if (!values.TryGetValue(key, out var raw) || raw is null)
+			return defaultValue;
+
+		return raw switch
+		{
+			int i => i,
+			byte b => b,
+			long l => (int)l,
+			double d => (int)d,
+			float f => (int)f,
+			string s when int.TryParse(s, out var parsed) => parsed,
+			string s when double.TryParse(s, out var parsed) => (int)parsed,
+			_ => defaultValue
+		};
+	}
+
+	private static byte GetByte(IPropertySet values, string key, byte defaultValue)
+	{
+		if (!values.TryGetValue(key, out var raw) || raw is null)
+			return defaultValue;
+
+		return raw switch
+		{
+			byte b => b,
+			int i when i is >= byte.MinValue and <= byte.MaxValue => (byte)i,
+			string s when byte.TryParse(s, out var parsed) => parsed,
+			_ => defaultValue
+		};
+	}
+
+	private static double GetDouble(IPropertySet values, string key, double defaultValue)
+	{
+		if (!values.TryGetValue(key, out var raw) || raw is null)
+			return defaultValue;
+
+		return raw switch
+		{
+			double d => d,
+			float f => f,
+			int i => i,
+			long l => l,
+			string s when double.TryParse(s, out var parsed) => parsed,
+			_ => defaultValue
+		};
+	}
+
+	private static string GetString(IPropertySet values, string key, string defaultValue)
+	{
+		if (!values.TryGetValue(key, out var raw) || raw is null)
+			return defaultValue;
+
+		return raw as string ?? raw.ToString() ?? defaultValue;
+	}
+
+	private void ApplyRainbowUIState(bool isOn, IPropertySet values)
+	{
+		if (isOn)
+		{
+			RainbowOnlyDuringPlayback.IsOn = GetBool(values, nameof(LocalSave.RainbowOnlyDuringPlayback), false);
+		}
+		RainbowSpeedSlider.IsEnabled = isOn;
+		RainbowOnlyDuringPlayback.IsEnabled = isOn;
+
+		var speed = GetInt(values, nameof(LocalSave.RainbowFrameSpeed), 31);
+		RainbowSpeedSlider.Value = speed;
+		RainbowSpeed.Description = isOn
+			? $"Current Rainbow frame border Speed: {speed}"
+			: "Rainbow frame border is disabled";
+	}
+
+	private void ApplyPlayPauseStopFadeUIState(bool isOn, IPropertySet values)
+	{
+		PlayPauseStopFadeSlider.IsEnabled = isOn;
+		var fadeValue = GetInt(values, nameof(LocalSave.PlayPauseStopFadeValue), 700);
+		PlayPauseStopFadeSlider.Value = fadeValue;
+		PlayPauseStopFadeCard.Description = isOn
+			? $"The music will fade in/out on Play/Pause/Stop. Fade Time: {fadeValue} ms"
+			: "The music will not fade in/out on Play/Pause/Stop.";
+	}
+
 	/// <summary>
 	/// Loads and applies the appearance and behavior settings for the application.
 	/// This includes configuring the theme, backdrop, tint color, and additional visual
 	/// elements such as background blur values. The method retrieves these settings
 	/// from local storage and applies them to the user interface elements accordingly.
 	/// </summary>
-	private void LoadAppearanceAndBehaviourSettings()
+	private void LoadAppearanceAndBehaviourSettings(IPropertySet values)
 	{
-		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-
-		Theme.SelectedItem = Theme.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.Theme)]?.ToString() ?? "Default"));
-		var backdrop = (localSettings.Values[nameof(LocalSave.Backdrop)]?.ToString() ?? "Acrylic");
-		Backdrop.SelectedItem = Backdrop.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == backdrop);
-
-		if (backdrop == "Mica")
+		_isLoadingSettings = true;
+		try
 		{
-			TintSettings.Visibility = Visibility.Visible;
-			Color color = Color.FromArgb(0, 0, 0, 0);
-			if (bool.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorStatus)]?.ToString() ?? "false"))
+			var theme = GetString(values, nameof(LocalSave.Theme), "Default");
+			Theme.SelectedItem = Theme.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == theme);
+			var backdrop = GetString(values, nameof(LocalSave.Backdrop), "Acrylic");
+			Backdrop.SelectedItem = Backdrop.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == backdrop);
+
+			if (backdrop == "Mica")
 			{
-				color = Color.FromArgb(a: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorA)]?.ToString() ?? "255"),
-										   r: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorR)]?.ToString() ?? "32"),
-										   g: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorG)]?.ToString() ?? "32"),
-										   b: byte.Parse(localSettings.Values[nameof(LocalSave.BackdropTintColorB)]?.ToString() ?? "32"));
-				App.Current.ThemeService.GetMicaSystemBackdrop()?.TintColor = color;
+				EnsureTintSettingsRealized();
+				TintSettings.Visibility = Visibility.Visible;
+				Color color = Color.FromArgb(0, 0, 0, 0);
+				if (GetBool(values, nameof(LocalSave.BackdropTintColorStatus), false))
+				{
+					color = Color.FromArgb(a: GetByte(values, nameof(LocalSave.BackdropTintColorA), 255),
+											   r: GetByte(values, nameof(LocalSave.BackdropTintColorR), 32),
+											   g: GetByte(values, nameof(LocalSave.BackdropTintColorG), 32),
+											   b: GetByte(values, nameof(LocalSave.BackdropTintColorB), 32));
+					App.Current.ThemeService.GetMicaSystemBackdrop()?.TintColor = color;
+				}
+				TintBox.Fill = new SolidColorBrush(color);
 			}
-			TintBox.Fill = new SolidColorBrush(color);
+			else if (TintSettings is not null)
+				TintSettings.Visibility = Visibility.Collapsed;
+
+			MainPlayerBlurSlider.Value = GetInt(values, nameof(LocalSave.MainPlayerBGBlurValue), 5);
+			var rainbowEnabled = GetBool(values, nameof(LocalSave.RainbowFrameStatus), false);
+			RainbowToggle.IsOn = rainbowEnabled;
+			ApplyRainbowUIState(rainbowEnabled, values);
+			MinimizeToTray.IsOn = GetBool(values, nameof(LocalSave.MinimizeToTray), true);
+			var trayIconStyle = GetString(values, nameof(LocalSave.SystemTrayIconStyle), "MonochromeAuto");
+			SystemTrayIconStyle.SelectedItem = SystemTrayIconStyle.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == trayIconStyle);
+			LoadNotificationMonitorSetting();
+			var overlayEnabled = GetBool(values, nameof(LocalSave.TaskBarOverlayStatus), true);
+			TaskBarOverlay.IsOn = overlayEnabled;
+			var overlayDesign = GetString(values, nameof(LocalSave.TaskBarOverlayDesign), "Compact Pill");
+			var selectedOverlayDesign = TaskBarOverlayDesign.Items.Cast<OverlayLayoutInfo>().FirstOrDefault(item => item.DisplayName == overlayDesign);
+			TaskBarOverlayDesign.SelectedItem = selectedOverlayDesign;
+			var overlayTheme = GetString(values, nameof(LocalSave.TaskBarOverlayTheme), "LightTBOL");
+			TaskBarOverlayTheme.SelectedItem = TaskBarOverlayTheme.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == overlayTheme);
+
+			// TODO: set side options based on windows start position
+			var overlaySide = GetString(values, nameof(LocalSave.TaskBarOverlaySide), "RightTBOL");
+			TaskBarOverlayPosition.SelectedItem = TaskBarOverlayPosition.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == overlaySide);
+
+			TaskBarOverlayPosition.IsEnabled = overlayEnabled;
+			TaskBarOverlayDesign.IsEnabled = overlayEnabled;
+			TaskBarOverlayTheme.IsEnabled = overlayEnabled && selectedOverlayDesign?.Layout != OverlayLayout.AlbumTint;
 		}
-		else
-			TintSettings.Visibility = Visibility.Collapsed;
-
-		MainPlayerBlurSlider.Value = int.Parse(localSettings.Values[nameof(LocalSave.MainPlayerBGBlurValue)]?.ToString() ?? 5.ToString());
-		RainbowToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.RainbowFrameStatus)]?.ToString() ?? "false");
-		RainbowToggle_OnToggled(RainbowToggle, null);
-		MinimizeToTray.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.MinimizeToTray)]?.ToString() ?? "true");
-		SystemTrayIconStyle.SelectedItem = SystemTrayIconStyle.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.SystemTrayIconStyle)]?.ToString() ?? "MonochromeAuto"));
-		LoadNotificationMonitorSetting();
-		TaskBarOverlay.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.TaskBarOverlayStatus)]?.ToString() ?? "true");
-		TaskBarOverlayDesign.SelectedItem = TaskBarOverlayDesign.Items.Cast<OverlayLayoutInfo>().FirstOrDefault(item => item.DisplayName == (localSettings.Values[nameof(LocalSave.TaskBarOverlayDesign)]?.ToString() ?? "Compact Pill"));
-		TaskBarOverlayTheme.SelectedItem = TaskBarOverlayTheme.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.TaskBarOverlayTheme)]?.ToString() ?? "LightTBOL"));
-
-		// TODO: set side options based on windows start position
-		TaskBarOverlayPosition.SelectedItem = TaskBarOverlayPosition.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.TaskBarOverlaySide)]?.ToString() ?? "RightTBOL"));
+		finally
+		{
+			_isLoadingSettings = false;
+		}
 
 		Theme.SelectionChanged += Theme_SelectionChanged;
 		Backdrop.SelectionChanged += Backdrop_SelectionChanged;
@@ -876,7 +1109,7 @@ public sealed partial class SettingsPage : Page
 	/// for options such as ignoring duplicate tracks and scanning libraries at startup,
 	/// and updating UI components to reflect these settings.
 	/// </summary>
-	private async Task LoadLibrarySettings()
+	private async Task LoadLibrarySettings(IPropertySet values)
 	{
 		try
 		{
@@ -887,35 +1120,45 @@ public sealed partial class SettingsPage : Page
 			// ignored
 		}
 
-		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		_isLoadingSettings = true;
+		try
+		{
+			IgnoreDup.Toggled -= IgnoreDup_Toggled;
+			IgnoreDup.IsOn = GetBool(values, nameof(LocalSave.IgnoreDuplicateEnabled), false);
+			IgnoreDup.Toggled += IgnoreDup_Toggled;
 
-		IgnoreDup.Toggled -= IgnoreDup_Toggled;
-		IgnoreDup.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.IgnoreDuplicateEnabled)]?.ToString() ?? "false");
-		IgnoreDup.Toggled += IgnoreDup_Toggled;
+			ScanAtStart.IsOn = GetBool(values, nameof(LocalSave.ScanAtStartup), false);
 
-		ScanAtStart.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ScanAtStartup)]?.ToString() ?? "false");
+			var ignoreBelowDuration = GetDouble(values, nameof(LocalSave.IgnoreTracksBelowDuration), 0);
+			IgnoreTrack.Description = $"Tracks are ignored if they are less than {ignoreBelowDuration} seconds";
 
-		IgnoreTrack.Description = $"Tracks are ignored if they are less than {localSettings.Values[nameof(LocalSave.IgnoreTracksBelowDuration)]?.ToString() ?? "0"} seconds";
+			IgnoretracksDuration.Value = ignoreBelowDuration;
 
-		IgnoretracksDuration.Value = double.Parse(localSettings.Values[nameof(LocalSave.IgnoreTracksBelowDuration)]?.ToString() ?? "0");
+			AutoSyncSwitch.IsOn = GetBool(values, nameof(LocalSave.AutoScanEnabled), false);
 
-		AutoSyncSwitch.IsOn = bool.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.AutoScanEnabled)]?.ToString() ?? "false");
+			ArtistsToggle.IsOn = GetBool(values, nameof(LocalSave.ArtistsEnabled), true);
 
-		ArtistsToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ArtistsEnabled)]?.ToString() ?? "true");
+			AlbumsToggle.IsOn = GetBool(values, nameof(LocalSave.AlbumsEnabled), true);
 
-		AlbumsToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.AlbumsEnabled)]?.ToString() ?? "true");
+			GenresToggle.IsOn = GetBool(values, nameof(LocalSave.GenresEnabled), true);
 
-		GenresToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.GenresEnabled)]?.ToString() ?? "true");
+			YearsToggle.IsOn = GetBool(values, nameof(LocalSave.YearsEnabled), true);
 
-		YearsToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.YearsEnabled)]?.ToString() ?? "true");
+			FoldersToggle.IsOn = GetBool(values, nameof(LocalSave.FoldersEnabled), true);
 
-		FoldersToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.FoldersEnabled)]?.ToString() ?? "true");
+			RecentlyAddedToggle.IsOn = GetBool(values, nameof(LocalSave.RecentlyAddedEnabled), true);
 
-		RecentlyAddedToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.RecentlyAddedEnabled)]?.ToString() ?? "true");
+			RecentlyPlayedToggle.IsOn = GetBool(values, nameof(LocalSave.RecentlyPlayedEnabled), true);
 
-		RecentlyPlayedToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.RecentlyPlayedEnabled)]?.ToString() ?? "true");
+			MostPlayedToggle.IsOn = GetBool(values, nameof(LocalSave.MostPlayedEnabled), true);
 
-		MostPlayedToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.MostPlayedEnabled)]?.ToString() ?? "true");
+			var cliOutputColor = GetBool(values, nameof(LocalSave.CLIOutputColorEnabled), true) ? "True" : "False";
+			CLIOutputColor.SelectedItem = CLIOutputColor.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == cliOutputColor);
+		}
+		finally
+		{
+			_isLoadingSettings = false;
+		}
 
 		ArtistsToggle.Toggled += ArtistsToggle_Toggled;
 		AlbumsToggle.Toggled += AlbumsToggle_Toggled;
@@ -927,7 +1170,6 @@ public sealed partial class SettingsPage : Page
 		MostPlayedToggle.Toggled += MostPlayedToggle_Toggled;
 		IgnoretracksDuration.ValueChanged += NumberBox_ValueChanged;
 		AutoSyncSwitch.Toggled += AutoSyncSwitch_Toggled;
-		CLIOutputColor.SelectedItem = CLIOutputColor.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == (localSettings.Values[nameof(LocalSave.CLIOutputColorEnabled)]?.ToString() ?? "True"));
 		CLIOutputColor.SelectionChanged += CLIOutputColor_SelectionChanged;
 	}
 
@@ -937,44 +1179,51 @@ public sealed partial class SettingsPage : Page
 	/// This method initializes settings such as play/pause fade behavior, auto-advance playback,
 	/// manual track change, resetting previous track, and other related preferences.
 	/// </summary>
-	private void LoadAudioAndPlayBackSettings()
+	private void LoadAudioAndPlayBackSettings(IPropertySet values)
 	{
-		var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+		_isLoadingSettings = true;
+		try
+		{
+			var fadeEnabled = GetBool(values, nameof(LocalSave.PlayPauseStopFadeStatus), false);
+			PlayPauseStopFadeSwitch.IsOn = fadeEnabled;
+			ApplyPlayPauseStopFadeUIState(fadeEnabled, values);
 
-		PlayPauseStopFadeSwitch.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.PlayPauseStopFadeStatus)]?.ToString() ?? "false");
-		PlayPauseStopFadeSwitch_OnToggled(PlayPauseStopFadeSwitch, null);
+			/* NOTE: Uncomment when crossfade is implemented properly
+			AutoAdvanceSwitch.IsOn = GetBool(values, nameof(LocalSave.AutoAdvanceStatus), false);
+			AutoAdvanceSwitch_OnToggled(AutoAdvanceSwitch, null);
 
-		/* NOTE: Uncomment when crossfade is implemented properly
-		AutoAdvanceSwitch.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.AutoAdvanceStatus)]?.ToString() ?? "false");
-		AutoAdvanceSwitch_OnToggled(AutoAdvanceSwitch, null);
+			ManualTrackChangeSwitch.IsOn = GetBool(values, nameof(LocalSave.ManualTrackChangeStatus), false);
+			ManualTrackChangeSwitch_OnToggled(ManualTrackChangeSwitch, null);*/
 
-		ManualTrackChangeSwitch.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ManualTrackChangeStatus)]?.ToString() ?? "false");
-		ManualTrackChangeSwitch_OnToggled(ManualTrackChangeSwitch, null);*/
+			PreviousReset.IsOn = GetBool(values, nameof(LocalSave.PreviousResetStatus), false);
 
-		PreviousReset.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.PreviousResetStatus)]?.ToString() ?? "false");
+			RestartTrackOnSelection.IsOn = GetBool(values, nameof(LocalSave.RestartTrackOnSelectionStatus), true);
 
-		RestartTrackOnSelection.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.RestartTrackOnSelectionStatus)]?.ToString() ?? "true");
+			UseSystemVolume.IsOn = GetBool(values, nameof(LocalSave.UseSystemVolumeStatus), true);
 
-		UseSystemVolume.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.UseSystemVolumeStatus)]?.ToString() ?? "true");
+			PauseOnMute.IsOn = GetBool(values, nameof(LocalSave.PauseOnMuteStatus), true);
 
-		PauseOnMute.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.PauseOnMuteStatus)]?.ToString() ?? "true");
+			ResumeOnUnmuteSettings.IsEnabled = PauseOnMute.IsOn;
 
-		ResumeOnUnmuteSettings.IsEnabled = PauseOnMute.IsOn;
+			ResumeOnUnmute.IsOn = GetBool(values, nameof(LocalSave.ResumeOnUnmuteStatus), true);
 
-		ResumeOnUnmute.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ResumeOnUnmuteStatus)]?.ToString() ?? "true");
+			AutoStart.IsOn = GetBool(values, nameof(LocalSave.AutoStartStatus), false);
 
-		AutoStart.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.AutoStartStatus)]?.ToString() ?? "false");
+			ForwardRewindButtonVisibility.IsOn = GetBool(values, nameof(LocalSave.ForwardRewindButtonVisibility), true);
+			_isUpdatingSleepTimerToggle = true;
+			SleepTimerButtonToggle.IsOn = GetBool(values, nameof(LocalSave.ShowSleepTimerOnTitleBar), true);
+			_isUpdatingSleepTimerToggle = false;
 
-		ForwardRewindButtonVisibility.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ForwardRewindButtonVisibility)]?.ToString() ?? "true");
-		_isUpdatingSleepTimerToggle = true;
-		SleepTimerButtonToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ShowSleepTimerOnTitleBar)]?.ToString() ?? "true");
-		_isUpdatingSleepTimerToggle = false;
+			var lrcOffsetStandard = GetBool(values, nameof(LocalSave.LRCOffsetSOfficialtandard), false) ? "Official" : "Intuitive";
+			LRCOffsetStandard.SelectedItem = LRCOffsetStandard.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == lrcOffsetStandard);
 
-		var lrcOffsetStandard = bool.Parse(localSettings.Values[nameof(LocalSave.LRCOffsetSOfficialtandard)]?.ToString() ?? "false") ? "Official" : "Intuitive";
-		LRCOffsetStandard.SelectedItem = LRCOffsetStandard.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == lrcOffsetStandard);
-
-		var currentLyricsIndicatorStyle = LyricsIndicatorBadge.CurrentStyle.ToString();
-		LyricsIndicatorStyleComboBox.SelectedItem = LyricsIndicatorStyleComboBox.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == currentLyricsIndicatorStyle);
+			var currentLyricsIndicatorStyle = LyricsIndicatorBadge.CurrentStyle.ToString();
+			LyricsIndicatorStyleComboBox.SelectedItem = LyricsIndicatorStyleComboBox.Items.Cast<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == currentLyricsIndicatorStyle);
+		}
+		finally
+		{
+			_isLoadingSettings = false;
+		}
 
 		LRCOffsetStandard.SelectionChanged += LRCOffsetStandard_SelectionChanged;
 		LyricsIndicatorStyleComboBox.SelectionChanged += LyricsIndicatorStyleComboBox_SelectionChanged;
@@ -994,6 +1243,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">An instance of RoutedEventArgs containing the event data, can be null.</param>
 	private void RainbowToggle_OnToggled(object sender, RoutedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		var toggle = sender as ToggleSwitch;
 		if (toggle != null)
 		{
@@ -1026,6 +1278,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">An instance of <see cref="RoutedEventArgs"/> containing the event data, can be null.</param>
 	private void RainbowOnlyDuringPlayback_OnToggled(object sender, RoutedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		var toggle = sender as ToggleSwitch;
 		if (toggle != null)
 		{
@@ -1049,6 +1304,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">An instance of DependencyPropertyChangedEventArgs containing details about the property change, or null if not provided.</param>
 	private void RainbowSpeedSlider_OnIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs? e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		RainbowSpeedSlider.Value = int.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.RainbowFrameSpeed)]?.ToString() ?? "31");
 		RainbowSpeedSlider_OnValueChanged(RainbowSpeedSlider, null);
 	}
@@ -1080,6 +1338,9 @@ public sealed partial class SettingsPage : Page
 	/// <param name="e">An instance of RoutedEventArgs containing the event data.</param>
 	private void MinimizeToTray_OnToggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MinimizeToTray)] = MinimizeToTray.IsOn;
 		MainWindow.SetMinimizeBehaviourStatic(MinimizeToTray.IsOn);
 	}
@@ -1456,10 +1717,27 @@ public sealed partial class SettingsPage : Page
 		}
 	}
 
+	private void AboutExpander_Expanded(object? sender, EventArgs e)
+	{
+		if (_aboutSectionInitialized)
+			return;
+
+		_aboutSectionInitialized = true;
+		LoadAboutSectionSettings(Windows.Storage.ApplicationData.Current.LocalSettings.Values);
+		UpdateAboutImages();
+	}
+
+	private void UpdateAboutImages()
+	{
+		var isDark = App.Current.ThemeService.IsDark;
+		SourceCodeImage.Source = new BitmapImage(new Uri(isDark ? "ms-appx:///Assets/Store/GitHub_Invertocat_White.png" : "ms-appx:///Assets/Store/GitHub_Invertocat_Black.png"));
+		MicrosoftStoreImage.Source = new BitmapImage(new Uri(isDark ? "ms-appx:///Assets/Store/MS_Dark.png" : "ms-appx:///Assets/Store/MS_Light.png"));
+	}
+
 	private void Page_ActualThemeChanged(FrameworkElement? sender, object? args)
 	{
-		SourceCodeImage.Source = new BitmapImage(new Uri(App.Current.ThemeService.IsDark ? "ms-appx:///Assets/Store/GitHub_Invertocat_White.png" : "ms-appx:///Assets/Store/GitHub_Invertocat_Black.png"));
-		MicrosoftStoreImage.Source = new BitmapImage(new Uri(App.Current.ThemeService.IsDark ? "ms-appx:///Assets/Store/MS_Dark.png" : "ms-appx:///Assets/Store/MS_Light.png"));
+		if (_aboutSectionInitialized)
+			UpdateAboutImages();
 	}
 
 	private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
@@ -1535,29 +1813,26 @@ public sealed partial class SettingsPage : Page
 		}
 	}
 
-	private void LoadAboutSectionSettings()
+	private void LoadAboutSectionSettings(IPropertySet values)
 	{
-		_isLoadingAboutSettings = true;
+		_isLoadingSettings = true;
 		try
 		{
-			var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-			CheckForUpdatesStartupToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.CheckForUpdatesAtStatup)]?.ToString() ?? "true");
-			VersionInfoToggle.IsOn = bool.Parse(localSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)]?.ToString() ?? "true");
+			CheckForUpdatesStartupToggle.IsOn = GetBool(values, nameof(LocalSave.CheckForUpdatesAtStatup), true);
+			VersionInfoToggle.IsOn = GetBool(values, nameof(LocalSave.ShowVersionInfoWithTitle), true);
 
 			PreReleaseUpdatesCard.Visibility = AppUpdateService.IsSideloadedInstall ? Visibility.Visible : Visibility.Collapsed;
-			CheckForPreReleaseUpdatesToggle.IsOn = !bool.TryParse(
-				localSettings.Values[nameof(LocalSave.CheckForPreReleaseUpdates)]?.ToString(),
-				out var includePreReleases) || includePreReleases;
+			CheckForPreReleaseUpdatesToggle.IsOn = GetBool(values, nameof(LocalSave.CheckForPreReleaseUpdates), true);
 		}
 		finally
 		{
-			_isLoadingAboutSettings = false;
+			_isLoadingSettings = false;
 		}
 	}
 
 	private void CheckForUpdatesStartupToggle_Toggled(object sender, RoutedEventArgs e)
 	{
-		if (_isLoadingAboutSettings)
+		if (_isLoadingSettings)
 			return;
 
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CheckForUpdatesAtStatup)] = CheckForUpdatesStartupToggle.IsOn;
@@ -1565,7 +1840,7 @@ public sealed partial class SettingsPage : Page
 
 	private void CheckForPreReleaseUpdatesToggle_Toggled(object sender, RoutedEventArgs e)
 	{
-		if (_isLoadingAboutSettings)
+		if (_isLoadingSettings)
 			return;
 
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.CheckForPreReleaseUpdates)] = CheckForPreReleaseUpdatesToggle.IsOn;
@@ -1573,19 +1848,25 @@ public sealed partial class SettingsPage : Page
 
 	private void VersionInfoToggle_Toggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ShowVersionInfoWithTitle)] = VersionInfoToggle.IsOn;
 		MainPage._instance?.SetVersionInfoVisibility(VersionInfoToggle.IsOn);
 	}
 
 	private void ForwardRewindButtonVisibility_Toggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.ForwardRewindButtonVisibility)] = ForwardRewindButtonVisibility.IsOn;
 		App.GetService<MusicControlViewModel>().Forward_Rewind_Visibility = ForwardRewindButtonVisibility.IsOn ? Visibility.Visible : Visibility.Collapsed;
 	}
 
 	private void SleepTimerButtonToggle_Toggled(object sender, RoutedEventArgs e)
 	{
-		if (_isUpdatingSleepTimerToggle)
+		if (_isLoadingSettings || _isUpdatingSleepTimerToggle)
 			return;
 
 		if (!SleepTimerButtonToggle.IsOn && SleepTimerService.Instance.IsActive)
@@ -1695,6 +1976,9 @@ public sealed partial class SettingsPage : Page
 
 	private void TaskBarOverlay_Toggled(object sender, RoutedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.TaskBarOverlayStatus)] = TaskBarOverlay.IsOn;
 		TaskbarOverlayManager.SetVisible(TaskBarOverlay.IsOn);
 		TaskBarOverlayPosition.IsEnabled = TaskBarOverlay.IsOn;
@@ -1724,6 +2008,9 @@ public sealed partial class SettingsPage : Page
 
 	private void TaskBarOverlayDesign_SelectionChanged(object sender, SelectionChangedEventArgs e)
 	{
+		if (_isLoadingSettings)
+			return;
+
 		if (TaskBarOverlayDesign.SelectedItem is OverlayLayoutInfo layoutInfo)
 		{
 			Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.TaskBarOverlayDesign)] = layoutInfo.DisplayName;

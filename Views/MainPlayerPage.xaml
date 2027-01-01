@@ -6,7 +6,6 @@
       xmlns:dev="using:DevWinUI"
       xmlns:local="using:Tunetastic"
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-      xmlns:media="using:CommunityToolkit.WinUI.Media"
       SizeChanged="Page_SizeChanged"
       mc:Ignorable="d">
 
@@ -222,17 +221,10 @@
 		<Grid HorizontalAlignment="Stretch"
 		      VerticalAlignment="Stretch">
 			<Image x:Name="BackgroundImage"
+			       Stretch="Fill" />
+			<Image x:Name="BackgroundImageNext"
 			       Opacity="0"
 			       Stretch="Fill" />
-			<Border x:Name="BlurBorder"
-			        HorizontalAlignment="Stretch"
-			        VerticalAlignment="Stretch"
-			        BorderBrush="Transparent"
-			        BorderThickness="0">
-				<Border.Background>
-					<media:BackdropBlurBrush x:Name="BlurEffect" />
-				</Border.Background>
-			</Border>
 		</Grid>
 
 		<Border x:Name="ShadowLayer"
@@ -270,8 +262,39 @@
 				                    TranslateX="0" />
 			</Grid.RenderTransform>
 
-			<Image x:Name="CoverArtImage"
-			       Stretch="Fill" />
+			<Grid x:Name="CoverArtImageHost">
+				<Border x:Name="CoverArtTile"
+				        HorizontalAlignment="Center"
+				        VerticalAlignment="Center"
+				        RenderTransformOrigin="0.5,0.5">
+					<Border.RenderTransform>
+						<CompositeTransform x:Name="CoverArtTileTransform"
+						                    ScaleX="1"
+						                    ScaleY="1" />
+					</Border.RenderTransform>
+					<Border.Background>
+						<ImageBrush x:Name="CoverArtImageBrush"
+						            Stretch="Fill" />
+					</Border.Background>
+				</Border>
+
+				<Border x:Name="CoverArtTileNext"
+				        HorizontalAlignment="Center"
+				        VerticalAlignment="Center"
+				        Opacity="0"
+				        RenderTransformOrigin="0.5,0.5">
+					<Border.RenderTransform>
+						<CompositeTransform x:Name="CoverArtTileNextTransform"
+						                    ScaleX="1"
+						                    ScaleY="1"
+						                    TranslateY="0" />
+					</Border.RenderTransform>
+					<Border.Background>
+						<ImageBrush x:Name="CoverArtImageBrushNext"
+						            Stretch="Fill" />
+					</Border.Background>
+				</Border>
+			</Grid>
 
 			<Border x:Name="LeftEdge"
 			        Width="18"
@@ -403,7 +426,8 @@
 		      HorizontalAlignment="Center"
 		      VerticalAlignment="Bottom"
 		      Tapped="MusicDetails_Tapped">
-			<Border Width="Auto"
+			<Border x:Name="MusicDetailsPill"
+			        Width="Auto"
 			        Height="Auto"
 			        MaxHeight="160"
 			        Margin="140,-0,140,-0"

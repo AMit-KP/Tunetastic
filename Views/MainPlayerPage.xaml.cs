@@ -1,10 +1,13 @@
-﻿using System.Text;
+﻿using System.Runtime.InteropServices.WindowsRuntime;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 using Tunetastic.Views.LibraryViews;
 using Windows.Media;
 using Windows.Storage;
@@ -26,7 +29,22 @@ public sealed partial class MainPlayerPage : Page
 	private readonly MusicPlayer _musicPlayer = MusicPlayer.Instance;
 	private readonly DispatcherQueue _dispatcherQueue;
 
-	BitmapImage? BGbitmapImage = null;
+	private string? _lastBackgroundImagePath;
+	private double _lastBackgroundBlurAmount = -1;
+	private WriteableBitmap? _cachedBackgroundBitmap;
+	private int _backgroundLoadVersion = 0;
+	private int _navigationGeneration = 0;
+	private Storyboard? _bgTransitionStoryboard;
+	private int _bgTransitionVersion = 0;
+	private string? _lastCoverArtPath;
+	private bool _coverTransitionActive = false;
+	private int _coverTransitionVersion = 0;
+	private bool _isPrimaryCoverTileActive = true;
+	private string? _lastDisplayedTitle;
+	private string? _lastDisplayedArtist;
+	private string? _lastDisplayedAlbum;
+	private bool _hasDisplayedTrackInfo = false;
+	private int _trackInfoTransitionVersion = 0;
 
 	private double pageHeight = 0;
 	private double pageWidth = 0;
@@ -105,7 +123,16 @@ public sealed partial class MainPlayerPage : Page
 		this.InitializeComponent();
 		this.NavigationCacheMode = NavigationCacheMode.Required;
 
-		BlurEffect.Amount = 50 + (double.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MainPlayerBGBlurValue)]?.ToString() ?? "5") * 10);
+		// Drive cover art Lift & drop exclusively via Composition so XAML never contends for Opacity/Transform.
+		ElementCompositionPreview.SetIsTranslationEnabled(CoverArtTile, true);
+		ElementCompositionPreview.SetIsTranslationEnabled(CoverArtTileNext, true);
+		CoverArtTile.Opacity = 1;
+		CoverArtTileNext.Opacity = 1;
+		ElementCompositionPreview.GetElementVisual(CoverArtTile).Opacity = 1f;
+		ElementCompositionPreview.GetElementVisual(CoverArtTileNext).Opacity = 0f;
+
+		ElementCompositionPreview.SetIsTranslationEnabled(MusicDetailsPill, true);
+
 		_dispatcherQueue = DispatcherQueue.GetForCurrentThread();
 		_musicPlayer.CurrentSongChanged -= OnCurrentSongChanged;
 		_musicPlayer.CurrentSongChanged += OnCurrentSongChanged;
@@ -132,7 +159,7 @@ public sealed partial class MainPlayerPage : Page
 	/// </summary>
 	/// <param name="notify">A boolean value indicating whether a notification should be displayed after updating the UI. Default is true.</param>
 	/// <returns>A <see cref="Task"/> that represents the asynchronous operation of updating the UI.</returns>
-	private async Task<Task> UpdateUI(bool notify = true, bool backNavigation = false)
+	private async Task<Task> UpdateUI(bool notify = true)
 	{
 		try
 		{
@@ -153,17 +180,9 @@ public sealed partial class MainPlayerPage : Page
 					var track = await DatabaseHelper.Instance.GetSongByPath(songPath);
 					if (track != null && File.Exists(track?.Path))
 					{
-						Title.Text = track?.Title;
-						ToolTipService.SetToolTip(Title, track?.Title);
-
-						Album.Text = track?.Album;
-						ToolTipService.SetToolTip(Album, track?.Album);
-
-						Artist.Text = track?.Artists;
-						ToolTipService.SetToolTip(Artist, track?.Artists);
-
 						Title.FontSize = Album.FontSize * 1.5;
 						Artist.FontSize = Album.FontSize * 1.1;
+						TransitionTrackInfoTo(track?.Title, track?.Artists, track?.Album, setTooltips: true);
 
 						var thumbnailFilePath = Path.Combine(Constants.ThumbnailsFolder, ThumbnailFolder.MainPlayer.ToString(), Path.GetFileName(track?.Cover ?? ""));
 						if (!string.IsNullOrEmpty(track?.Cover) && !File.Exists(thumbnailFilePath))
@@ -188,26 +207,34 @@ public sealed partial class MainPlayerPage : Page
 
 						if (File.Exists(thumbnailFilePath))
 						{
+							var blurTask = UpdateBackgroundBlurAsync(thumbnailFilePath, GetMainPlayerBlurAmount());
+
 							StorageFile file = await StorageFile.GetFileFromPathAsync(thumbnailFilePath);
 							using IRandomAccessStream stream = await file.OpenAsync(FileAccessMode.Read);
 							BitmapImage bitmapImage = new BitmapImage();
 							await bitmapImage.SetSourceAsync(stream);
 
-							BGbitmapImage = bitmapImage;
-							if (!backNavigation)
-								BackgroundImage.Source = bitmapImage;
-
 							coverArtImagePixelWidth = bitmapImage.PixelWidth;
 							coverArtImagePixelHeight = bitmapImage.PixelHeight;
 							coverArtAspectRatio = coverArtImagePixelWidth > 0 && coverArtImagePixelHeight > 0 ? (double)coverArtImagePixelWidth / coverArtImagePixelHeight : 1.0;
 
-							CoverArtImage.Source = bitmapImage;
+							if (!string.Equals(_lastCoverArtPath, thumbnailFilePath, StringComparison.OrdinalIgnoreCase))
+							{
+								_lastCoverArtPath = thumbnailFilePath;
+								TransitionCoverArtTo(bitmapImage);
+							}
+							await blurTask;
 						}
 
-						if ((Title.Text + "\n" + Artist.Text).Length > 128)
-							App.TrayIcon?.Tooltip = Title.Text ?? string.Empty;
+						var trackTitle = track?.Title ?? string.Empty;
+						var trackArtist = track?.Artists ?? string.Empty;
+						var trackAlbum = track?.Album ?? string.Empty;
+						var combinedTooltip = trackTitle + "\n" + trackArtist;
+
+						if (combinedTooltip.Length > 128)
+							App.TrayIcon?.Tooltip = trackTitle;
 						else
-							App.TrayIcon?.Tooltip = Title.Text + "\n" + Artist.Text;
+							App.TrayIcon?.Tooltip = combinedTooltip;
 
 						if (MusicPlayer.Instance.SMTC != null)
 						{
@@ -215,15 +242,16 @@ public sealed partial class MainPlayerPage : Page
 							updater.Type = MediaPlaybackType.Music;
 							if (!string.IsNullOrEmpty(track?.Cover))
 								updater.Thumbnail = RandomAccessStreamReference.CreateFromFile(await StorageFile.GetFileFromPathAsync(track?.Cover));
-							updater.MusicProperties.Title = Title.Text;
-							updater.MusicProperties.Artist = Artist.Text;
-							updater.MusicProperties.AlbumTitle = Album.Text;
-							updater.MusicProperties.AlbumArtist = Artist.Text;
+							updater.MusicProperties.Title = trackTitle;
+							updater.MusicProperties.Artist = trackArtist;
+							updater.MusicProperties.AlbumTitle = trackAlbum;
+							updater.MusicProperties.AlbumArtist = trackArtist;
 							updater.MusicProperties.AlbumTrackCount = 1;
 							updater.Update();
 						}
 
-						UpdateCoverArtSize();
+						if (!_coverTransitionActive)
+							UpdateCoverArtSize();
 						MusicInfoButton.Visibility = Visibility.Visible;
 						AddToPlaylistButton.Visibility = Visibility.Visible;
 						_ = PopulateAddToPlaylistMenu();
@@ -291,19 +319,21 @@ public sealed partial class MainPlayerPage : Page
 
 		if (MusicPlayer.Instance.SMTC != null)
 			MusicPlayer.Instance.SMTC.DisplayUpdater.ClearAll();
-		BGbitmapImage = new BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png"));
-		BackgroundImage.Source = BGbitmapImage;
+		var appIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png");
+		_ = UpdateBackgroundBlurAsync(appIconPath, GetMainPlayerBlurAmount());
 		coverArtAspectRatio = 1.0;
 		coverArtImagePixelWidth = 500;
 		coverArtImagePixelHeight = 500;
-		UpdateCoverArtSize();
-		CoverArtImage.Source = BGbitmapImage;
-		Title.Text = "Please select a song";
-		ToolTipService.SetToolTip(Title, null);
-		Artist.Text = string.Empty;
-		ToolTipService.SetToolTip(Artist, null);
-		Album.Text = string.Empty;
-		ToolTipService.SetToolTip(Album, null);
+		if (!string.Equals(_lastCoverArtPath, appIconPath, StringComparison.OrdinalIgnoreCase))
+		{
+			_lastCoverArtPath = appIconPath;
+			TransitionCoverArtTo(new BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png")));
+		}
+		else
+		{
+			UpdateCoverArtSize();
+		}
+		TransitionTrackInfoTo("Please select a song", string.Empty, string.Empty, setTooltips: false);
 		MusicInfoButton.Visibility = Visibility.Collapsed;
 		AddToPlaylistButton.Visibility = Visibility.Collapsed;
 		ShowLyricsButton.Visibility = Visibility.Collapsed;
@@ -322,15 +352,44 @@ public sealed partial class MainPlayerPage : Page
 	/// Updates the dimensions of the cover art on the main player page.
 	/// This method adjusts the width, height, and corner radius of the cover art based on the current page height and the aspect ratio of the cover art.
 	/// </summary>
-	private void UpdateCoverArtSize()
+	private void ApplyTileDimensions(Border tile, double width, double height, CornerRadius cornerRadius)
+	{
+		tile.Width = width;
+		tile.Height = height;
+		tile.CornerRadius = cornerRadius;
+		ElementCompositionPreview.GetElementVisual(tile).CenterPoint =
+			new System.Numerics.Vector3((float)(width / 2), (float)(height / 2), 0f);
+	}
+
+	private (double Width, double Height, CornerRadius CornerRadius) GetTargetCoverArtDimensions()
 	{
 		double availableHeight = pageHeight == 0 ? 500 : pageHeight;
 		double targetHeight = availableHeight * 0.55;
 		double targetWidth = coverArtAspectRatio * targetHeight;
+		return (targetWidth, targetHeight, new CornerRadius(targetHeight / 8));
+	}
+
+	private void UpdateCoverArtSize()
+	{
+		var (targetWidth, targetHeight, cornerRadius) = GetTargetCoverArtDimensions();
 
 		CoverArt.Width = targetWidth;
 		CoverArt.Height = targetHeight;
-		CoverArt.CornerRadius = new CornerRadius(targetHeight / 8);
+		CoverArt.CornerRadius = cornerRadius;
+
+		if (_coverTransitionActive)
+		{
+			var incoming = GetCoverTile(!_isPrimaryCoverTileActive);
+			ApplyTileDimensions(incoming.Tile, targetWidth, targetHeight, cornerRadius);
+			var outgoing = GetCoverTile(_isPrimaryCoverTileActive);
+			if (!double.IsNaN(outgoing.Tile.Width))
+				CoverArt.Width = Math.Max(outgoing.Tile.Width, targetWidth);
+		}
+		else
+		{
+			var active = GetCoverTile(_isPrimaryCoverTileActive);
+			ApplyTileDimensions(active.Tile, targetWidth, targetHeight, cornerRadius);
+		}
 	}
 
 	private void UpdateLyricsGrid()
@@ -352,6 +411,390 @@ public sealed partial class MainPlayerPage : Page
 	}
 
 
+	private static double GetMainPlayerBlurAmount()
+	{
+		var raw = Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MainPlayerBGBlurValue)]?.ToString();
+		double sliderValue = double.TryParse(raw, out var parsed) ? parsed : 5;
+		sliderValue = Math.Clamp(sliderValue, 1, 10);
+		return 85 + (sliderValue * 15);
+	}
+
+	private static (int Width, int Height, byte[] Pixels)? CreateBlurredBackgroundPixels(string filePath, double blurAmount)
+	{
+		if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+			return null;
+
+		const int maxDimension = 96;
+		using var image = SixLabors.ImageSharp.Image.Load<Bgra32>(filePath);
+		image.Mutate(x =>
+		{
+			x.Resize(new ResizeOptions
+			{
+				Size = new SixLabors.ImageSharp.Size(maxDimension, maxDimension),
+				Mode = ResizeMode.Max
+			});
+			float sigma = (float)Math.Clamp(blurAmount * maxDimension / 1000.0, 2.0, 24.0);
+			x.GaussianBlur(sigma);
+		});
+
+		var pixels = new byte[image.Width * image.Height * 4];
+		image.CopyPixelDataTo(pixels);
+
+		// WriteableBitmap expects premultiplied BGRA pixels.
+		for (int i = 0; i < pixels.Length; i += 4)
+		{
+			byte a = pixels[i + 3];
+			if (a < 255)
+			{
+				pixels[i] = (byte)((pixels[i] * a + 127) / 255);
+				pixels[i + 1] = (byte)((pixels[i + 1] * a + 127) / 255);
+				pixels[i + 2] = (byte)((pixels[i + 2] * a + 127) / 255);
+			}
+		}
+
+		return (image.Width, image.Height, pixels);
+	}
+
+	private async Task UpdateBackgroundBlurAsync(string filePath, double blurAmount)
+	{
+		if (_cachedBackgroundBitmap != null &&
+			string.Equals(_lastBackgroundImagePath, filePath, StringComparison.OrdinalIgnoreCase) &&
+			Math.Abs(_lastBackgroundBlurAmount - blurAmount) <= double.Epsilon)
+		{
+			if (!ReferenceEquals(BackgroundImage.Source, _cachedBackgroundBitmap))
+				BackgroundImage.Source = _cachedBackgroundBitmap;
+			return;
+		}
+
+		var loadVersion = ++_backgroundLoadVersion;
+		try
+		{
+			var result = await Task.Run(() => CreateBlurredBackgroundPixels(filePath, blurAmount));
+			if (loadVersion != _backgroundLoadVersion || result is not var (width, height, pixels))
+				return;
+
+			var bitmap = new WriteableBitmap(width, height);
+			using (var stream = bitmap.PixelBuffer.AsStream())
+			{
+				stream.Write(pixels, 0, pixels.Length);
+			}
+			bitmap.Invalidate();
+
+			_cachedBackgroundBitmap = bitmap;
+			_lastBackgroundImagePath = filePath;
+			_lastBackgroundBlurAmount = blurAmount;
+			TransitionBackgroundTo(bitmap);
+		}
+		catch
+		{
+			// Leave the existing background intact if loading or blurring fails.
+		}
+	}
+
+	private void TransitionBackgroundTo(WriteableBitmap newBitmap)
+	{
+		var transitionVersion = ++_bgTransitionVersion;
+
+		if (_bgTransitionStoryboard != null)
+		{
+			if (BackgroundImageNext.Source != null && BackgroundImageNext.Opacity >= 0.35)
+				BackgroundImage.Source = BackgroundImageNext.Source;
+
+			_bgTransitionStoryboard.Stop();
+			_bgTransitionStoryboard = null;
+			BackgroundImageNext.Source = null;
+			BackgroundImageNext.Opacity = 0;
+		}
+
+		if (BackgroundImage.Source == null)
+		{
+			BackgroundImage.Source = newBitmap;
+			return;
+		}
+
+		BackgroundImageNext.Source = newBitmap;
+		BackgroundImageNext.Opacity = 0;
+
+		var storyboard = new Storyboard();
+		var opacityAnimation = new DoubleAnimation
+		{
+			From = 0,
+			To = 1,
+			Duration = new Duration(TimeSpan.FromMilliseconds(400)),
+			EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+		};
+		Storyboard.SetTarget(opacityAnimation, BackgroundImageNext);
+		Storyboard.SetTargetProperty(opacityAnimation, "Opacity");
+		storyboard.Children.Add(opacityAnimation);
+
+		storyboard.Completed += (_, _) =>
+		{
+			if (transitionVersion != _bgTransitionVersion)
+				return;
+
+			BackgroundImage.Source = newBitmap;
+			BackgroundImageNext.Source = null;
+			BackgroundImageNext.Opacity = 0;
+			_bgTransitionStoryboard = null;
+		};
+
+		_bgTransitionStoryboard = storyboard;
+		storyboard.Begin();
+	}
+
+	private (Border Tile, ImageBrush Brush) GetCoverTile(bool primary)
+		=> primary
+			? (CoverArtTile, CoverArtImageBrush)
+			: (CoverArtTileNext, CoverArtImageBrushNext);
+
+	private static void StopCoverVisualAnimations(Microsoft.UI.Composition.Visual visual)
+	{
+		visual.StopAnimation("Opacity");
+		visual.StopAnimation("Scale");
+		visual.StopAnimation("Translation.Y");
+	}
+
+	private void StopCoverArtTransitionAndSettle()
+	{
+		if (!_coverTransitionActive)
+			return;
+
+		var outgoing = GetCoverTile(_isPrimaryCoverTileActive);
+		var incoming = GetCoverTile(!_isPrimaryCoverTileActive);
+		var outgoingVisual = ElementCompositionPreview.GetElementVisual(outgoing.Tile);
+		var incomingVisual = ElementCompositionPreview.GetElementVisual(incoming.Tile);
+
+		// A started transition always targets incoming; promote it cleanly when interrupted.
+		bool promoteIncoming = incoming.Brush.ImageSource != null;
+		var winner = promoteIncoming ? incoming : outgoing;
+		var loser = promoteIncoming ? outgoing : incoming;
+		var winnerVisual = promoteIncoming ? incomingVisual : outgoingVisual;
+		var loserVisual = promoteIncoming ? outgoingVisual : incomingVisual;
+
+		winnerVisual.Opacity = 1f;
+		winnerVisual.Scale = System.Numerics.Vector3.One;
+		winnerVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+
+		loserVisual.Opacity = 0f;
+		loserVisual.Scale = System.Numerics.Vector3.One;
+		loserVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+
+		StopCoverVisualAnimations(winnerVisual);
+		StopCoverVisualAnimations(loserVisual);
+		loser.Brush.ImageSource = null;
+
+		_coverTransitionActive = false;
+		if (promoteIncoming)
+			_isPrimaryCoverTileActive = !_isPrimaryCoverTileActive;
+	}
+
+	private void TransitionCoverArtTo(BitmapImage newBitmap)
+	{
+		var transitionVersion = ++_coverTransitionVersion;
+		StopCoverArtTransitionAndSettle();
+
+		var outgoing = GetCoverTile(_isPrimaryCoverTileActive);
+		var incoming = GetCoverTile(!_isPrimaryCoverTileActive);
+		var outgoingVisual = ElementCompositionPreview.GetElementVisual(outgoing.Tile);
+		var incomingVisual = ElementCompositionPreview.GetElementVisual(incoming.Tile);
+
+		var (targetWidth, targetHeight, cornerRadius) = GetTargetCoverArtDimensions();
+
+		if (outgoing.Brush.ImageSource == null)
+		{
+			CoverArt.Width = targetWidth;
+			CoverArt.Height = targetHeight;
+			CoverArt.CornerRadius = cornerRadius;
+			ApplyTileDimensions(outgoing.Tile, targetWidth, targetHeight, cornerRadius);
+			outgoing.Brush.ImageSource = newBitmap;
+			outgoingVisual.Opacity = 1f;
+			outgoingVisual.Scale = System.Numerics.Vector3.One;
+			outgoingVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+			return;
+		}
+
+		// Ensure CoverArt is wide/tall enough for both tiles without shrinking during transitions,
+		// so neither tile is re-arranged or forced to re-rasterize its ImageBrush.
+		double outgoingWidth = !double.IsNaN(outgoing.Tile.Width) && outgoing.Tile.Width > 0 ? outgoing.Tile.Width : targetWidth;
+		double outgoingHeight = !double.IsNaN(outgoing.Tile.Height) && outgoing.Tile.Height > 0 ? outgoing.Tile.Height : targetHeight;
+		double requiredWidth = Math.Max(outgoingWidth, targetWidth);
+		double requiredHeight = Math.Max(outgoingHeight, targetHeight);
+		if (double.IsNaN(CoverArt.Width) || CoverArt.Width < requiredWidth)
+			CoverArt.Width = requiredWidth;
+		if (double.IsNaN(CoverArt.Height) || CoverArt.Height < requiredHeight)
+			CoverArt.Height = requiredHeight;
+
+		ApplyTileDimensions(incoming.Tile, targetWidth, targetHeight, cornerRadius);
+
+		var duration = TimeSpan.FromMilliseconds(400);
+		var ease = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.16f, 1f), new System.Numerics.Vector2(0.3f, 1f));
+
+		incoming.Brush.ImageSource = newBitmap;
+
+		// Set base values to the final end states BEFORE starting animations so
+		// StopAnimation on completion can never revert outgoing back to Opacity=1
+		// or incoming back to Opacity=0 for a frame.
+		outgoingVisual.Opacity = 0f;
+		outgoingVisual.Scale = System.Numerics.Vector3.One;
+		outgoingVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+
+		incomingVisual.Opacity = 1f;
+		incomingVisual.Scale = System.Numerics.Vector3.One;
+		incomingVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+
+		var outOpacity = compositor.CreateScalarKeyFrameAnimation();
+		outOpacity.InsertKeyFrame(0f, 1f);
+		outOpacity.InsertKeyFrame(1f, 0f, ease);
+		outOpacity.Duration = duration;
+
+		var outScale = compositor.CreateVector3KeyFrameAnimation();
+		outScale.InsertKeyFrame(0f, System.Numerics.Vector3.One);
+		outScale.InsertKeyFrame(1f, new System.Numerics.Vector3(0.96f, 0.96f, 1f), ease);
+		outScale.Duration = duration;
+
+		var inOpacity = compositor.CreateScalarKeyFrameAnimation();
+		inOpacity.InsertKeyFrame(0f, 0f);
+		inOpacity.InsertKeyFrame(1f, 1f, ease);
+		inOpacity.Duration = duration;
+
+		var inScale = compositor.CreateVector3KeyFrameAnimation();
+		inScale.InsertKeyFrame(0f, new System.Numerics.Vector3(0.97f, 0.97f, 1f));
+		inScale.InsertKeyFrame(1f, System.Numerics.Vector3.One, ease);
+		inScale.Duration = duration;
+
+		var inTranslateY = compositor.CreateScalarKeyFrameAnimation();
+		inTranslateY.InsertKeyFrame(0f, 18f);
+		inTranslateY.InsertKeyFrame(1f, 0f, ease);
+		inTranslateY.Duration = duration;
+
+		_coverTransitionActive = true;
+		var batch = compositor.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
+		outgoingVisual.StartAnimation("Opacity", outOpacity);
+		outgoingVisual.StartAnimation("Scale", outScale);
+		incomingVisual.StartAnimation("Opacity", inOpacity);
+		incomingVisual.StartAnimation("Scale", inScale);
+		incomingVisual.StartAnimation("Translation.Y", inTranslateY);
+		batch.End();
+
+		batch.Completed += (_, _) =>
+		{
+			if (transitionVersion != _coverTransitionVersion)
+				return;
+
+			// Leave incoming visual and outer CoverArt bounds completely untouched on completion
+			// so WinUI triggers zero layout/brush invalidation pass on the visible tile.
+			outgoing.Brush.ImageSource = null;
+			_coverTransitionActive = false;
+			_isPrimaryCoverTileActive = !_isPrimaryCoverTileActive;
+		};
+	}
+
+	private static void StopTrackInfoVisualAnimations(Microsoft.UI.Composition.Visual visual)
+	{
+		visual.StopAnimation("Opacity");
+		visual.StopAnimation("Translation.Y");
+	}
+
+	private void ResetTrackInfoVisuals()
+	{
+		var pillVisual = ElementCompositionPreview.GetElementVisual(MusicDetailsPill);
+		StopTrackInfoVisualAnimations(pillVisual);
+		pillVisual.Opacity = 1f;
+		pillVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+	}
+
+	private void ApplyTrackInfoText(string? title, string? artist, string? album, bool setTooltips)
+	{
+		Title.Text = title ?? string.Empty;
+		ToolTipService.SetToolTip(Title, setTooltips ? title : null);
+		Artist.Text = artist ?? string.Empty;
+		ToolTipService.SetToolTip(Artist, setTooltips ? artist : null);
+		Album.Text = album ?? string.Empty;
+		ToolTipService.SetToolTip(Album, setTooltips ? album : null);
+		_lastDisplayedTitle = title;
+		_lastDisplayedArtist = artist;
+		_lastDisplayedAlbum = album;
+		_hasDisplayedTrackInfo = true;
+	}
+
+	private void TransitionTrackInfoTo(string? title, string? artist, string? album, bool setTooltips)
+	{
+		if (!_hasDisplayedTrackInfo)
+		{
+			ApplyTrackInfoText(title, artist, album, setTooltips);
+			return;
+		}
+
+		if (string.Equals(_lastDisplayedTitle, title, StringComparison.Ordinal) &&
+			string.Equals(_lastDisplayedArtist, artist, StringComparison.Ordinal) &&
+			string.Equals(_lastDisplayedAlbum, album, StringComparison.Ordinal))
+		{
+			return;
+		}
+
+		var version = ++_trackInfoTransitionVersion;
+		ResetTrackInfoVisuals();
+
+		var easeOut = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.16f, 1f), new System.Numerics.Vector2(0.3f, 1f));
+		var easeIn = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.4f, 0f), new System.Numerics.Vector2(1f, 1f));
+
+		var pillVisual = ElementCompositionPreview.GetElementVisual(MusicDetailsPill);
+		var outDur = TimeSpan.FromMilliseconds(120);
+		var inDur = TimeSpan.FromMilliseconds(280);
+
+		pillVisual.Opacity = 0f;
+		pillVisual.Properties.InsertVector3("Translation", new System.Numerics.Vector3(0f, 8f, 0f));
+
+		var outOp = compositor.CreateScalarKeyFrameAnimation();
+		outOp.InsertKeyFrame(0f, 1f);
+		outOp.InsertKeyFrame(1f, 0f, easeIn);
+		outOp.Duration = outDur;
+
+		var outY = compositor.CreateScalarKeyFrameAnimation();
+		outY.InsertKeyFrame(0f, 0f);
+		outY.InsertKeyFrame(1f, 8f, easeIn);
+		outY.Duration = outDur;
+
+		var outBatch = compositor.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
+		pillVisual.StartAnimation("Opacity", outOp);
+		pillVisual.StartAnimation("Translation.Y", outY);
+		outBatch.End();
+
+		void OnOutBatchCompleted(object? _, Microsoft.UI.Composition.CompositionBatchCompletedEventArgs __)
+		{
+			outBatch.Completed -= OnOutBatchCompleted;
+			try
+			{
+				if (version != _trackInfoTransitionVersion)
+					return;
+
+				ApplyTrackInfoText(title, artist, album, setTooltips);
+
+				pillVisual.Opacity = 1f;
+				pillVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+
+				var inOp = compositor.CreateScalarKeyFrameAnimation();
+				inOp.InsertKeyFrame(0f, 0f);
+				inOp.InsertKeyFrame(1f, 1f, easeOut);
+				inOp.Duration = inDur;
+
+				var inY = compositor.CreateScalarKeyFrameAnimation();
+				inY.InsertKeyFrame(0f, 12f);
+				inY.InsertKeyFrame(1f, 0f, easeOut);
+				inY.Duration = inDur;
+
+				pillVisual.StartAnimation("Opacity", inOp);
+				pillVisual.StartAnimation("Translation.Y", inY);
+			}
+			finally
+			{
+				outBatch.Dispose();
+			}
+		}
+
+		outBatch.Completed += OnOutBatchCompleted;
+	}
+
 	/// <summary>
 	/// Executes tasks when navigation to the MainPlayerPage occurs.
 	/// This method ensures the page's UI components and data are initialized or updated appropriately based on the navigation event context.
@@ -359,31 +802,30 @@ public sealed partial class MainPlayerPage : Page
 	/// <param name="e">The navigation event arguments containing details such as navigation mode and parameter data.</param>
 	protected override async void OnNavigatedTo(NavigationEventArgs e)
 	{
-		BlurEffect.Amount = 50 + (double.Parse(Windows.Storage.ApplicationData.Current.LocalSettings.Values[nameof(LocalSave.MainPlayerBGBlurValue)]?.ToString() ?? "5") * 10);
-		BackgroundImage.Opacity = 0;
-		await UpdateUI(backNavigation: e.NavigationMode == NavigationMode.Back);
-		if (e.NavigationMode == NavigationMode.Back)
-		{
-			await Task.Delay(500);
-			BackgroundImage.Source = BGbitmapImage;
-			await BackgroundImage.AnimateDoublePropertyAsync("Opacity", 0, 1, 3000);
-		}
-		else
-			BackgroundImage.Source = BGbitmapImage;
-
-		BackgroundImage.Opacity = 1;
 		base.OnNavigatedTo(e);
+		var navigationGeneration = ++_navigationGeneration;
+		var blurAmount = GetMainPlayerBlurAmount();
+
+		if (!string.IsNullOrEmpty(_lastBackgroundImagePath) &&
+			Math.Abs(blurAmount - _lastBackgroundBlurAmount) > double.Epsilon)
+		{
+			_ = UpdateBackgroundBlurAsync(_lastBackgroundImagePath, blurAmount);
+		}
+
+		await UpdateUI();
+		if (navigationGeneration != _navigationGeneration)
+			return;
 	}
 
 	/// <summary>
 	/// Executes tasks when navigation away from the MainPlayerPage occurs.
-	/// This method clears resources and resets the page state to improve performance and free up memory.
+	/// Keeps the tiny pre-blurred background bitmap cached so returning displays it on the first frame.
 	/// </summary>
 	/// <param name="e">Provides data for the navigation event, including mode and parameters associated with the navigation request.</param>
 	protected override void OnNavigatedFrom(NavigationEventArgs e)
 	{
-		BGbitmapImage = null;
-		BackgroundImage.Source = null;
+		base.OnNavigatedFrom(e);
+		_navigationGeneration++;
 	}
 
 	/// <summary>
@@ -622,6 +1064,14 @@ public sealed partial class MainPlayerPage : Page
 	{
 		if (_isTilted) return;
 		_isTilted = true;
+
+		if (!_coverTransitionActive)
+		{
+			var (finalWidth, finalHeight, finalRadius) = GetTargetCoverArtDimensions();
+			CoverArt.Width = finalWidth;
+			CoverArt.Height = finalHeight;
+			CoverArt.CornerRadius = finalRadius;
+		}
 
 		CalculateLyricsLayout(out double left, out double top, out double width, out double height);
 		lyricsTargetWidth = width;

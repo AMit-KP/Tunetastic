@@ -17,8 +17,8 @@ public static partial class WhatsNewService
 {
 	private static readonly SemaphoreSlim _dialogLock = new(1, 1);
 
-	[GeneratedRegex(@"\[(?<text>[^\]]+)\]\((?<url>https?://[^\)]+)\)")]
-	private static partial Regex MarkdownLinkRegex();
+	[GeneratedRegex(@"\[(?<linkText>[^\]]+)\]\((?<linkUrl>https?://[^\s\)]+)\)|\*\*(?<bold>[^\*]+?)\*\*|(?<url>https?://[^\s<>]+)")]
+	private static partial Regex InlineMarkdownRegex();
 
 	/// <summary>
 	/// Checks if the app was updated to a newer version and displays the What's New dialog once.
@@ -166,29 +166,9 @@ public static partial class WhatsNewService
 					currentVersion = trimmedStart.Substring(3).Trim();
 					currentNotes = [];
 				}
-				else if (currentNotes is not null && (trimmedStart.StartsWith("- ") || trimmedStart.StartsWith("* ")))
+				else if (currentNotes is not null && TryParseBulletLine(rawLine, trimmedStart, out var note))
 				{
-					int spaces = 0;
-					foreach (char c in rawLine)
-					{
-						if (c == ' ') spaces++;
-						else if (c == '\t') spaces += 4;
-						else break;
-					}
-
-					int indentLevel = spaces switch
-					{
-						<= 1 => 0,
-						<= 5 => 1,
-						<= 9 => 2,
-						_ => 3
-					};
-
-					var content = trimmedStart.Substring(2).Trim();
-					if (!string.IsNullOrEmpty(content))
-					{
-						currentNotes.Add(new WhatsNewNote(content, indentLevel));
-					}
+					currentNotes.Add(note);
 				}
 			}
 
@@ -300,9 +280,116 @@ public static partial class WhatsNewService
 	}
 
 	/// <summary>
-	/// Builds a StackPanel of bulleted items with support for markdown links [text](url) and nested indentation levels.
+	/// Renders markdown content (headings, nested bullet lists, paragraphs, bold text, markdown links, and bare URLs)
+	/// into WinUI controls matching the What's New dialog styling.
 	/// </summary>
-	private static StackPanel BuildNotesList(List<WhatsNewNote> notes)
+	internal static StackPanel BuildMarkdownPanel(string markdown, bool isTextSelectionEnabled = false)
+	{
+		var panel = new StackPanel { Spacing = 8 };
+		var lines = markdown.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
+		var pendingBullets = new List<WhatsNewNote>();
+
+		void FlushBullets()
+		{
+			if (pendingBullets.Count == 0)
+				return;
+
+			panel.Children.Add(BuildNotesList(pendingBullets, isTextSelectionEnabled));
+			pendingBullets.Clear();
+		}
+
+		foreach (var rawLine in lines)
+		{
+			if (string.IsNullOrWhiteSpace(rawLine))
+			{
+				FlushBullets();
+				continue;
+			}
+
+			var trimmedStart = rawLine.TrimStart();
+
+			if (TryParseHeadingLine(trimmedStart, out int headingLevel, out var headingText))
+			{
+				FlushBullets();
+				var headingBlock = CreateFormattedTextBlock(headingText, isTextSelectionEnabled);
+				headingBlock.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
+				if (headingLevel <= 2)
+				{
+					headingBlock.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+				}
+				if (panel.Children.Count > 0)
+				{
+					headingBlock.Margin = new Thickness(0, 4, 0, 0);
+				}
+
+				panel.Children.Add(headingBlock);
+			}
+			else if (TryParseBulletLine(rawLine, trimmedStart, out var note))
+			{
+				pendingBullets.Add(note);
+			}
+			else
+			{
+				FlushBullets();
+				panel.Children.Add(CreateFormattedTextBlock(trimmedStart.TrimEnd(), isTextSelectionEnabled));
+			}
+		}
+
+		FlushBullets();
+		return panel;
+	}
+
+	private static bool TryParseHeadingLine(string trimmedStart, out int level, out string text)
+	{
+		level = 0;
+		text = string.Empty;
+
+		while (level < trimmedStart.Length && level < 6 && trimmedStart[level] == '#')
+		{
+			level++;
+		}
+
+		if (level == 0 || level >= trimmedStart.Length || trimmedStart[level] != ' ')
+			return false;
+
+		text = trimmedStart[(level + 1)..].Trim();
+		return !string.IsNullOrEmpty(text);
+	}
+
+	private static bool TryParseBulletLine(string rawLine, string trimmedStart, out WhatsNewNote note)
+	{
+		note = default!;
+		if (!trimmedStart.StartsWith("- ") && !trimmedStart.StartsWith("* "))
+			return false;
+
+		int spaces = 0;
+		foreach (char c in rawLine)
+		{
+			if (c == ' ') spaces++;
+			else if (c == '\t') spaces += 4;
+			else break;
+		}
+
+		int indentLevel = spaces switch
+		{
+			<= 1 => 0,
+			<= 5 => 1,
+			<= 9 => 2,
+			_ => 3
+		};
+
+		var content = trimmedStart[2..].Trim();
+		if (string.IsNullOrEmpty(content))
+			return false;
+
+		note = new WhatsNewNote(content, indentLevel);
+		return true;
+	}
+
+	/// <summary>
+	/// Builds a StackPanel of bulleted items with support for inline markdown formatting and nested indentation levels.
+	/// </summary>
+	internal static StackPanel BuildNotesList(List<WhatsNewNote> notes, bool isTextSelectionEnabled = false)
 	{
 		var stack = new StackPanel { Spacing = 6 };
 		foreach (var note in notes)
@@ -348,7 +435,7 @@ public static partial class WhatsNewService
 			};
 			Grid.SetColumn(bullet, 0);
 
-			var text = CreateFormattedTextBlock(note.Text);
+			var text = CreateFormattedTextBlock(note.Text, isTextSelectionEnabled);
 			Grid.SetColumn(text, 1);
 
 			itemGrid.Children.Add(bullet);
@@ -360,22 +447,35 @@ public static partial class WhatsNewService
 	}
 
 	/// <summary>
-	/// Parses inline markdown links [text](url) into clickable Hyperlink elements.
+	/// Parses inline markdown links [text](url), bold text (**text**), and bare URLs into WinUI inline elements.
 	/// </summary>
-	private static TextBlock CreateFormattedTextBlock(string rawText)
+	internal static TextBlock CreateFormattedTextBlock(string rawText, bool isTextSelectionEnabled = false)
 	{
 		var textBlock = new TextBlock
 		{
 			TextWrapping = TextWrapping.WrapWholeWords,
 			VerticalAlignment = VerticalAlignment.Center,
+			IsTextSelectionEnabled = isTextSelectionEnabled,
 			Style = (Style)Application.Current.Resources["BodyTextBlockStyle"]
 		};
 
-		var matches = MarkdownLinkRegex().Matches(rawText);
-		if (matches.Count == 0)
+		if (!InlineMarkdownRegex().IsMatch(rawText))
 		{
 			textBlock.Text = rawText;
 			return textBlock;
+		}
+
+		AddFormattedInlines(textBlock.Inlines, rawText);
+		return textBlock;
+	}
+
+	private static void AddFormattedInlines(InlineCollection inlines, string rawText)
+	{
+		var matches = InlineMarkdownRegex().Matches(rawText);
+		if (matches.Count == 0)
+		{
+			inlines.Add(new Run { Text = rawText });
+			return;
 		}
 
 		int lastIndex = 0;
@@ -383,21 +483,32 @@ public static partial class WhatsNewService
 		{
 			if (match.Index > lastIndex)
 			{
-				textBlock.Inlines.Add(new Run { Text = rawText.Substring(lastIndex, match.Index - lastIndex) });
+				inlines.Add(new Run { Text = rawText.Substring(lastIndex, match.Index - lastIndex) });
 			}
 
-			var linkText = match.Groups["text"].Value;
-			var url = match.Groups["url"].Value;
-
-			if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+			if (match.Groups["linkText"].Success)
 			{
-				var hyperlink = new Hyperlink { NavigateUri = uri };
-				hyperlink.Inlines.Add(new Run { Text = linkText });
-				textBlock.Inlines.Add(hyperlink);
+				var linkText = match.Groups["linkText"].Value;
+				var url = match.Groups["linkUrl"].Value;
+				AddHyperlinkOrRun(inlines, linkText, url);
 			}
-			else
+			else if (match.Groups["bold"].Success)
 			{
-				textBlock.Inlines.Add(new Run { Text = linkText });
+				var bold = new Bold();
+				AddFormattedInlines(bold.Inlines, match.Groups["bold"].Value);
+				inlines.Add(bold);
+			}
+			else if (match.Groups["url"].Success)
+			{
+				var rawUrl = match.Groups["url"].Value;
+				var trimmedUrl = rawUrl.TrimEnd('.', ',', ';', ':', ')', ']');
+				var trailing = rawUrl[trimmedUrl.Length..];
+
+				AddHyperlinkOrRun(inlines, trimmedUrl, trimmedUrl);
+				if (!string.IsNullOrEmpty(trailing))
+				{
+					inlines.Add(new Run { Text = trailing });
+				}
 			}
 
 			lastIndex = match.Index + match.Length;
@@ -405,10 +516,22 @@ public static partial class WhatsNewService
 
 		if (lastIndex < rawText.Length)
 		{
-			textBlock.Inlines.Add(new Run { Text = rawText.Substring(lastIndex) });
+			inlines.Add(new Run { Text = rawText.Substring(lastIndex) });
 		}
+	}
 
-		return textBlock;
+	private static void AddHyperlinkOrRun(InlineCollection inlines, string linkText, string url)
+	{
+		if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+		{
+			var hyperlink = new Hyperlink { NavigateUri = uri };
+			hyperlink.Inlines.Add(new Run { Text = linkText });
+			inlines.Add(hyperlink);
+		}
+		else
+		{
+			inlines.Add(new Run { Text = linkText });
+		}
 	}
 
 	/// <summary>
