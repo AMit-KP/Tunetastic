@@ -68,6 +68,10 @@ public static class BackupContainer
 	internal const int KeySizeBytes = 32;
 	private const int MaxAppVersionBytes = 64;
 	internal const int MaxDecompressedPayloadBytes = 256 * 1024 * 1024; // 256 MiB
+	private static readonly MessagePackSerializerOptions SerializerOptions = MessagePackSerializerOptions.Default with
+	{
+		RejectTrailingData = true
+	};
 
 	/// <summary>
 	/// Reads and validates only the <c>TTBK</c> header of <paramref name="filePath"/> without decrypting or decompressing the payload.
@@ -107,7 +111,7 @@ public static class BackupContainer
 			throw new ArgumentOutOfRangeException(nameof(formatVersion), $"Format version must be between 1 and {CurrentFormatVersion}.");
 
 		cancellationToken.ThrowIfCancellationRequested();
-		byte[] msgpackBytes = MessagePackSerializer.Serialize(payload);
+		byte[] msgpackBytes = MessagePackSerializer.Serialize(payload, SerializerOptions);
 		if (msgpackBytes.Length > MaxDecompressedPayloadBytes)
 			throw new BackupFormatException($"Backup payload exceeds the maximum allowed size of {MaxDecompressedPayloadBytes / (1024 * 1024)} MB.");
 		byte[] compressedBytes;
@@ -293,7 +297,7 @@ public static class BackupContainer
 		try
 		{
 			cancellationToken.ThrowIfCancellationRequested();
-			var payload = MessagePackSerializer.Deserialize<BackupPayload>(msgpackBytes);
+			var payload = MessagePackSerializer.Deserialize<BackupPayload>(msgpackBytes, SerializerOptions);
 			if (payload.PayloadSchemaVersion == 0 || payload.PayloadSchemaVersion > CurrentFormatVersion)
 				throw new BackupFormatException($"Unsupported backup payload schema version: {payload.PayloadSchemaVersion}. Please update Tunetastic.");
 			return (header, payload);
