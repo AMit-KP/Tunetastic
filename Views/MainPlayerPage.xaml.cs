@@ -40,6 +40,11 @@ public sealed partial class MainPlayerPage : Page
 	private bool _coverTransitionActive = false;
 	private int _coverTransitionVersion = 0;
 	private bool _isPrimaryCoverTileActive = true;
+	private string? _lastDisplayedTitle;
+	private string? _lastDisplayedArtist;
+	private string? _lastDisplayedAlbum;
+	private bool _hasDisplayedTrackInfo = false;
+	private int _trackInfoTransitionVersion = 0;
 
 	private double pageHeight = 0;
 	private double pageWidth = 0;
@@ -126,6 +131,8 @@ public sealed partial class MainPlayerPage : Page
 		ElementCompositionPreview.GetElementVisual(CoverArtTile).Opacity = 1f;
 		ElementCompositionPreview.GetElementVisual(CoverArtTileNext).Opacity = 0f;
 
+		ElementCompositionPreview.SetIsTranslationEnabled(MusicDetailsPill, true);
+
 		_dispatcherQueue = DispatcherQueue.GetForCurrentThread();
 		_musicPlayer.CurrentSongChanged -= OnCurrentSongChanged;
 		_musicPlayer.CurrentSongChanged += OnCurrentSongChanged;
@@ -173,17 +180,9 @@ public sealed partial class MainPlayerPage : Page
 					var track = await DatabaseHelper.Instance.GetSongByPath(songPath);
 					if (track != null && File.Exists(track?.Path))
 					{
-						Title.Text = track?.Title;
-						ToolTipService.SetToolTip(Title, track?.Title);
-
-						Album.Text = track?.Album;
-						ToolTipService.SetToolTip(Album, track?.Album);
-
-						Artist.Text = track?.Artists;
-						ToolTipService.SetToolTip(Artist, track?.Artists);
-
 						Title.FontSize = Album.FontSize * 1.5;
 						Artist.FontSize = Album.FontSize * 1.1;
+						TransitionTrackInfoTo(track?.Title, track?.Artists, track?.Album, setTooltips: true);
 
 						var thumbnailFilePath = Path.Combine(Constants.ThumbnailsFolder, ThumbnailFolder.MainPlayer.ToString(), Path.GetFileName(track?.Cover ?? ""));
 						if (!string.IsNullOrEmpty(track?.Cover) && !File.Exists(thumbnailFilePath))
@@ -329,12 +328,7 @@ public sealed partial class MainPlayerPage : Page
 		{
 			UpdateCoverArtSize();
 		}
-		Title.Text = "Please select a song";
-		ToolTipService.SetToolTip(Title, null);
-		Artist.Text = string.Empty;
-		ToolTipService.SetToolTip(Artist, null);
-		Album.Text = string.Empty;
-		ToolTipService.SetToolTip(Album, null);
+		TransitionTrackInfoTo("Please select a song", string.Empty, string.Empty, setTooltips: false);
 		MusicInfoButton.Visibility = Visibility.Collapsed;
 		AddToPlaylistButton.Visibility = Visibility.Collapsed;
 		ShowLyricsButton.Visibility = Visibility.Collapsed;
@@ -687,6 +681,102 @@ public sealed partial class MainPlayerPage : Page
 			outgoing.Brush.ImageSource = null;
 			_coverTransitionActive = false;
 			_isPrimaryCoverTileActive = !_isPrimaryCoverTileActive;
+		};
+	}
+
+	private static void StopTrackInfoVisualAnimations(Microsoft.UI.Composition.Visual visual)
+	{
+		visual.StopAnimation("Opacity");
+		visual.StopAnimation("Translation.Y");
+	}
+
+	private void ResetTrackInfoVisuals()
+	{
+		var pillVisual = ElementCompositionPreview.GetElementVisual(MusicDetailsPill);
+		StopTrackInfoVisualAnimations(pillVisual);
+		pillVisual.Opacity = 1f;
+		pillVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+	}
+
+	private void ApplyTrackInfoText(string? title, string? artist, string? album, bool setTooltips)
+	{
+		Title.Text = title ?? string.Empty;
+		ToolTipService.SetToolTip(Title, setTooltips ? title : null);
+		Artist.Text = artist ?? string.Empty;
+		ToolTipService.SetToolTip(Artist, setTooltips ? artist : null);
+		Album.Text = album ?? string.Empty;
+		ToolTipService.SetToolTip(Album, setTooltips ? album : null);
+		_lastDisplayedTitle = title;
+		_lastDisplayedArtist = artist;
+		_lastDisplayedAlbum = album;
+		_hasDisplayedTrackInfo = true;
+	}
+
+	private void TransitionTrackInfoTo(string? title, string? artist, string? album, bool setTooltips)
+	{
+		if (!_hasDisplayedTrackInfo)
+		{
+			ApplyTrackInfoText(title, artist, album, setTooltips);
+			return;
+		}
+
+		if (string.Equals(_lastDisplayedTitle, title, StringComparison.Ordinal) &&
+			string.Equals(_lastDisplayedArtist, artist, StringComparison.Ordinal) &&
+			string.Equals(_lastDisplayedAlbum, album, StringComparison.Ordinal))
+		{
+			return;
+		}
+
+		var version = ++_trackInfoTransitionVersion;
+		ResetTrackInfoVisuals();
+
+		var easeOut = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.16f, 1f), new System.Numerics.Vector2(0.3f, 1f));
+		var easeIn = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.4f, 0f), new System.Numerics.Vector2(1f, 1f));
+
+		var pillVisual = ElementCompositionPreview.GetElementVisual(MusicDetailsPill);
+		var outDur = TimeSpan.FromMilliseconds(120);
+		var inDur = TimeSpan.FromMilliseconds(280);
+
+		pillVisual.Opacity = 0f;
+		pillVisual.Properties.InsertVector3("Translation", new System.Numerics.Vector3(0f, 8f, 0f));
+
+		var outOp = compositor.CreateScalarKeyFrameAnimation();
+		outOp.InsertKeyFrame(0f, 1f);
+		outOp.InsertKeyFrame(1f, 0f, easeIn);
+		outOp.Duration = outDur;
+
+		var outY = compositor.CreateScalarKeyFrameAnimation();
+		outY.InsertKeyFrame(0f, 0f);
+		outY.InsertKeyFrame(1f, 8f, easeIn);
+		outY.Duration = outDur;
+
+		var outBatch = compositor.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
+		pillVisual.StartAnimation("Opacity", outOp);
+		pillVisual.StartAnimation("Translation.Y", outY);
+		outBatch.End();
+
+		outBatch.Completed += (_, _) =>
+		{
+			if (version != _trackInfoTransitionVersion)
+				return;
+
+			ApplyTrackInfoText(title, artist, album, setTooltips);
+
+			pillVisual.Opacity = 1f;
+			pillVisual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+
+			var inOp = compositor.CreateScalarKeyFrameAnimation();
+			inOp.InsertKeyFrame(0f, 0f);
+			inOp.InsertKeyFrame(1f, 1f, easeOut);
+			inOp.Duration = inDur;
+
+			var inY = compositor.CreateScalarKeyFrameAnimation();
+			inY.InsertKeyFrame(0f, 12f);
+			inY.InsertKeyFrame(1f, 0f, easeOut);
+			inY.Duration = inDur;
+
+			pillVisual.StartAnimation("Opacity", inOp);
+			pillVisual.StartAnimation("Translation.Y", inY);
 		};
 	}
 

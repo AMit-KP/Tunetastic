@@ -426,7 +426,8 @@
 		      HorizontalAlignment="Center"
 		      VerticalAlignment="Bottom"
 		      Tapped="MusicDetails_Tapped">
-			<Border Width="Auto"
+			<Border x:Name="MusicDetailsPill"
+			        Width="Auto"
 			        Height="Auto"
 			        MaxHeight="160"
 			        Margin="140,-0,140,-0"
